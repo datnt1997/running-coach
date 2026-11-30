@@ -264,7 +264,7 @@ _REASON_TEXT = {
     "slots": "week {week} {day} would hold {count} runs; Weekly availability allows {slots}",
     "max_km": "week {week} {day} would be {km} km; Weekly availability allows at most {max} km that day",
     "quality_not_allowed": "week {week} {day} does not allow Quality workouts ({type})",
-    "quality_added": "week {week} would gain a Quality workout; a missed Quality workout is never made up",
+    "quality_added": "week {week} would gain a Quality workout; a missed one may only move within its week, never be added on top",
     "load_cap": "week {week} would total {km} km, above its Weekly volume of {volume} km",
     "long_run": "the longest run in week {week} would be {km} km, above the Long run limit of {limit} km",
     "override_used": "week {week} has already used its one-off availability override",

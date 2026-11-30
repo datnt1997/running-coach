@@ -17,6 +17,10 @@ The file is the Vietnamese edition, about 1 MB and 17,000 lines. Never read it w
 - **Make up distance on the other E days** (p. 84, p. 320). Example on p. 84: spread the remaining distance over the other E days (5 or 8 km each), or put 8 to 10 km on two of them. p. 320 (2Q programme): when a rest day is needed, use the remaining E days of that week to reach the weekly distance target.
 - **An E day can hold more than one run** (p. 320): "một, hai, hoặc nhiều hơn nữa các đợt chạy E trong một ngày nếu cần". This is the book's basis for two workouts in a day.
 - **Keep 2 or 3 E days between Q days** (p. 320).
+- **Be flexible: move a session when circumstances call for it** (principle 4, p. 30). The example moves Monday's session to Tuesday because of the weather ("hoãn lịch tập từ thứ Hai sang thứ Ba").
+- **Protect the week's key session** (p. 172). Q1 is the most important session so that when bad weather or unavoidable circumstances upset the week, the runner can still do it, "kể cả khi bạn chỉ có một phiên tập Q".
+- **Missed runs can be made up when the runner is well** (p. 111). A runner Daniels coached by email ran indoors "để bù đắp vào những bài tập bị bỏ lỡ" on days bad weather kept him off his run commute.
+- **Two Q days in a row can work** (p. 52): Tuesday and Wednesday Q sessions, which can even be better than moving the second to Thursday.
 - **Do not train hard to catch up after a break** (p. 376): "đừng cố tập quá lên để bù đắp cho quãng thời gian bị mất". Resume below the earlier volume.
 - **Do not train when ill or injured** (principle 8, p. 30). Skipping a few days costs less than training through.
 - **VDOT after time off** (Table 15.1, p. 382): up to 5 days off leaves VDOT at factor 1.000. One missed workout never lowers VDOT. `app/vdot.py:break_factor` already encodes this table.
@@ -65,7 +69,7 @@ All of it is anecdotal. No source reports a runner reaching sub 4:00 or sub 3:45
 
 ## Decisions taken from this research
 
-- A missed Quality workout is dropped, not made up. Lost distance goes to the remaining Easy runs, within Weekly availability and the Long run limit, and the runner confirms.
+- A missed Quality workout depends on why it was missed (revised 2026-11-30; the first version dropped every missed Quality workout, generalising p. 376, which is about breaks, and p. 84, which is about adding a Q). Missed for a practical reason (busy, weather, travel) while the runner feels fine: it may move to a later day of the same week (pp. 30, 111, 172); the week keeps its number of Quality workouts and its total, and no spacing rule is added (p. 52). Missed because tired, ill or injured: it is dropped, not made up (pp. 30, 376). Lost distance goes to the remaining Easy runs, within Weekly availability and the Long run limit, and the runner confirms.
 - A week never exceeds its Weekly volume.
 - For a marathon Goal, check recent weekly distance (about 64 km) before choosing between a 2Q-style and a Basic-style plan, and warn when VDOT comes from a race shorter than a half marathon. The 64 km figure is our inference from the 2Q material and the Running with Rock review; the book does not state it.
 - Gaps between this research and the code are listed in the session summary and need their own issues.
