@@ -345,7 +345,8 @@ def _system(goal, plan=None, activities=None):
 def test_past_race_says_it_has_passed_with_no_negative_days_or_taper():
     system = _system(_goal(-3))
     assert "has passed" in system
-    assert "-3" not in system and "TAPER" not in system
+    # Not a bare "-3": today's ISO date can hold it (2026-11-30).
+    assert "-3 days" not in system and "TAPER" not in system
 
 
 def test_race_day_today_says_so():
