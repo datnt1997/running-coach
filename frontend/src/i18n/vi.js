@@ -160,7 +160,7 @@ export default {
   'planEdit.reason.slots': 'Tuần {week}, {day} sẽ có {count} buổi; lịch tập cho phép {slots}.',
   'planEdit.reason.max_km': 'Tuần {week}, {day} sẽ chạy {km} km; lịch tập cho phép tối đa {max} km ngày này.',
   'planEdit.reason.quality_not_allowed': 'Tuần {week}, {day} không cho phép bài chất lượng ({type}).',
-  'planEdit.reason.quality_added': 'Tuần {week} sẽ thêm một bài chất lượng; bài chất lượng bị lỡ không được bù.',
+  'planEdit.reason.quality_added': 'Tuần {week} sẽ thêm một bài chất lượng; bài chất lượng bị lỡ chỉ được dời sang ngày khác trong tuần, không được thêm vào.',
   'planEdit.reason.load_cap': 'Tuần {week} sẽ tổng cộng {km} km, vượt khối lượng tuần {volume} km.',
   'planEdit.reason.long_run': 'Buổi dài nhất tuần {week} sẽ là {km} km, vượt giới hạn chạy dài {limit} km.',
   'planEdit.reason.override_used': 'Tuần {week} đã dùng ngoại lệ một lần cho lịch tập.',

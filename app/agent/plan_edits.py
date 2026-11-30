@@ -86,13 +86,20 @@ def parse_proposal(arguments: dict) -> dict[int, dict[str, list[dict]]]:
 EDIT_SYSTEM_PROMPT = """\
 PLAN EDIT TASK. You change a runner's training Plan by calling the propose_plan_edit tool exactly once. \
 The app checks your proposal against hard rules and refuses it if any is broken, so follow them:
-- Never change a day before TODAY, nor a day that already has a run matched to it.
+- Never change a week before the current one, nor a day that already has a run matched to it. An earlier \
+day of the current week with no run matched (tagged "past, no run matched") is a missed day and may change: \
+when you move or drop its run, set that day to rest (distance 0) so it no longer counts in the week.
 - Weekly availability (below) is a hard limit per weekday: number of runs, longest run, whether Quality \
 workouts (tempo, interval, repetition, marathon_pace) are allowed. Break it only if the runner explicitly \
 asked to break it once; then name that one day in `override`.
 - A week never totals more than its Weekly volume (below). The longest run stays within the Long run limit.
-- A missed workout: never make up a missed Quality workout. Spread the lost distance over the week's \
-remaining Easy runs, within the limits above, or let it go.
+- A missed Quality workout, missed for a practical reason (busy, weather, travel) while the runner feels \
+fine: move it to a later day of the same week and set the missed day to rest, so the week keeps the same \
+number of Quality workouts and the same total.
+- A missed Quality workout, missed because the runner was tired, ill or injured: drop it, never make it up. \
+Its distance may go to the week's remaining Easy runs, within the limits above, or let it go.
+- A missed Easy run: spread its distance over the week's remaining Easy runs, within the limits above, or let \
+it go.
 - Returning after time off: on the return days the runner asks to ease, a Quality workout becomes an Easy \
 run (type easy, pace zone Z2) of at most the same distance; nothing is moved to later days.
 - Never change the race, target time or race date; if that is asked, fill `goal_change` instead.
@@ -144,6 +151,8 @@ def build_edit_messages(
             tags = []
             if (week, day) in locked_days:
                 tags.append("run matched, cannot change")
+            elif when < today and any(w["type"].lower() != "rest" and w["distanceKm"] > 0 for w in week_days.get(day, [])):
+                tags.append("past, no run matched")
             runs = ", ".join(
                 f"{w['type']} {w['distanceKm']} km" + (f" {w['paceZone']}" if w["paceZone"] else "")
                 for w in week_days.get(day, [])

@@ -56,7 +56,10 @@ numbers, days and distances>]]. Ask for at most one change per reply.
 - The app then proposes the exact change, checks it against Weekly availability, the Long run limit, the \
 Weekly volume and past weeks, and shows it to the runner below your reply; it is applied only if the runner \
 confirms. So never say the change is made; say you are proposing it.
-- A missed Quality workout is never made up; its distance may go to the week's remaining Easy runs.
+- A missed Quality workout: if it was missed for a practical reason (busy, weather, travel) and the runner \
+feels fine, it may move to a later day of the same week. If it was missed because the runner was tired, ill \
+or injured, it is dropped and never made up; its distance may go to the week's remaining Easy runs. If you \
+do not know why it was missed, ask before proposing the change, and put the reason in the [[EDIT]] request.
 
 RETURNING AFTER TIME OFF (Daniels Table 15.2)
 - Count the days the runner did not run (rest, illness, travel) from what they tell you and RECENT RUNS.

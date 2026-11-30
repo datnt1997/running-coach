@@ -41,7 +41,7 @@ One prescribed run in a Plan, on a given day of a given week. A day can hold mor
 _Avoid_: Session, workout session, training
 
 **Missed workout**:
-A Planned workout whose day has passed with no Activity matched to it. The coach never makes up a missed Quality workout; it spreads the lost distance over the week's remaining Easy runs, within Weekly availability and the Long run limit, and the runner confirms the change.
+A Planned workout whose day has passed with no Activity matched to it. Its day can still change while its week is the current one. A Quality workout missed for a practical reason (busy, weather, travel) while the runner feels fine may move to a later day of the same week, its old day becoming rest. One missed because the runner was tired, ill or injured is dropped, never made up. Lost Easy distance may go to the week's remaining Easy runs. All of it stays within Weekly availability, the Long run limit and the Weekly volume, and the runner confirms the change.
 _Avoid_: Skipped workout, failed workout
 
 **Long run**:
@@ -91,7 +91,7 @@ The one continuous conversation between a Runner and the coach after a Plan exis
 _Avoid_: Coach chat, chat
 
 **Plan edit**:
-A change to the Plan's days from today onward, proposed in the Plan chat and shown as a difference. Python checks it against Weekly availability, the Long run limit, each week's Weekly volume and the Missed workout rule, and refuses it with a reason if it breaks one; days already past, or with a matched Activity, never change. It is applied only after the Runner confirms, and every applied edit is logged. A one-off override may break a Weekly availability limit on one day, at most once per Plan week, only when the Runner explicitly asks; it is shown and logged, and the availability itself stays as it was.
+A change to the Plan's days from today onward, proposed in the Plan chat and shown as a difference. Python checks it against Weekly availability, the Long run limit, each week's Weekly volume and the Missed workout rule, and refuses it with a reason if it breaks one; weeks already past, and days with a matched Activity, never change. It is applied only after the Runner confirms, and every applied edit is logged. A one-off override may break a Weekly availability limit on one day, at most once per Plan week, only when the Runner explicitly asks; it is shown and logged, and the availability itself stays as it was.
 _Avoid_: Plan change, adjustment
 
 **Rolling summary**:

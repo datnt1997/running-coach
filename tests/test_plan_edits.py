@@ -175,7 +175,7 @@ def _edit(week, **changes):
     (_edit(3, Thu=("tempo", 5.0), Wed=("easy", 10.0)), "quality_not_allowed"),
     (_edit(3, Sun=("long", 16.0), Sat=("easy", 4.0)), "long_run"),          # limit 13.5 km
     (_edit(3, Sat=("easy", 12.0)), "load_cap"),                             # 49 km > 45 km
-    (_edit(3, Sat=("tempo", 8.0)), "quality_added"),                        # a missed Q is never made up
+    (_edit(3, Sat=("tempo", 8.0)), "quality_added"),                        # a Q is never added on top
     (_edit(1, Thu=("easy", 3.0)), "past_week"),                             # last week
     (_edit(9, Thu=("easy", 3.0)), "unknown_week"),
     ({**SHORTER_THURSDAY, "goal_change": {"race_date": "2027-01-01"}}, "goal_change"),
@@ -373,6 +373,54 @@ def test_the_past_week_rule_follows_the_runners_week():
     assert "past_week" not in [r["code"] for r in on_sunday["reasons"]]
     next_monday = check_plan_edit(**args, today=date(2026, 11, 16))
     assert "past_week" in [r["code"] for r in next_monday["reasons"]]
+
+
+# A 30 km week whose Wednesday tempo was missed; on Thursday the runner, busy but well, wants it on Friday.
+MISSED_WEEK_START, THURSDAY = date(2026, 11, 23), date(2026, 11, 26)
+OPEN_DAYS = [{"day": d, "slots": 1, "maxKm": None, "qualityAllowed": True} for d in DAYS]
+
+
+def _run(kind, km, zone="Z2"):
+    return [{"type": kind, "distanceKm": km, "paceZone": zone}]
+
+
+MISSED_WEEK = {"Wed": _run("tempo", 10.0, "Z3"), "Sat": _run("easy", 8.0), "Sun": _run("long", 12.0)}
+
+
+def _check_missed_week(proposed_week):
+    from app.agent.validation import check_plan_edit
+    return check_plan_edit(
+        start_date=MISSED_WEEK_START, total_weeks=4, current={1: MISSED_WEEK}, proposed={1: proposed_week},
+        goal={"distance": "half_marathon", "target_time": "1:50:00", "race_date": date(2027, 3, 1),
+              "weekly_availability": OPEN_DAYS},
+        today=THURSDAY, weekly_volumes={1: 30.0},
+    )["reasons"]
+
+
+def test_a_missed_quality_workout_moves_within_its_week_when_its_day_is_cleared():
+    moved = {**MISSED_WEEK, "Wed": _run("rest", 0.0), "Fri": _run("tempo", 10.0, "Z3")}
+    assert _check_missed_week(moved) == []
+
+
+def test_a_missed_quality_workout_kept_on_its_day_and_added_again_is_refused():
+    doubled = {**MISSED_WEEK, "Fri": _run("tempo", 10.0, "Z3")}
+    assert {r["code"] for r in _check_missed_week(doubled)} == {"load_cap", "quality_added"}
+
+
+def test_the_edit_prompt_marks_a_missed_day_as_changeable():
+    from app.agent.plan_edits import build_edit_messages
+    system, user = build_edit_messages(
+        request="Move Wednesday's tempo to Friday", runner_message="Hôm qua bận quá",
+        goal={"distance": "half_marathon", "target_time": "1:50:00", "race_date": date(2027, 3, 1),
+              "weekly_availability": OPEN_DAYS},
+        plan={"start_date": MISSED_WEEK_START, "total_weeks": 4}, days={1: {**MISSED_WEEK, "Tue": _run("easy", 5.0)}},
+        today=THURSDAY, locked_days={(1, "Tue")}, weekly_volumes={1: 35.0}, easy_slow_sec_per_km=None,
+    )
+    assert "Wed 2026-11-25: tempo 10.0 km Z3 (past, no run matched)" in user["content"]
+    assert "Tue 2026-11-24: easy 5.0 km Z2 (run matched, cannot change)" in user["content"]
+    assert "Mon 2026-11-23: nothing\n" in user["content"]  # nothing planned, nothing missed
+    assert "Never change a day before TODAY" not in system["content"]
+    assert "move it to a later day of the same week" in system["content"]
 
 
 async def _zones(client, plan, week):
