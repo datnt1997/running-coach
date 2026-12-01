@@ -1340,7 +1340,7 @@ python-dotenv = ">=1.0.0"
 httpx = ">=0.27.0"
 
 # Optional: Gemini fallback
-google-generativeai = ">=0.8.0"  # pip install running-coach[gemini]
+google-genai = ">=1.30"  # pip install running-coach[gemini]
 ```
 
 ---

@@ -29,7 +29,7 @@ All model calls go through a single `AIClient` interface (`ai/client.py`) so the
 ```
 AIClient (abstract)
 ├── AnthropicClient   — wraps anthropic SDK, translates to/from Anthropic tool-use format
-└── GeminiClient      — wraps google-generativeai SDK, translates to/from Gemini function-calling format
+└── GeminiClient      — wraps the google-genai SDK, translates to/from Gemini function-calling format
 ```
 
 - Selected via env var: `AI_PROVIDER=anthropic` (default) or `AI_PROVIDER=gemini`, with a per-task override for the fitness chat (e.g. `CHAT_AI_PROVIDER=gemini`).
