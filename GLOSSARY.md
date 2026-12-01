@@ -45,7 +45,7 @@ A Planned workout whose day has passed with no Activity matched to it. Its day c
 _Avoid_: Skipped workout, failed workout
 
 **Long run**:
-The week's longest Planned workout. It stays within 25% of Weekly volume (30% when the week is under 64 km) or 150 minutes, whichever comes first.
+The week's longest Planned workout. It stays within 25% of Weekly volume (30% when the week is under 64 km) or 150 minutes, whichever comes first. The 150 minutes are turned into km at the fast end of E pace plus 20 s/km.
 _Avoid_: LSD, endurance run
 
 **Weekly volume**:

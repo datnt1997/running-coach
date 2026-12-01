@@ -12,13 +12,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from psycopg import AsyncConnection
 
 from app.agent.plan_edits import build_edit_messages, parse_proposal, plain, plan_days
-from app.agent.validation import check_plan_edit, day_signature, reason_text
+from app.agent.validation import check_plan_edit, day_signature, long_run_pace_sec_per_km, reason_text
 from app.ai.client import AIClient
 from app.ai.tools import PROPOSE_PLAN_EDIT_TOOL
 from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import GoalRepository, MatchedDayError, PlanEditRepository, PlanRepository
-from app.vdot import training_paces
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/plan-edits")
@@ -59,7 +58,7 @@ async def _rule_inputs(db: AsyncConnection, runner_id: UUID, plan: dict, goal: d
         "locked_days": await PlanRepository(db, runner_id).matched_days(plan["id"]),
         "weekly_volumes": volumes,
         "override_weeks_used": overridden,
-        "easy_slow_sec_per_km": training_paces(float(goal["vdot"]))["easy_slow"] if goal.get("vdot") else None,
+        "long_run_pace_sec_per_km": long_run_pace_sec_per_km(goal.get("vdot")),
     }
 
 
@@ -88,7 +87,7 @@ async def propose_edit(
             build_edit_messages(
                 request=request, runner_message=runner_message, goal=goal, plan=plan, days=inputs["current"],
                 today=today, locked_days=inputs["locked_days"], weekly_volumes=inputs["weekly_volumes"],
-                easy_slow_sec_per_km=inputs["easy_slow_sec_per_km"],
+                long_run_pace_sec_per_km=inputs["long_run_pace_sec_per_km"],
             ),
             tools=[PROPOSE_PLAN_EDIT_TOOL],
         )

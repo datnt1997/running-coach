@@ -7,10 +7,9 @@ rates, zones) and the Plan are passed in per turn from the database.
 import re
 from datetime import date, timedelta
 
-from app.agent.validation import long_run_limit_km
+from app.agent.validation import long_run_limit_km, long_run_pace_sec_per_km
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_for_bpm, zone_range_text
 from app.i18n import language_instruction
-from app.vdot import training_paces
 
 HISTORY_LIMIT = 20  # messages sent verbatim each turn
 SUMMARY_BATCH = 10  # older messages wait until this many can be folded into the Rolling summary at once
@@ -167,11 +166,11 @@ def _week_limits(goal: dict, plan: dict, weekly_volumes: dict[int, float]) -> di
         km = float(w["distance_km"] or 0)
         if w["workout_type"].strip().lower() != "rest" and km > 0:
             totals[w["week_number"]] = totals.get(w["week_number"], 0.0) + km
-    easy_slow = training_paces(float(goal["vdot"]))["easy_slow"] if goal.get("vdot") else None
+    pace = long_run_pace_sec_per_km(goal.get("vdot"))
     out = {}
     for week in {w["week_number"] for w in plan["workouts"]}:
         volume = weekly_volumes.get(week, round(totals.get(week, 0.0), 2))
-        out[week] = (volume, long_run_limit_km(volume, easy_slow))
+        out[week] = (volume, long_run_limit_km(volume, pace))
     return out
 
 

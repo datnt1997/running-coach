@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from app.agent.validation import GoalOutOfScopeError, long_run_limit_km, validate_goal
+from app.agent.validation import GoalOutOfScopeError, long_run_limit_km, long_run_pace_sec_per_km, validate_goal
 from app.models.goal import GoalRequest
 
 
@@ -13,6 +13,13 @@ from app.models.goal import GoalRequest
 ])
 def test_long_run_limit(week_km, easy_pace, limit):
     assert long_run_limit_km(week_km, easy_pace) == limit
+
+
+def test_the_150_minute_cap_uses_the_fast_end_of_e_pace_plus_20_seconds():
+    # VDOT 40: E is 5:55-6:38/km, so 6:15/km; 150 minutes is 24.0 km, not 22.6 km at the slow end.
+    assert long_run_pace_sec_per_km(40) == 375
+    assert long_run_limit_km(120, long_run_pace_sec_per_km(40)) == 24.0
+    assert long_run_pace_sec_per_km(None) is None
 from tests.availability import week_with_days
 
 
