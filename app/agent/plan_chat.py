@@ -7,8 +7,10 @@ rates, zones) and the Plan are passed in per turn from the database.
 import re
 from datetime import date, timedelta
 
+from app.agent.validation import long_run_limit_km
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_for_bpm, zone_range_text
 from app.i18n import language_instruction
+from app.vdot import training_paces
 
 HISTORY_LIMIT = 20  # messages sent verbatim each turn
 SUMMARY_BATCH = 10  # older messages wait until this many can be folded into the Rolling summary at once
@@ -53,6 +55,11 @@ CHANGING THE PLAN
 swap or drop a workout, handle a missed workout, change a week), or agrees to one you suggested, end your \
 reply with, on a final line of its own, the marker [[EDIT: <the requested change in one sentence, with week \
 numbers, days and distances>]]. Ask for at most one change per reply.
+- Before you add the marker, check the requested change against the PLAN: a week's runs never total more \
+than its Weekly volume, and no run grows longer than its week's Long run limit (a run already over the limit \
+may stay as it is). If the change breaks one of these, do not add the marker. Say which limit it breaks and \
+by how much, suggest one or two changes within the limits, and ask which one the runner wants; propose the \
+one they choose in a later reply.
 - The app then proposes the exact change, checks it against Weekly availability, the Long run limit, the \
 Weekly volume and past weeks, and shows it to the runner below your reply; it is applied only if the runner \
 confirms. So never say the change is made; say you are proposing it.
@@ -153,7 +160,24 @@ def _workout_date(plan: dict, w: dict) -> date | None:
     return start + timedelta(days=(w["week_number"] - 1) * 7 + _DAY_OFFSET.get(w["day_of_week"], 0))
 
 
-def _plan_block(goal: dict | None, plan: dict | None, zones: list[dict] | None) -> str:
+def _week_limits(goal: dict, plan: dict, weekly_volumes: dict[int, float]) -> dict[int, tuple[float, float]]:
+    """Each week's Weekly volume and Long run limit, on the same basis `check_plan_edit` uses."""
+    totals: dict[int, float] = {}
+    for w in plan["workouts"]:
+        km = float(w["distance_km"] or 0)
+        if w["workout_type"].strip().lower() != "rest" and km > 0:
+            totals[w["week_number"]] = totals.get(w["week_number"], 0.0) + km
+    easy_slow = training_paces(float(goal["vdot"]))["easy_slow"] if goal.get("vdot") else None
+    out = {}
+    for week in {w["week_number"] for w in plan["workouts"]}:
+        volume = weekly_volumes.get(week, round(totals.get(week, 0.0), 2))
+        out[week] = (volume, long_run_limit_km(volume, easy_slow))
+    return out
+
+
+def _plan_block(
+    goal: dict | None, plan: dict | None, zones: list[dict] | None, weekly_volumes: dict[int, float] | None = None,
+) -> str:
     if plan is None or goal is None:
         return "PLAN\n- The runner has no Plan yet."
     lines = [
@@ -161,11 +185,13 @@ def _plan_block(goal: dict | None, plan: dict | None, zones: list[dict] | None) 
         f"- Goal: {goal['distance']} in {goal['target_time']}, race date {goal['race_date']}",
         f"- Plan starts {plan['start_date']}, {plan['total_weeks']} weeks. {plan['summary']}",
     ]
+    limits = _week_limits(goal, plan, weekly_volumes or {})
     week = None
     for w in plan["workouts"]:
         if w["week_number"] != week:
             week = w["week_number"]
-            lines.append(f"Week {week} ({w['phase']}):")
+            volume, long_run = limits[week]
+            lines.append(f"Week {week} ({w['phase']}): Weekly volume {volume} km, Long run limit about {long_run} km")
         target = target_zone(w["workout_type"], zones)
         if target:
             label = f"Z{target['minZone']}" if target["minZone"] == target["maxZone"] else (
@@ -280,6 +306,7 @@ def build_messages(
     summary: str | None = None,
     activities: list[dict] | None = None,
     edits: str | None = None,
+    weekly_volumes: dict[int, float] | None = None,
 ) -> list[dict]:
     """System prompt + this turn's profile, Plan, Activities, race countdown and Rolling summary + the last messages verbatim."""
     today = today or date.today()
@@ -287,7 +314,7 @@ def build_messages(
     if declined:
         blocks.append(_declined_block(declined))
     zones = profile_zones(profile)
-    blocks.append(_plan_block(goal, plan, zones))
+    blocks.append(_plan_block(goal, plan, zones, weekly_volumes))
     blocks.append(_activities_block(activities or [], zones, plan))
     race = _race_block(goal, today)
     if race:

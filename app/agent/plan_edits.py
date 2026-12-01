@@ -85,7 +85,10 @@ def parse_proposal(arguments: dict) -> dict[int, dict[str, list[dict]]]:
 
 EDIT_SYSTEM_PROMPT = """\
 PLAN EDIT TASK. You change a runner's training Plan by calling the propose_plan_edit tool exactly once. \
-The app checks your proposal against hard rules and refuses it if any is broken, so follow them:
+Propose the change that was requested; never replace it with a different change to fit the rules below. \
+Where the request leaves something open (where a missed run's distance goes, which later day a moved workout \
+takes), follow them. The app checks your proposal against these hard rules and, if one is broken, refuses it \
+and tells the runner why:
 - Never change a week before the current one, nor a day that already has a run matched to it. An earlier \
 day of the current week with no run matched (tagged "past, no run matched") is a missed day and may change: \
 when you move or drop its run, set that day to rest (distance 0) so it no longer counts in the week.

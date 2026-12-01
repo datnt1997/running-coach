@@ -182,13 +182,14 @@ async def _reply(
     declined = await ChatMessageRepository(db, runner_id).recent_declined_facts(DECLINED_LIMIT)
     activities = await _recent_activities(db, runner_id, strava_client)
     edits_block = recent_edits_block(await PlanEditRepository(db, runner_id).list_recent(RECENT_EDITS))
+    volumes = (await PlanEditRepository(db, runner_id).plan_history(plan["id"]))[0] if plan else {}
     await db.commit()
 
     try:
         response = await ai_client.generate(
             build_messages(
                 profile, goal, plan, history, facts=facts, declined=declined, summary=summary, activities=activities,
-                edits=edits_block, today=today,
+                edits=edits_block, today=today, weekly_volumes=volumes,
             )
         )
         content, proposed_fact = split_proposal(response.content)
