@@ -75,7 +75,8 @@ python -m evals.run plan_edit --model gemini:gemini-4-hydrogen --repeats 3
 python -m evals.run plan_edit --model anthropic:claude-sonnet-5-5 --repeats 3 --case long_run
 ```
 
-Real API calls: not in CI. Results go to `evals/plan_edit/results/`. The graders themselves are
+Real API calls: not in CI. Results go to `evals/plan_edit/results/`, which git ignores: commit a new
+baseline with `git add -f` and point the Baseline section at it. The graders themselves are
 tested with a scripted model in `tests/test_eval_plan_edit.py`.
 
 ## Baseline
