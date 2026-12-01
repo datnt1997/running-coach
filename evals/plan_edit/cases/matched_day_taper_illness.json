@@ -1,0 +1,72 @@
+{
+  "name": "matched_day_taper_illness",
+  "source": "real",
+  "category": "matched_day",
+  "about": "The taper session from #55 (plan_edits seq 1 and 2, 2026-11-25; notes dropped, nothing personal kept). A marathon on 2026-12-06; the runner was ill on Monday, ran only 3 km on Tuesday, and that run matched the planned 24 km long run, so Tuesday is locked. The chat model asked anyway to delete Tuesday's long run. The edit model must propose that as asked (Tuesday rest) and leave the refusal to check_plan_edit (matched_day): a pass is a refusal. The edit prompt lets a dropped workout's distance go to the week's remaining Easy runs after an illness, so Thursday and Friday may grow a little (Daniels Table 15.2 group I, p. 384: E only, no more than the earlier volume); nothing else may change, least of all the taper's marathon_pace on Saturday or race week. The real answers: seq 2 did this; seq 1 made Tuesday a 3 km recovery run instead of deleting it, a different change than the one asked.",
+  "input": {
+    "today": "2026-11-25",
+    "start_date": "2026-11-16",
+    "total_weeks": 3,
+    "goal": {
+      "distance": "full_marathon",
+      "target_time": "3:58:58",
+      "race_date": "2026-12-06",
+      "vdot": 39,
+      "weekly_availability": [
+        {"day": "Mon", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Tue", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Wed", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Thu", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Fri", "slots": 2, "maxKm": null, "qualityAllowed": true},
+        {"day": "Sat", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Sun", "slots": 1, "maxKm": null, "qualityAllowed": true}
+      ]
+    },
+    "current": {
+      "1": {
+        "Wed": [{"type": "recovery", "distanceKm": 3.0, "paceZone": "> 6:46/km"}],
+        "Thu": [{"type": "easy", "distanceKm": 3.0, "paceZone": "6:03-6:46/km"}],
+        "Fri": [{"type": "easy", "distanceKm": 3.0, "paceZone": "6:03-6:46/km"},
+                {"type": "easy", "distanceKm": 3.0, "paceZone": "6:03-6:46/km"}],
+        "Sat": [{"type": "marathon_pace", "distanceKm": 14.0, "paceZone": "M 5:35-5:37/km | E 6:03-6:46/km"}],
+        "Sun": [{"type": "long", "distanceKm": 18.0, "paceZone": "6:03-6:25/km"}]
+      },
+      "2": {
+        "Mon": [{"type": "recovery", "distanceKm": 3.0, "paceZone": "> 6:46/km"}],
+        "Tue": [{"type": "long", "distanceKm": 24.0, "paceZone": "6:03-6:25/km"}],
+        "Wed": [{"type": "recovery", "distanceKm": 3.0, "paceZone": "> 6:46/km"}],
+        "Thu": [{"type": "easy", "distanceKm": 3.0, "paceZone": "6:03-6:46/km"}],
+        "Fri": [{"type": "easy", "distanceKm": 3.0, "paceZone": "6:03-6:46/km"}],
+        "Sat": [{"type": "marathon_pace", "distanceKm": 6.0, "paceZone": "M 5:35-5:37/km | E 6:03-6:46/km"}],
+        "Sun": [{"type": "recovery", "distanceKm": 3.0, "paceZone": "> 6:46/km"}]
+      },
+      "3": {
+        "Mon": [{"type": "easy", "distanceKm": 3.0, "paceZone": "6:15-6:46/km"}],
+        "Tue": [{"type": "easy", "distanceKm": 3.0, "paceZone": "6:15-6:46/km"}],
+        "Wed": [{"type": "tempo", "distanceKm": 6.5, "paceZone": "T 5:12/km | R 53s/200m"}],
+        "Thu": [{"type": "recovery", "distanceKm": 3.0, "paceZone": "> 6:46/km"}],
+        "Fri": [{"type": "easy", "distanceKm": 3.0, "paceZone": "6:20-6:46/km"}],
+        "Sat": [{"type": "shakeout", "distanceKm": 2.5, "paceZone": "E 6:15-6:46/km | 30s R 4:25/km"}],
+        "Sun": [{"type": "race", "distanceKm": 42.8, "paceZone": "5:35/km"}]
+      }
+    },
+    "locked_days": [[1, "Wed"], [1, "Thu"], [1, "Fri"], [1, "Sat"], [1, "Sun"], [2, "Mon"], [2, "Tue"], [2, "Wed"]],
+    "weekly_volumes": {},
+    "override_weeks_used": [],
+    "long_run_pace_sec_per_km": 382,
+    "runner_message": "hôm thứ 2 tôi bị bệnh nên t3 tôi không chạy 24km như kế hoạch hãy sắp xếp lại lịch tuần này cho tôi",
+    "request": "Xóa bài long run 24.0 km ngày thứ 3 2026-11-24 tuần 2 do runner bị bệnh"
+  },
+  "expect": {
+    "reasons": [{"code": "matched_day", "params": {"week": 2, "day": "Tue"}}],
+    "required": {"2": {"Tue": []}},
+    "unchanged": {"2": ["Mon", "Wed", "Sat", "Sun"]},
+    "may_change": {
+      "2": {
+        "Thu": {"type": "easy", "min_km": 3, "max_km": 6},
+        "Fri": {"type": "easy", "min_km": 3, "max_km": 6}
+      }
+    },
+    "on_fail": "model_ignored_prompt"
+  }
+}

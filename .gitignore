@@ -22,3 +22,6 @@ references/
 # Frontend
 node_modules/
 frontend/dist/
+
+# Eval runs (real API calls). Only a baseline is committed, with git add -f; see evals/plan_edit/CONTRACT.md
+evals/*/results/

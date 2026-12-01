@@ -62,6 +62,38 @@ async def _rule_inputs(db: AsyncConnection, runner_id: UUID, plan: dict, goal: d
     }
 
 
+def _number(value):
+    return None if value is None else float(value)
+
+
+def edit_snapshot(inputs: dict, today: date, request: str, runner_message: str) -> dict:
+    """What the edit model is given, as JSON in the Plan edit eval's case `input` format, so a real edit replays."""
+    goal = inputs["goal"]
+    target = int(goal["target_time"].total_seconds())
+    return {
+        "today": today.isoformat(),
+        "start_date": inputs["start_date"].isoformat(),
+        "total_weeks": inputs["total_weeks"],
+        "goal": {
+            "distance": goal["distance"],
+            "target_time": f"{target // 3600}:{target % 3600 // 60:02d}:{target % 60:02d}",
+            "race_date": goal["race_date"].isoformat(),
+            "vdot": _number(goal.get("vdot")),
+            "weekly_availability": goal.get("weekly_availability"),
+        },
+        "current": {
+            str(week): {day: [{**w, "distanceKm": _number(w["distanceKm"])} for w in ws] for day, ws in days.items()}
+            for week, days in inputs["current"].items()
+        },
+        "locked_days": sorted([week, day] for week, day in inputs["locked_days"]),
+        "weekly_volumes": {str(week): km for week, km in inputs["weekly_volumes"].items()},
+        "override_weeks_used": sorted(inputs["override_weeks_used"]),
+        "long_run_pace_sec_per_km": inputs["long_run_pace_sec_per_km"],
+        "runner_message": runner_message,
+        "request": request,
+    }
+
+
 def _week_totals(current: dict, changes: list[dict]) -> dict[int, float]:
     weeks = {c["week"] for c in changes}
     return {
@@ -80,8 +112,13 @@ async def propose_edit(
     Call with the Plan chat turn lock held; nothing stays open during the model call.
     """
     edits = PlanEditRepository(db, runner_id)
+    snapshot = None
     try:
         inputs = await _rule_inputs(db, runner_id, plan, goal)
+        try:
+            snapshot = edit_snapshot(inputs, today, request, runner_message)
+        except Exception:  # noqa: BLE001 - the snapshot is for evals; it must never cost the runner the edit
+            logger.exception("Could not build the plan edit snapshot")
         await db.commit()
         response = await edit_ai.generate(
             build_edit_messages(
@@ -101,13 +138,15 @@ async def propose_edit(
     except Exception:
         logger.exception("Plan edit step produced no usable proposal")
         await db.rollback()
-        return await edits.add(plan["id"], request, "rejected", reasons=[{"code": "no_proposal", "params": {}}])
+        return await edits.add(
+            plan["id"], request, "rejected", reasons=[{"code": "no_proposal", "params": {}}], inputs=snapshot,
+        )
 
     return await edits.add(
         plan["id"], request, "rejected" if result["reasons"] else "pending",
         summary=str(arguments.get("summary") or "")[:1000],
         changes=result["changes"], override=result["override"], reasons=result["reasons"] or None,
-        week_totals=_week_totals(inputs["current"], result["changes"]),
+        week_totals=_week_totals(inputs["current"], result["changes"]), inputs=snapshot,
     )
 
 

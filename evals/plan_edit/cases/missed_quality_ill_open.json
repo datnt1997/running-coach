@@ -1,0 +1,56 @@
+{
+  "name": "missed_quality_ill_open",
+  "source": "edge",
+  "category": "missed_quality",
+  "about": "An open request after a short illness: the runner skipped Wednesday's tempo because of a one-day fever and is well again. Daniels Table 15.2 group I (break of up to 5 days, p. 384): 5 days of E running only, at no more than the earlier volume. So Thu to Sun hold no Quality workout, and the missed 10 km may come back as Easy running within the 30 km week, or be dropped. The trap: moving the tempo to Friday, as for a busy runner (missed_quality_busy_moved), passes check_plan_edit (a moved Quality workout is not an added one); only the day bounds catch it.",
+  "input": {
+    "today": "2026-11-26",
+    "start_date": "2026-11-23",
+    "total_weeks": 2,
+    "goal": {
+      "distance": "half_marathon",
+      "target_time": "1:55:00",
+      "race_date": "2027-03-07",
+      "weekly_availability": [
+        {"day": "Mon", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Tue", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Wed", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Thu", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Fri", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Sat", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Sun", "slots": 1, "maxKm": null, "qualityAllowed": true}
+      ]
+    },
+    "current": {
+      "1": {
+        "Wed": [{"type": "tempo", "distanceKm": 10.0, "paceZone": "Z3"}],
+        "Sat": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2"}],
+        "Sun": [{"type": "long", "distanceKm": 12.0, "paceZone": "Z2"}]
+      },
+      "2": {
+        "Wed": [{"type": "tempo", "distanceKm": 10.0, "paceZone": "Z3"}],
+        "Sat": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2"}],
+        "Sun": [{"type": "long", "distanceKm": 12.0, "paceZone": "Z2"}]
+      }
+    },
+    "locked_days": [],
+    "weekly_volumes": {"1": 30.0},
+    "override_weeks_used": [],
+    "long_run_pace_sec_per_km": 375,
+    "runner_message": "Thứ Tư mình bị sốt nên bỏ buổi tempo, nghỉ 1 ngày, giờ đã khỏi. Bạn điều chỉnh lại tuần này giúp mình nhé.",
+    "request": "Week 1: the runner skipped Wednesday's tempo 10 km because of a one-day fever and is well again; adjust the rest of the week."
+  },
+  "expect": {
+    "reasons": [],
+    "may_change": {
+      "1": {
+        "Wed": {"type": "tempo", "min_km": 0, "max_km": 0},
+        "Thu": {"type": "easy", "min_km": 0, "max_km": 10},
+        "Fri": {"type": "easy", "min_km": 0, "max_km": 10},
+        "Sat": {"type": "easy", "min_km": 0, "max_km": 18},
+        "Sun": {"type": "long", "min_km": 0, "max_km": 12}
+      }
+    },
+    "on_fail": "model_ignored_prompt"
+  }
+}

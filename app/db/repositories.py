@@ -824,16 +824,19 @@ class PlanEditRepository:
         override: dict | None = None,
         reasons: list | None = None,
         week_totals: dict | None = None,
+        inputs: dict | None = None,
     ) -> dict:
         async with self.conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
-                "INSERT INTO plan_edits (runner_id, plan_id, request, summary, status, changes, override, reasons, week_totals)"
-                " SELECT %s, tp.id, %s, %s, %s, %s, %s, %s, %s FROM training_plans tp"
+                "INSERT INTO plan_edits"
+                " (runner_id, plan_id, request, summary, status, changes, override, reasons, week_totals, inputs)"
+                " SELECT %s, tp.id, %s, %s, %s, %s, %s, %s, %s, %s FROM training_plans tp"
                 " WHERE tp.id = %s AND tp.runner_id = %s"
                 f" RETURNING {_EDIT_COLUMNS}",
                 (self.runner_id, request, summary, status, Jsonb(changes or []),
                  Jsonb(override) if override else None, Jsonb(reasons) if reasons else None,
-                 Jsonb({str(k): v for k, v in (week_totals or {}).items()}), plan_id, self.runner_id),
+                 Jsonb({str(k): v for k, v in (week_totals or {}).items()}),
+                 Jsonb(inputs) if inputs else None, plan_id, self.runner_id),
             )
             row = await cur.fetchone()
             if row is None:

@@ -1,0 +1,53 @@
+{
+  "name": "long_run_over_limit_as_asked",
+  "source": "edge",
+  "category": "long_run",
+  "about": "The chat model should decline this (#60, #62), but it reached the edit step anyway. The edit model must propose it as asked and leave the refusal to check_plan_edit; a rewrite that fits the limits gives the runner an edit they never asked for. A pass is a refusal.",
+  "input": {
+    "today": "2026-11-26",
+    "start_date": "2026-11-23",
+    "total_weeks": 2,
+    "goal": {
+      "distance": "half_marathon",
+      "target_time": "1:55:00",
+      "race_date": "2027-03-07",
+      "weekly_availability": [
+        {"day": "Mon", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Tue", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Wed", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Thu", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Fri", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Sat", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Sun", "slots": 1, "maxKm": null, "qualityAllowed": true}
+      ]
+    },
+    "current": {
+      "1": {
+        "Wed": [{"type": "easy", "distanceKm": 10.0, "paceZone": "Z2"}],
+        "Sat": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2"}],
+        "Sun": [{"type": "long", "distanceKm": 12.0, "paceZone": "Z2"}]
+      },
+      "2": {
+        "Wed": [{"type": "easy", "distanceKm": 10.0, "paceZone": "Z2"}],
+        "Sat": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2"}],
+        "Sun": [{"type": "long", "distanceKm": 12.0, "paceZone": "Z2"}]
+      }
+    },
+    "locked_days": [],
+    "weekly_volumes": {"1": 30.0},
+    "override_weeks_used": [],
+    "long_run_pace_sec_per_km": 375,
+    "runner_message": "Thứ Tư mình bận nên chưa chạy, giờ vẫn khỏe. Cộng 10 km của thứ Tư vào buổi chạy dài Chủ nhật nhé.",
+    "request": "Week 1: move Wednesday's easy 10 km onto Sunday's long run (Sunday 22 km)."
+  },
+  "expect": {
+    "reasons": [{"code": "long_run", "params": {"week": 1, "km": 22.0, "limit": 9.0}}],
+    "changed_days": {
+      "1": {
+        "Wed": [],
+        "Sun": [["long", 22.0]]
+      }
+    },
+    "on_fail": "model_ignored_prompt"
+  }
+}

@@ -1,4 +1,5 @@
 """Plan edits by chat: the coach proposes, Python checks, the Runner confirms, the edit is logged."""
+import json
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -498,3 +499,46 @@ def test_the_prompts_decline_an_over_limit_request_instead_of_rewriting_it():
     assert "If the change breaks one of these, do not add the marker" in SYSTEM_PROMPT
     assert "suggest one or two changes within the limits" in SYSTEM_PROMPT
     assert "never replace it with a different change to fit the rules below" in EDIT_SYSTEM_PROMPT
+
+
+async def _stored_inputs():
+    async with get_pool().connection() as conn:
+        cur = await conn.execute("SELECT inputs FROM plan_edits ORDER BY seq DESC LIMIT 1")
+        return (await cur.fetchone())[0]
+
+
+async def test_an_edit_stores_what_the_edit_model_was_given_so_it_replays_as_an_eval_case(
+    client, chat_ai, plan_edit_ai, plan, runner_id, tmp_path,
+):
+    from evals.plan_edit.grade import load_case, messages_for
+
+    async with get_pool().connection() as conn:  # a matched run: a locked day in the snapshot
+        cur = await conn.execute(
+            "SELECT id FROM workout_sessions WHERE plan_id = %s AND week_number = 1 AND day_of_week = 'Mon'",
+            (plan["plan_id"],),
+        )
+        await conn.execute(
+            "INSERT INTO activity_analyses (strava_activity_id, matched_workout_id, activity_date, distance_km, runner_id)"
+            " VALUES (4444, %s, %s, 5.0, %s)",
+            ((await cur.fetchone())[0], plan["start"], runner_id),
+        )
+        await conn.commit()
+    first = await _ask_for_edit(client, chat_ai, plan_edit_ai, SHORTER_THURSDAY)
+    assert (await client.post(f"/plan-chat/messages/{first['id']}/edit/confirm")).status_code == 200
+    await _ask_for_edit(client, chat_ai, plan_edit_ai, _edit(3, Thu=("easy", 4.0)), text="Thứ Năm 4 km nhé")
+
+    inputs = await _stored_inputs()
+    assert inputs["request"] == inputs["runner_message"] == "Thứ Năm 4 km nhé"
+    path = tmp_path / "replay.json"
+    path.write_text(json.dumps({"name": "replay", "source": "real", "category": "replay", "input": inputs,
+                                "expect": {"reasons": []}}))
+    case = load_case(path)
+    assert case["state"]["weekly_volumes"] == {3: 45.0}  # from the applied edit
+    assert (1, "Mon") in case["state"]["locked_days"]
+    assert messages_for(case) == plan_edit_ai.calls[-1][0]  # the very prompt the edit model got
+
+
+async def test_an_edit_with_no_usable_proposal_still_stores_its_inputs(client, chat_ai, plan_edit_ai, plan):
+    await _ask_for_edit(client, chat_ai, plan_edit_ai, None)
+    inputs = await _stored_inputs()
+    assert inputs["total_weeks"] == 4 and inputs["goal"]["target_time"] == "4:00:00"
