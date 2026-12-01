@@ -24,6 +24,7 @@ The file is the Vietnamese edition, about 1 MB and 17,000 lines. Never read it w
 - **Do not train hard to catch up after a break** (p. 376): "đừng cố tập quá lên để bù đắp cho quãng thời gian bị mất". Resume below the earlier volume.
 - **Do not train when ill or injured** (principle 8, p. 30). Skipping a few days costs less than training through.
 - **VDOT after time off** (Table 15.1, p. 382): up to 5 days off leaves VDOT at factor 1.000. One missed workout never lowers VDOT. `app/vdot.py:break_factor` already encodes this table.
+- **Volume after a break** (Table 15.2, p. 384; groups listed on p. 384, table title "Điều chỉnh khối lượng tập luyện sau khi nghỉ"). Group I, a break of up to 5 days (a short illness included): "5 ngày E @ không tập quá 100% khối lượng bài chạy lúc trước", so 5 days of E running only (no Q session), at no more than the earlier volume; VDOT stays at 100%. A missed run may therefore be run again as E within the week's usual volume. Group II, 6 to 28 days: E at 50% of the earlier volume for the first half of the return, 75% for the second half (e.g. 6 days off: 3 days E @ 50% + 3 days E @ 75%). Group III, 4 to 8 weeks: E at 33%, 50%, then 75%, a third of the return each. Group IV, over 8 weeks: starts at E @ 33% and no more than 48 km a week. Used by the Plan edit eval case `missed_quality_ill_open` (#58).
 
 ## R2. Limits on distance
 
