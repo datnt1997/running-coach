@@ -32,6 +32,7 @@ The file is the Vietnamese edition, about 1 MB and 17,000 lines. Never read it w
 - **Raising it** (p. 302, half-marathon chapter): add 1.6 km per run per week, never more than 16 km in total.
 - **The book gives no percentage cap on one workout's growth, and no cap on a week's overshoot.** An earlier draft used 20% per workout and 10% per week; both were invented and are not used.
 - Worked case: a 66 km week has a Long run limit of 25%, about 16.5 km.
+- The book states the 150-minute cap in time, not distance. To turn it into km we use the fast end of E pace plus 20 s/km, about the middle of the E range (VDOT 40: 6:15/km, so 24.0 km). This is our choice, not the book's: the slow end (6:38/km, 22.6 km) understated how far most runners go in 150 minutes.
 
 ## R3. What counts as a Quality (Q) session
 

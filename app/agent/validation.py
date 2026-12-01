@@ -1,6 +1,7 @@
 from datetime import date, time, timedelta
 
 from app.models.goal import GoalRequest
+from app.vdot import training_paces
 
 
 class GoalOutOfScopeError(Exception):
@@ -85,6 +86,9 @@ LONG_RUN_SHARE_SMALL_WEEK = 0.30  # weeks under 64 km
 LONG_RUN_SHARE = 0.25
 SMALL_WEEK_KM = 64
 LONG_RUN_MAX_MINUTES = 150
+# The book caps the long run in minutes, not km. We convert at the fast end of E pace plus 20 s/km, about the
+# middle of the E range: the slow end understated how far most runners go in 150 minutes. Our choice, not the book's.
+LONG_RUN_PACE_OFFSET_SEC = 20
 KM_TOLERANCE = 0.05  # rounding slack on km comparisons
 AVAILABILITY_CODES = {"slots", "max_km", "quality_not_allowed"}
 
@@ -131,12 +135,17 @@ def _longest(days: dict[str, list[dict]]) -> float:
     return max((w["distanceKm"] for ws in days.values() for w in ws if _is_run(w)), default=0.0)
 
 
-def long_run_limit_km(week_km: float, easy_slow_sec_per_km: int | None) -> float:
-    """The Long run limit: 30% of the week under 64 km, else 25%, or 150 minutes at easy pace."""
+def long_run_pace_sec_per_km(vdot) -> int | None:
+    """The pace that turns the 150-minute cap into km: the fast end of E pace plus 20 s/km. None without a VDOT."""
+    return training_paces(float(vdot))["easy_fast"] + LONG_RUN_PACE_OFFSET_SEC if vdot else None
+
+
+def long_run_limit_km(week_km: float, long_run_pace_sec_per_km: int | None) -> float:
+    """The Long run limit: 30% of the week under 64 km, else 25%, or 150 minutes at the long run pace."""
     share = LONG_RUN_SHARE_SMALL_WEEK if week_km < SMALL_WEEK_KM else LONG_RUN_SHARE
     limit = share * week_km
-    if easy_slow_sec_per_km:
-        limit = min(limit, LONG_RUN_MAX_MINUTES * 60 / easy_slow_sec_per_km)
+    if long_run_pace_sec_per_km:
+        limit = min(limit, LONG_RUN_MAX_MINUTES * 60 / long_run_pace_sec_per_km)
     return round(limit, 1)
 
 
@@ -177,7 +186,7 @@ def check_plan_edit(
     override: dict | None = None,
     override_weeks_used: set[int] = frozenset(),
     goal_change: dict | None = None,
-    easy_slow_sec_per_km: int | None = None,
+    long_run_pace_sec_per_km: int | None = None,
 ) -> dict:
     """Check a proposed Plan edit against the rules. Python, not the model, decides.
 
@@ -237,7 +246,7 @@ def check_plan_edit(
         if total_after > volume + KM_TOLERANCE:
             reasons.append(_r("load_cap", week=week, km=total_after, volume=volume))
         long_after, long_before = _longest(after_days), _longest(before_days)
-        limit = long_run_limit_km(volume, easy_slow_sec_per_km)  # the basis the edit prompt shows
+        limit = long_run_limit_km(volume, long_run_pace_sec_per_km)  # the basis the edit prompt shows
         if long_after > limit + KM_TOLERANCE and long_after > long_before + KM_TOLERANCE:
             reasons.append(_r("long_run", week=week, km=long_after, limit=limit))
 

@@ -414,7 +414,7 @@ def test_the_edit_prompt_marks_a_missed_day_as_changeable():
         goal={"distance": "half_marathon", "target_time": "1:50:00", "race_date": date(2027, 3, 1),
               "weekly_availability": OPEN_DAYS},
         plan={"start_date": MISSED_WEEK_START, "total_weeks": 4}, days={1: {**MISSED_WEEK, "Tue": _run("easy", 5.0)}},
-        today=THURSDAY, locked_days={(1, "Tue")}, weekly_volumes={1: 35.0}, easy_slow_sec_per_km=None,
+        today=THURSDAY, locked_days={(1, "Tue")}, weekly_volumes={1: 35.0}, long_run_pace_sec_per_km=None,
     )
     assert "Wed 2026-11-25: tempo 10.0 km Z3 (past, no run matched)" in user["content"]
     assert "Tue 2026-11-24: easy 5.0 km Z2 (run matched, cannot change)" in user["content"]
