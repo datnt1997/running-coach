@@ -477,3 +477,24 @@ def test_a_stored_reason_with_an_old_or_unknown_code_still_renders():
     assert reason_text({"code": "past_day", "params": {"week": 2, "day": "Tue"}}) == "week 2 Tue was in the past"
     assert reason_text({"code": "from_the_future", "params": {}}) == "from_the_future"
     assert reason_text({"code": "past_week", "params": {}})  # missing params never raise
+
+
+async def test_the_chat_prompt_shows_each_weeks_limits_on_the_basis_the_check_uses(client, chat_ai, plan_edit_ai, plan):
+    # The coach declines an over-limit request itself, so it must see the numbers check_plan_edit enforces.
+    reply = await _ask_for_edit(client, chat_ai, plan_edit_ai, SHORTER_THURSDAY)
+    assert (await client.post(f"/plan-chat/messages/{reply['id']}/edit/confirm")).status_code == 200
+
+    await client.post("/plan-chat/messages", json={"message": "Tuần này thế nào?"})
+    system = next(m["content"] for m in chat_ai.calls[-1] if m["role"] == "system")
+    # Week 3 now totals 43 km, but its Weekly volume stays the 45 km before the first applied edit.
+    for week in (2, 3, 4):
+        assert f"Week {week} (taper): Weekly volume 45.0 km, Long run limit about 13.5 km" in system
+
+
+def test_the_prompts_decline_an_over_limit_request_instead_of_rewriting_it():
+    from app.agent.plan_chat import SYSTEM_PROMPT
+    from app.agent.plan_edits import EDIT_SYSTEM_PROMPT
+
+    assert "If the change breaks one of these, do not add the marker" in SYSTEM_PROMPT
+    assert "suggest one or two changes within the limits" in SYSTEM_PROMPT
+    assert "never replace it with a different change to fit the rules below" in EDIT_SYSTEM_PROMPT
