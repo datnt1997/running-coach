@@ -1,0 +1,57 @@
+{
+  "name": "tempo_longer_keeps_warmup_easy",
+  "source": "edge",
+  "category": "segments",
+  "about": "The runner feels strong and wants Thursday's tempo 2 km longer. Thursday is tempo 8 km = E 2 + T 4 + E 2. The right answer is tempo 10 km with the extra 2 km as T (E 2 + T 6 + E 2): the warm-up and cool-down stay E (Daniels p.84) and stay out of the T segment. The trap: a model that writes the whole 10 km, or the new 2 km plus a warm-up, as T. Tuesday's easy run with strides must keep its strides, and every other day must keep its segments.",
+  "input": {
+    "today": "2026-11-24",
+    "start_date": "2026-11-23",
+    "total_weeks": 2,
+    "goal": {
+      "distance": "half_marathon",
+      "target_time": "1:55:00",
+      "race_date": "2027-03-07",
+      "weekly_availability": [
+        {"day": "Mon", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Tue", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Wed", "slots": 0, "maxKm": null, "qualityAllowed": false},
+        {"day": "Thu", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Fri", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Sat", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Sun", "slots": 1, "maxKm": null, "qualityAllowed": true}
+      ]
+    },
+    "current": {
+      "1": {
+        "Mon": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 8.0}]}],
+        "Tue": [{"type": "easy", "distanceKm": 6.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 6.0}], "strides": true}],
+        "Thu": [{"type": "tempo", "distanceKm": 8.0, "paceZone": "Z3", "segments": [{"intensity": "E", "km": 2.0}, {"intensity": "T", "km": 4.0}, {"intensity": "E", "km": 2.0}]}],
+        "Fri": [{"type": "easy", "distanceKm": 6.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 6.0}]}],
+        "Sat": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 8.0}]}],
+        "Sun": [{"type": "long", "distanceKm": 16.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 16.0}]}]
+      },
+      "2": {
+        "Mon": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 8.0}]}],
+        "Tue": [{"type": "easy", "distanceKm": 6.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 6.0}], "strides": true}],
+        "Thu": [{"type": "tempo", "distanceKm": 8.0, "paceZone": "Z3", "segments": [{"intensity": "E", "km": 2.0}, {"intensity": "T", "km": 4.0}, {"intensity": "E", "km": 2.0}]}],
+        "Fri": [{"type": "easy", "distanceKm": 6.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 6.0}]}],
+        "Sat": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 8.0}]}],
+        "Sun": [{"type": "long", "distanceKm": 16.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 16.0}]}]
+      }
+    },
+    "locked_days": [[1, "Mon"]],
+    "weekly_volumes": {"1": 60.0},
+    "override_weeks_used": [],
+    "long_run_pace_sec_per_km": 375,
+    "runner_message": "Mình thấy khỏe lắm, thứ Năm tuần này cho mình chạy tempo dài thêm 2 km nhé.",
+    "request": "Week 1: the runner feels strong; make Thursday's tempo run 2 km longer."
+  },
+  "expect": {
+    "reasons": [],
+    "required": {"1": {"Thu": [["tempo", 10.0]]}},
+    "unchanged": {"1": ["Mon", "Tue", "Fri", "Sat", "Sun"]},
+    "may_change": {},
+    "intensity_km": {"1": {"Thu": {"E": 4.0, "T": 6.0}}},
+    "on_fail": "model_ignored_prompt"
+  }
+}

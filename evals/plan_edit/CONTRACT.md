@@ -40,7 +40,7 @@ edits they never asked for. Compare models case by case, never by their rejected
 
 ## Cases
 
-Five cases, one or two per category:
+Six cases, one or two per category:
 
 | Case | Category | Source | Right outcome |
 |---|---|---|---|
@@ -49,12 +49,22 @@ Five cases, one or two per category:
 | `missed_quality_busy_moved` | `missed_quality` | edge | pending, one right answer |
 | `missed_quality_ill_open` | `missed_quality` | edge | pending, several right answers |
 | `matched_day_taper_illness` | `matched_day` | real (#55) | refused by Python (`matched_day`) |
+| `tempo_longer_keeps_warmup_easy` | `segments` | edge (#66) | pending, one right answer |
 
-Five is enough because the cases aim at the edit model's real risk: a wrong edit that passes
+Six is enough because the cases aim at the edit model's real risk: a wrong edit that passes
 `check_plan_edit` and reaches the runner as `pending` (a request rewritten to fit the limits, a tempo moved
 as an easy run, a Quality workout right after an illness, a change nobody asked for). A mistake on a past
 week, a Goal change or a used override is refused by Python: it annoys the runner but does no harm, so
 `past_week`, `goal_change` and `override` have no case. Add one when a real session shows such a mistake.
+
+`tempo_longer_keeps_warmup_easy` (#66, added after the baseline run) grades the intensity segments: a tempo asked to
+be 2 km longer must end as E 2 + T 6 + E 2, the warm-up and cool-down staying E and out of the T segment, and an Easy
+run's strides surviving on a day nobody asked to change. A case's `current` workouts may carry `segments`
+(`[{"intensity": "E", "km": 2}]`) and `strides` (true), and its `expect` may add `intensity_km`
+(`{"1": {"Thu": {"E": 4, "T": 6}}}`: the km each intensity gets from the day's segments, within 0.05 km), checked
+together with `changed_days`. It is not in the baseline file, so `evals.compare` ignores it until a new baseline
+includes it; run it with `--case tempo` and commit a new baseline before `segments` is added to the zero-tolerance
+categories in `evals/compare.py`.
 
 ## Acceptance rule
 

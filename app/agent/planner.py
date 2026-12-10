@@ -7,6 +7,7 @@ from app.ai.tools import TOOLS
 from app.i18n import get_language
 from app.models.goal import GoalRequest
 from app.models.plan import PlanResponse, PlanWeek, WorkoutSession
+from app.segments import parse_segments, parse_strides
 
 
 class PlanGenerationError(Exception):
@@ -25,6 +26,8 @@ def _parse_plan_arguments(arguments: dict, goal: GoalRequest) -> PlanResponse:
                     distance_km=float(w["distance_km"]),
                     pace_zone=w["pace_zone"],
                     notes=w.get("notes"),
+                    segments=parse_segments(w.get("segments"), float(w["distance_km"])),
+                    strides=bool(parse_strides(w.get("strides"))),
                 )
                 for w in week["workouts"]
             ]

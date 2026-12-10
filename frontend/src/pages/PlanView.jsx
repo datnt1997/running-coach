@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js'
 import { dayLabel, phaseLabel, typeLabel } from '../lib/labels.js'
 import { targetZoneText } from '../lib/zones.js'
 import ZoneHint from '../components/ZoneHint.jsx'
+import WorkoutDetail from '../components/WorkoutDetail.jsx'
 
 const POLL_MS = 3000
 
@@ -106,7 +107,7 @@ export default function PlanView() {
               {week.workouts.map((w, i) => (
                 <tr key={i}>
                   <td><strong>{dayLabel(w.day)}</strong></td>
-                  <td>{typeLabel(w.type)}</td>
+                  <td>{typeLabel(w.type)}<WorkoutDetail workout={w} /></td>
                   <td>{w.distanceKm} km</td>
                   <td>{w.paceZone}</td>
                   <td>{targetZoneText(w.targetZone) ?? '—'}</td>

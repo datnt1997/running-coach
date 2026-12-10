@@ -3,6 +3,7 @@ from datetime import date
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_range_text
 from app.i18n import language_instruction
 from app.models.goal import GoalRequest
+from app.segments import strides_text
 from app.vdot import format_pace, training_paces
 
 SYSTEM_PROMPT = """\
@@ -83,7 +84,16 @@ availability allows two workouts; rest days fill the remaining days.
 - Keep day, type, phase and pace_zone values in English exactly as specified by \
 the tool schema.
 - Every workout must have a day, type, distance_km (0 for rest), and pace_zone.
-"""
+- Every run (not rest) must have segments: how its distance splits by intensity \
+(E, M, T, I or R), in running order, adding up to distance_km. Each segment is one \
+continuous bout. Warm-up, cool-down and the jogs between repeats are E segments, \
+never part of a T, I or R segment. An Easy or Long run is a single E segment. \
+Example: 2 km E + 6 km T is a tempo run of 8 km with segments E 2, T 6.
+- Strides (STRIDES) are a supplementary drill, not an intensity: set strides to true \
+on an Easy or Long run to add them. Never give a number, length or recovery for \
+strides; the app writes them out. Strides are not a segment and do not make the run \
+a Quality workout.
+""".replace("STRIDES", strides_text())
 
 
 def _weeks_until_race(race_date: date, today: date) -> int:

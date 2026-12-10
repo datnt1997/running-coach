@@ -25,7 +25,10 @@ router = APIRouter(prefix="/plan-edits")
 
 def _runs(workouts: list[dict]) -> list[dict]:
     return [
-        {"type": w["type"], "distanceKm": w["distanceKm"], "paceZone": w.get("paceZone")}
+        {
+            "type": w["type"], "distanceKm": w["distanceKm"], "paceZone": w.get("paceZone"),
+            "segments": w.get("segments"), "strides": bool(w.get("strides")),
+        }
         for w in workouts if w["type"].strip().lower() != "rest" and w["distanceKm"] > 0
     ]
 

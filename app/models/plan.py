@@ -5,6 +5,11 @@ from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 
+class Segment(BaseModel):
+    intensity: str
+    km: float
+
+
 class WorkoutSession(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -13,6 +18,10 @@ class WorkoutSession(BaseModel):
     distance_km: float
     pace_zone: str
     notes: str | None = None
+    # How the distance splits by intensity (E, M, T, I, R); None for a workout stored without segments.
+    segments: list[Segment] | None = None
+    # The run includes strides (6 x 20 s, 50 s recovery: fixed in code, app/segments.py).
+    strides: bool = False
     # Heart-rate target {minZone, maxZone, min, max}; None when the runner's profile
     # has no zones or the workout type has no heart-rate target.
     target_zone: dict | None = None

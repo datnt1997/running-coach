@@ -122,6 +122,7 @@ export default {
   'table.distance': 'Quãng đường',
   'table.zone': 'Vùng',
   'table.notes': 'Ghi chú',
+  'workout.strides': 'Strides: {reps} × {seconds} giây, nghỉ {recovery} giây',
 
   'chat.error': 'Đã xảy ra lỗi — vui lòng thử lại.',
   'chat.placeholder': 'Nhập câu trả lời…',

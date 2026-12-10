@@ -38,9 +38,10 @@ async def _seed(conn, runner_id, case) -> tuple[dict, dict]:
             for w in workouts:
                 cur = await conn.execute(
                     "INSERT INTO workout_sessions"
-                    " (plan_id, week_number, phase, day_of_week, workout_type, distance_km, pace_zone, notes)"
-                    " VALUES (%s, %s, 'eval', %s, %s, %s, %s, %s) RETURNING id",
-                    (plan_id, week, day, w["type"], w["distanceKm"], w["paceZone"], w["notes"]),
+                    " (plan_id, week_number, phase, day_of_week, workout_type, distance_km, pace_zone, notes, segments, strides)"
+                    " VALUES (%s, %s, 'eval', %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                    (plan_id, week, day, w["type"], w["distanceKm"], w["paceZone"], w["notes"],
+                     Jsonb(w["segments"]) if w["segments"] else None, bool(w["strides"])),
                 )
                 first_workout.setdefault((week, day), (await cur.fetchone())[0])
     for n, (week, day) in enumerate(sorted(s["locked_days"])):

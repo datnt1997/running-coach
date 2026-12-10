@@ -72,6 +72,8 @@ async def _generate_plan_background(
                         distance_km=workout.distance_km,
                         pace_zone=workout.pace_zone,
                         notes=workout.notes,
+                        segments=[s.model_dump() for s in workout.segments] if workout.segments else None,
+                        strides=workout.strides,
                     )
             await GoalRepository(conn, runner_id).update_status(goal_id, "ready")
             await conn.commit()

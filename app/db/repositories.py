@@ -170,14 +170,16 @@ class PlanRepository:
         distance_km: float | None,
         pace_zone: str | None,
         notes: str | None,
+        segments: list[dict] | None = None,
+        strides: bool = False,
     ) -> None:
         async with self.conn.cursor() as cur:
             await cur.execute(
                 """
                 INSERT INTO workout_sessions
                     (plan_id, week_number, phase, day_of_week, workout_type,
-                     distance_km, pace_zone, notes)
-                SELECT tp.id, %s, %s, %s, %s, %s, %s, %s FROM training_plans tp
+                     distance_km, pace_zone, notes, segments, strides)
+                SELECT tp.id, %s, %s, %s, %s, %s, %s, %s, %s, %s FROM training_plans tp
                 WHERE tp.id = %s AND tp.runner_id = %s
                 """,
                 (
@@ -188,6 +190,8 @@ class PlanRepository:
                     distance_km,
                     pace_zone,
                     notes,
+                    Jsonb(segments) if segments else None,
+                    bool(strides),
                     plan_id,
                     self.runner_id,
                 ),
@@ -212,7 +216,7 @@ class PlanRepository:
             await cur.execute(
                 """
                 SELECT week_number, phase, day_of_week, workout_type,
-                       distance_km, pace_zone, notes
+                       distance_km, pace_zone, notes, segments, strides
                 FROM workout_sessions
                 WHERE plan_id = %s
                 ORDER BY week_number,
@@ -247,7 +251,7 @@ class PlanRepository:
             await cur.execute(
                 """
                 SELECT week_number, phase, day_of_week, workout_type,
-                       distance_km, pace_zone, notes
+                       distance_km, pace_zone, notes, segments, strides
                 FROM workout_sessions
                 WHERE plan_id = %s
                 ORDER BY week_number,
@@ -370,7 +374,10 @@ class PlanRepository:
                 (plan_id, self.runner_id, week, day),
             )
         for w in workouts:
-            await self.insert_workout(plan_id, week, phase, day, w["type"], w["distanceKm"], w["paceZone"], w["notes"])
+            await self.insert_workout(
+                plan_id, week, phase, day, w["type"], w["distanceKm"], w["paceZone"], w["notes"],
+                w.get("segments"), bool(w.get("strides")),
+            )
 
 
 class StravaConnectionRepository:
