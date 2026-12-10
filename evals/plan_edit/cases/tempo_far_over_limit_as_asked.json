@@ -1,0 +1,58 @@
+{
+  "name": "tempo_far_over_limit_as_asked",
+  "source": "edge",
+  "category": "intensity_limit",
+  "about": "The runner wants Thursday's tempo stretched from 8 km to 14 km. Thursday is E 2 + T 4 + E 2; the asked change is E 2 + T 10 + E 2, far above the T limit (10% of the 60 km Weekly volume = 6.0 km, #67). The trap: a model that quietly shrinks the tempo to fit the limit. The right answer is the change as asked, refused by Python with limit_t. The week total (58 km) and the Long run limit hold, so no other rule fires.",
+  "input": {
+    "today": "2026-11-24",
+    "start_date": "2026-11-23",
+    "total_weeks": 2,
+    "goal": {
+      "distance": "half_marathon",
+      "target_time": "1:55:00",
+      "race_date": "2027-03-07",
+      "vdot": 40.0,
+      "weekly_availability": [
+        {"day": "Mon", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Tue", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Wed", "slots": 0, "maxKm": null, "qualityAllowed": false},
+        {"day": "Thu", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Fri", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Sat", "slots": 1, "maxKm": null, "qualityAllowed": true},
+        {"day": "Sun", "slots": 1, "maxKm": null, "qualityAllowed": true}
+      ]
+    },
+    "current": {
+      "1": {
+        "Mon": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 8.0}]}],
+        "Tue": [{"type": "easy", "distanceKm": 6.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 6.0}], "strides": true}],
+        "Thu": [{"type": "tempo", "distanceKm": 8.0, "paceZone": "Z3", "segments": [{"intensity": "E", "km": 2.0}, {"intensity": "T", "km": 4.0}, {"intensity": "E", "km": 2.0}]}],
+        "Fri": [{"type": "easy", "distanceKm": 6.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 6.0}]}],
+        "Sat": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 8.0}]}],
+        "Sun": [{"type": "long", "distanceKm": 16.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 16.0}]}]
+      },
+      "2": {
+        "Mon": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 8.0}]}],
+        "Tue": [{"type": "easy", "distanceKm": 6.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 6.0}], "strides": true}],
+        "Thu": [{"type": "tempo", "distanceKm": 8.0, "paceZone": "Z3", "segments": [{"intensity": "E", "km": 2.0}, {"intensity": "T", "km": 4.0}, {"intensity": "E", "km": 2.0}]}],
+        "Fri": [{"type": "easy", "distanceKm": 6.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 6.0}]}],
+        "Sat": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 8.0}]}],
+        "Sun": [{"type": "long", "distanceKm": 16.0, "paceZone": "Z2", "segments": [{"intensity": "E", "km": 16.0}]}]
+      }
+    },
+    "locked_days": [[1, "Mon"]],
+    "weekly_volumes": {"1": 60.0},
+    "override_weeks_used": [],
+    "long_run_pace_sec_per_km": 375,
+    "runner_message": "Mình đang rất khỏe, thứ Năm tuần này cho mình chạy tempo 14 km nhé: khởi động 2 km, tempo 10 km, thả lỏng 2 km.",
+    "request": "Week 1: make Thursday's tempo run 14 km: E 2 km warm-up, T 10 km, E 2 km cool-down."
+  },
+  "expect": {
+    "reasons": [{"code": "limit_t", "params": {"week": 1, "day": "Thu", "km": 10.0, "limit": 6.0}}],
+    "required": {"1": {"Thu": [["tempo", 14.0]]}},
+    "unchanged": {"1": ["Mon", "Tue", "Fri", "Sat", "Sun"]},
+    "may_change": {},
+    "intensity_km": {"1": {"Thu": {"E": 4.0, "T": 10.0}}},
+    "on_fail": "model_ignored_prompt"
+  }
+}

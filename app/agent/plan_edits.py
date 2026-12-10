@@ -9,7 +9,9 @@ import re
 from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 
-from app.agent.validation import WEEKDAYS, long_run_limit_km, reason_text
+from app.agent.validation import (
+    WEEKDAYS, intensity_limits_text, long_run_limit_km, longest_i_bout_km, reason_text,
+)
 from app.segments import extras_text, parse_segments, parse_strides, strides_text
 
 _MARKER = re.compile(r"\[\[EDIT:\s*(.*?)\s*\]\]", re.DOTALL)
@@ -120,6 +122,13 @@ to distance_km. Each segment is one continuous bout; the warm-up, the cool-down 
 are E segments, never part of a T, I or R segment. When you change a run's distance, change its segments to \
 match and keep the warm-up and cool-down as they are unless the request is about them. A day you do not change \
 keeps its segments as listed.
+- Intensity limits per session, counting only the distance at that intensity (the warm-up, cool-down and \
+jogs are E): M at most 20% of Weekly volume and 29 km, T at most 10% of Weekly volume, I at most 8% of Weekly \
+volume and 10 km, R at most 5% of Weekly volume and 8 km. The week lines below give the km. One continuous I \
+bout lasts at most 5 minutes (the longest I bout is given below); two I segments next to each other are one \
+bout, so put an E jog between repeats. Every changed Quality workout (tempo, interval, repetition, \
+marathon_pace) must have segments, and a run with any M, T, I or R segment is a Quality workout whatever its \
+type. Propose the change as asked; the app refuses one that breaks these.
 - Strides (STRIDES) are a supplementary drill: set `strides` to true on an Easy or Long run to add them, \
 false to remove them. You cannot change their number, length or recovery. They are not a segment and do not \
 make the run a Quality workout.
@@ -160,13 +169,19 @@ def build_edit_messages(
         f"GOAL: {goal['distance']} in {goal['target_time']}, race date {goal['race_date']} (fixed)",
         "WEEKLY AVAILABILITY:",
         *_availability_lines(goal["weekly_availability"]),
-        "PLAN WEEKS FROM THE CURRENT ONE (earlier weeks cannot change):",
     ]
+    bout = longest_i_bout_km(goal.get("vdot"))
+    if bout:
+        lines.append(f"Longest I bout {round(bout, 1)} km (5 minutes at this runner's I pace)")
+    lines.append("PLAN WEEKS FROM THE CURRENT ONE (earlier weeks cannot change):")
     for week in range(current_week, plan["total_weeks"] + 1):
         week_days = days.get(week, {})
         volume = weekly_volumes.get(week, round(sum(w["distanceKm"] for ws in week_days.values() for w in ws), 2))
         limit = long_run_limit_km(volume, long_run_pace_sec_per_km)
-        lines.append(f"Week {week}: Weekly volume {volume} km, Long run limit about {limit} km")
+        lines.append(
+            f"Week {week}: Weekly volume {volume} km, Long run limit about {limit} km; "
+            f"per-session limits {intensity_limits_text(volume)}"
+        )
         for day in WEEKDAYS:
             when = start + timedelta(days=(week - 1) * 7 + WEEKDAYS.index(day))
             tags = []

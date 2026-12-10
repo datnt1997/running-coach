@@ -77,7 +77,7 @@ async def test_an_unchanged_day_keeps_its_stored_segments_through_an_edit(client
 
 async def test_a_changed_day_stores_the_segments_it_was_given(client, chat_ai, plan_edit_ai, plan):  # noqa: F811
     await _set(plan, 3, "Wed", segments=T_SESSION)
-    longer = [{"intensity": "E", "km": 2.0}, {"intensity": "T", "km": 5.0}, {"intensity": "E", "km": 2.0}]
+    longer = [{"intensity": "E", "km": 2.5}, {"intensity": "T", "km": 4.0}, {"intensity": "E", "km": 2.5}]  # T within 10% of 45 km
     week = _week_with(_week(Wed=("tempo", 9.0), Sat=("easy", 7.0)), Wed={"segments": longer})
     reply = await _ask_for_edit(client, chat_ai, plan_edit_ai, {"summary": "s", "weeks": [{"week_number": 3, "workouts": week}]})
     assert reply["planEdit"]["status"] == "pending"
