@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 
 from app.agent.validation import WEEKDAYS, long_run_limit_km, reason_text
+from app.segments import extras_text, parse_segments, strides_text
 
 _MARKER = re.compile(r"\[\[EDIT:\s*(.*?)\s*\]\]", re.DOTALL)
 _UNCLOSED_MARKER = re.compile(r"\[\[EDIT:.*", re.DOTALL)
@@ -24,12 +25,16 @@ def split_edit_request(reply: str) -> tuple[str, str | None]:
     return visible, (request[:MAX_REQUEST_CHARS] or None)
 
 
-def workout(type_: str, km, pace_zone=None, notes=None) -> dict:
+def workout(type_: str, km, pace_zone=None, notes=None, segments=None, strides=None) -> dict:
+    """A workout as the edit code handles it. `segments` None / `strides` None mean "not given" (a proposal
+    that leaves them out keeps those of the same run before); a stored workout always has `strides` a bool."""
     return {
         "type": str(type_).strip(),
         "distanceKm": round(float(km or 0), 2),
         "paceZone": pace_zone or None,
         "notes": notes or None,
+        "segments": [dict(s) for s in segments] if segments else None,
+        "strides": None if strides is None else bool(strides),
     }
 
 
@@ -38,7 +43,7 @@ def plan_days(rows: list[dict]) -> dict[int, dict[str, list[dict]]]:
     out: dict[int, dict[str, list[dict]]] = {}
     for r in rows:
         out.setdefault(r["week_number"], {}).setdefault(r["day_of_week"], []).append(
-            workout(r["workout_type"], r["distance_km"], r["pace_zone"], r["notes"])
+            workout(r["workout_type"], r["distance_km"], r["pace_zone"], r["notes"], r.get("segments"), r.get("strides"))
         )
     return out
 
@@ -78,7 +83,13 @@ def parse_proposal(arguments: dict) -> dict[int, dict[str, list[dict]]]:
             km = float(w.get("distance_km") or 0)
             if not 0 <= km <= 100:
                 raise ValueError(f"bad distance {km}")
-            days.setdefault(w["day"], []).append(workout(w.get("type") or "easy", km, w.get("pace_zone"), w.get("notes")))
+            strides = w.get("strides")
+            if strides is not None and not isinstance(strides, bool):
+                raise ValueError(f"bad strides {strides!r}")
+            days.setdefault(w["day"], []).append(workout(
+                w.get("type") or "easy", km, w.get("pace_zone"), w.get("notes"),
+                parse_segments(w.get("segments"), km), strides,
+            ))
         out[number] = days
     return out
 
@@ -106,8 +117,17 @@ it go.
 - Returning after time off: on the return days the runner asks to ease, a Quality workout becomes an Easy \
 run (type easy, pace zone Z2) of at most the same distance; nothing is moved to later days.
 - Never change the race, target time or race date; if that is asked, fill `goal_change` instead.
+- Every run has `segments`: how its distance splits by intensity (E, M, T, I, R), in running order, adding up \
+to distance_km. Each segment is one continuous bout; the warm-up, the cool-down and the jogs between repeats \
+are E segments, never part of a T, I or R segment. When you change a run's distance, change its segments to \
+match and keep the warm-up and cool-down as they are unless the request is about them. A day you do not change \
+keeps its segments as listed.
+- Strides (STRIDES) are a supplementary drill: set `strides` to true on an Easy or Long run to add them, \
+false to remove them. You cannot change their number, length or recovery. They are not a segment and do not \
+make the run a Quality workout.
 - Give every workout of each week you change, unchanged days included. Keep each week's phase.
 Write the summary in the runner's language."""
+EDIT_SYSTEM_PROMPT = EDIT_SYSTEM_PROMPT.replace("STRIDES", strides_text())
 
 
 def _availability_lines(availability: list[dict]) -> list[str]:
@@ -158,6 +178,7 @@ def build_edit_messages(
                 tags.append("past, no run matched")
             runs = ", ".join(
                 f"{w['type']} {w['distanceKm']} km" + (f" {w['paceZone']}" if w["paceZone"] else "")
+                + extras_text(w.get("segments"), w.get("strides"))
                 for w in week_days.get(day, [])
             ) or "nothing"
             tag = f" ({'; '.join(tags)})" if tags else ""

@@ -91,11 +91,18 @@ def _build_fake_plan_arguments(
             weekly_volume = round(weekly_volume * 1.08, 2)
 
         easy = round(weekly_volume * 0.2, 2)
+        tempo = phase != "base"
         workouts = [
-            {"day": "Mon", "type": "easy", "distance_km": easy, "pace_zone": "Z2", "notes": "Conversational pace"},
-            {"day": "Tue", "type": "tempo" if phase != "base" else "easy", "distance_km": easy, "pace_zone": "Z3" if phase != "base" else "Z2", "notes": "Quality session"},
-            {"day": "Wed", "type": "easy", "distance_km": easy, "pace_zone": "Z2", "notes": "Recovery run"},
-            {"day": "Thu", "type": "long", "distance_km": round(weekly_volume - 3 * easy, 2), "pace_zone": "Z2", "notes": "Long run"},
+            {"day": "Mon", "type": "easy", "distance_km": easy, "pace_zone": "Z2", "notes": "Conversational pace",
+             "segments": [{"intensity": "E", "km": easy}]},
+            {"day": "Tue", "type": "tempo" if tempo else "easy", "distance_km": easy, "pace_zone": "Z3" if tempo else "Z2",
+             "notes": "Quality session",
+             "segments": ([{"intensity": "E", "km": 1.0}, {"intensity": "T", "km": round(easy - 2, 2)}, {"intensity": "E", "km": 1.0}]
+                          if tempo else [{"intensity": "E", "km": easy}])},
+            {"day": "Wed", "type": "easy", "distance_km": easy, "pace_zone": "Z2", "notes": "Recovery run",
+             "segments": [{"intensity": "E", "km": easy}], "strides": True},
+            {"day": "Thu", "type": "long", "distance_km": round(weekly_volume - 3 * easy, 2), "pace_zone": "Z2", "notes": "Long run",
+             "segments": [{"intensity": "E", "km": round(weekly_volume - 3 * easy, 2)}]},
         ]
         weeks.append({"week_number": i, "phase": phase, "workouts": workouts})
 

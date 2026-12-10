@@ -34,7 +34,8 @@ def load_case(path: Path) -> dict:
         "start_date": date.fromisoformat(raw["start_date"]),
         "total_weeks": raw["total_weeks"],
         "current": {
-            int(week): {day: [workout(w["type"], w["distanceKm"], w.get("paceZone"), w.get("notes")) for w in ws]
+            int(week): {day: [workout(w["type"], w["distanceKm"], w.get("paceZone"), w.get("notes"), w.get("segments"),
+                             bool(w.get("strides"))) for w in ws]
                         for day, ws in days.items()}
             for week, days in raw["current"].items()
         },
@@ -65,7 +66,7 @@ def messages_for(case: dict) -> list[dict]:
 
 
 def _runs(workouts: list[dict]) -> list[list]:
-    return [[kind, km] for kind, km, _zone in day_signature(workouts)]
+    return [[kind, km] for kind, km, *_ in day_signature(workouts)]
 
 
 def _day_problems(expect: dict, changed: dict[str, dict[str, list]], current: dict) -> list[str]:

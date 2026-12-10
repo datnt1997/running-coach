@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from app.agent.validation import long_run_limit_km, long_run_pace_sec_per_km
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_for_bpm, zone_range_text
 from app.i18n import language_instruction
+from app.segments import extras_text
 
 HISTORY_LIMIT = 20  # messages sent verbatim each turn
 SUMMARY_BATCH = 10  # older messages wait until this many can be folded into the Rolling summary at once
@@ -203,7 +204,9 @@ def _plan_block(
         note = f" - {w['notes']}" if w.get("notes") else ""
         d = _workout_date(plan, w)
         when = f"{w['day_of_week']} {d.isoformat()}" if d else w["day_of_week"]
-        lines.append(f"  {when}: {w['workout_type']} {km:.1f} km, {zone}{note}")
+        lines.append(
+            f"  {when}: {w['workout_type']} {km:.1f} km{extras_text(w.get('segments'), w.get('strides'))}, {zone}{note}"
+        )
     return "\n".join(lines)
 
 

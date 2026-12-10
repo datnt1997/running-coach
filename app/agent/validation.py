@@ -101,28 +101,42 @@ def _is_quality(w: dict) -> bool:
     return w["type"].strip().lower() in QUALITY_TYPES
 
 
-def day_signature(workouts: list[dict]) -> list[tuple[str, float, str]]:
-    """What a day holds for comparison: its runs' types, distances and pace zones (rest and notes ignored)."""
+def day_signature(workouts: list[dict]) -> list[tuple]:
+    """What a day holds for comparison: its runs' types, distances, pace zones, segments and strides
+    (rest and notes ignored). No segments and no strides compare equal to a stored workout without them."""
     return sorted(
-        (w["type"].strip().lower(), round(w["distanceKm"], 2), (w.get("paceZone") or "").strip())
+        (
+            w["type"].strip().lower(), round(w["distanceKm"], 2), (w.get("paceZone") or "").strip(),
+            tuple((s["intensity"], round(s["km"], 2)) for s in w.get("segments") or ()),
+            bool(w.get("strides")),
+        )
         for w in workouts if _is_run(w)
     )
 
 
-def _with_old_zones(before: list[dict], after: list[dict]) -> list[dict]:
-    """`after`, where a run the model gave without a pace zone keeps the zone of the same run before."""
+def _with_old_details(before: list[dict], after: list[dict]) -> list[dict]:
+    """`after`, where a run the model gave without a pace zone, segments or strides keeps those of the same
+    run (type and distance) before. A run given with them, or `strides: false`, is taken as written."""
     def run(w):
         return w["type"].strip().lower(), round(w["distanceKm"], 2)
 
-    spare = [w for w in before if _is_run(w) and w.get("paceZone")]
+    def missing(w):
+        return not w.get("paceZone") or not w.get("segments") or w.get("strides") is None
+
+    spare = [w for w in before if _is_run(w)]
     out = []
     for w in after:
         same = None
-        if _is_run(w) and not w.get("paceZone"):
+        if _is_run(w) and missing(w):
             same = next((b for b in spare if run(b) == run(w)), None)
         if same is not None:
             spare.remove(same)
-            w = {**w, "paceZone": same["paceZone"]}
+            w = {
+                **w,
+                "paceZone": w.get("paceZone") or same.get("paceZone"),
+                "segments": w.get("segments") or same.get("segments"),
+                "strides": same.get("strides") if w.get("strides") is None else w["strides"],
+            }
         out.append(w)
     return out
 
@@ -208,7 +222,7 @@ def check_plan_edit(
             reasons.append(_r("unknown_week", week=week))
             continue
         before_days = current.get(week, {})
-        after_days = {d: _with_old_zones(before_days.get(d, []), ws) for d, ws in proposed[week].items()}
+        after_days = {d: _with_old_details(before_days.get(d, []), ws) for d, ws in proposed[week].items()}
         changed_days = [
             d for d in WEEKDAYS
             if day_signature(before_days.get(d, [])) != day_signature(after_days.get(d, []))

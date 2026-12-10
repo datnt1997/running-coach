@@ -4,6 +4,32 @@ These dicts are translated into provider-specific tool/function-calling
 formats by the concrete AI clients.
 """
 
+from app.segments import INTENSITIES
+
+_SEGMENTS_SCHEMA = {
+    "type": "array",
+    "description": (
+        "How the session's distance splits by intensity, in running order. Each segment is one continuous bout; "
+        "warm-up, cool-down and jogs between repeats are E segments. The km add up to distance_km."
+    ),
+    "items": {
+        "type": "object",
+        "properties": {
+            "intensity": {"type": "string", "enum": list(INTENSITIES)},
+            "km": {"type": "number", "description": "Distance of this bout in km"},
+        },
+        "required": ["intensity", "km"],
+    },
+}
+
+_STRIDES_SCHEMA = {
+    "type": "boolean",
+    "description": (
+        "True to add strides to this run (the app writes them out; their number, length and recovery are fixed). "
+        "Not an intensity segment."
+    ),
+}
+
 _WORKOUT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -24,6 +50,8 @@ _WORKOUT_SCHEMA = {
             "type": "string",
             "description": "Heart-rate / pace zone, e.g. Z1-Z5",
         },
+        "segments": _SEGMENTS_SCHEMA,
+        "strides": _STRIDES_SCHEMA,
         "notes": {
             "type": "string",
             "description": "Coaching notes for the session",
@@ -144,6 +172,8 @@ PROPOSE_PLAN_EDIT_TOOL = {
                                     },
                                     "distance_km": {"type": "number", "description": "Distance in km (0 for rest)"},
                                     "pace_zone": {"type": "string", "description": "Heart-rate zone, e.g. Z2"},
+                                    "segments": _SEGMENTS_SCHEMA,
+                                    "strides": _STRIDES_SCHEMA,
                                     "notes": {"type": "string"},
                                 },
                                 "required": ["day", "type", "distance_km"],

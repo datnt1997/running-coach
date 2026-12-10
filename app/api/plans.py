@@ -34,6 +34,8 @@ def build_plan_response(plan: dict, zones: list[dict] | None = None) -> PlanResp
                 distance_km=float(distance) if distance is not None else 0.0,
                 pace_zone=row["pace_zone"] or "",
                 notes=row["notes"],
+                segments=row.get("segments"),
+                strides=bool(row.get("strides")),
                 target_zone=target_zone(row["workout_type"], zones),
             )
         )

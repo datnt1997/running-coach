@@ -7,10 +7,19 @@ from app.ai.tools import TOOLS
 from app.i18n import get_language
 from app.models.goal import GoalRequest
 from app.models.plan import PlanResponse, PlanWeek, WorkoutSession
+from app.segments import parse_segments
 
 
 class PlanGenerationError(Exception):
     """Raised when the AI client returns malformed or unusable plan output."""
+
+
+def _strides(value) -> bool:
+    if value is None:
+        return False
+    if not isinstance(value, bool):
+        raise ValueError(f"bad strides {value!r}")
+    return value
 
 
 def _parse_plan_arguments(arguments: dict, goal: GoalRequest) -> PlanResponse:
@@ -25,6 +34,8 @@ def _parse_plan_arguments(arguments: dict, goal: GoalRequest) -> PlanResponse:
                     distance_km=float(w["distance_km"]),
                     pace_zone=w["pace_zone"],
                     notes=w.get("notes"),
+                    segments=parse_segments(w.get("segments"), float(w["distance_km"])),
+                    strides=_strides(w.get("strides")),
                 )
                 for w in week["workouts"]
             ]

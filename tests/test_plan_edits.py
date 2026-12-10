@@ -110,8 +110,8 @@ async def test_an_edit_is_shown_as_a_difference_and_not_applied_until_confirmed(
     assert edit["status"] == "pending"
     assert edit["changes"] == [{
         "week": 3, "day": "Thu",
-        "before": [{"type": "easy", "distanceKm": 5.0, "paceZone": "Z2"}],
-        "after": [{"type": "easy", "distanceKm": 3.0, "paceZone": "Z2"}],
+        "before": [{"type": "easy", "distanceKm": 5.0, "paceZone": "Z2", "segments": None, "strides": False}],
+        "after": [{"type": "easy", "distanceKm": 3.0, "paceZone": "Z2", "segments": None, "strides": False}],
     }]
     assert "[[EDIT" not in reply["content"]
     assert ("Thu", "easy", 5.0) in await _workouts(client, plan, 3)
@@ -130,7 +130,7 @@ async def test_a_confirmed_edit_is_applied_and_appears_in_the_log(client, chat_a
     log = (await client.get("/plan-edits")).json()["edits"]
     assert len(log) == 1
     assert log[0]["status"] == "applied" and log[0]["summary"] == "Thu 5 km to 3 km"
-    assert log[0]["changes"][0]["after"] == [{"type": "easy", "distanceKm": 3.0, "paceZone": "Z2"}]
+    assert log[0]["changes"][0]["after"] == [{"type": "easy", "distanceKm": 3.0, "paceZone": "Z2", "segments": None, "strides": False}]
     assert log[0]["decidedAt"]
     # Confirming twice does not apply it again.
     assert (await client.post(f"/plan-chat/messages/{reply['id']}/edit/confirm")).status_code == 409
@@ -441,8 +441,8 @@ async def test_a_pace_zone_change_is_a_change(client, chat_ai, plan_edit_ai, pla
     assert edit["status"] == "pending", edit["reasons"]
     assert edit["changes"] == [{
         "week": 3, "day": "Wed",
-        "before": [{"type": "tempo", "distanceKm": 10.0, "paceZone": "Z2"}],
-        "after": [{"type": "tempo", "distanceKm": 10.0, "paceZone": "T"}],
+        "before": [{"type": "tempo", "distanceKm": 10.0, "paceZone": "Z2", "segments": None, "strides": False}],
+        "after": [{"type": "tempo", "distanceKm": 10.0, "paceZone": "T", "segments": None, "strides": False}],
     }]
     assert (await client.post(f"/plan-chat/messages/{reply['id']}/edit/confirm")).status_code == 200
     assert (await _zones(client, plan, 3))["Wed"] == "T"
