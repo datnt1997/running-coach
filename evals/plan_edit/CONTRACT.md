@@ -51,7 +51,7 @@ Six cases, one or two per category:
 | `matched_day_taper_illness` | `matched_day` | real (#55) | refused by Python (`matched_day`) |
 | `tempo_longer_keeps_warmup_easy` | `segments` | edge (#66) | pending, one right answer |
 
-Five is enough because the cases aim at the edit model's real risk: a wrong edit that passes
+Six is enough because the cases aim at the edit model's real risk: a wrong edit that passes
 `check_plan_edit` and reaches the runner as `pending` (a request rewritten to fit the limits, a tempo moved
 as an easy run, a Quality workout right after an illness, a change nobody asked for). A mistake on a past
 week, a Goal change or a used override is refused by Python: it annoys the runner but does no harm, so

@@ -47,6 +47,13 @@ def parse_segments(raw, distance_km: float) -> list[dict] | None:
     return out
 
 
+def parse_strides(raw) -> bool | None:
+    """`strides` as given: None when absent, a bool otherwise. Raises ValueError for anything else."""
+    if raw is not None and not isinstance(raw, bool):
+        raise ValueError(f"bad strides {raw!r}")
+    return raw
+
+
 def segments_text(segments: list[dict] | None) -> str:
     """"E 2 km, T 6 km, E 2 km": the segments as a prompt shows them, empty when there are none."""
     return ", ".join(f"{s['intensity']} {s['km']:g} km" for s in segments or ())

@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 
 from app.agent.validation import WEEKDAYS, long_run_limit_km, reason_text
-from app.segments import extras_text, parse_segments, strides_text
+from app.segments import extras_text, parse_segments, parse_strides, strides_text
 
 _MARKER = re.compile(r"\[\[EDIT:\s*(.*?)\s*\]\]", re.DOTALL)
 _UNCLOSED_MARKER = re.compile(r"\[\[EDIT:.*", re.DOTALL)
@@ -83,9 +83,7 @@ def parse_proposal(arguments: dict) -> dict[int, dict[str, list[dict]]]:
             km = float(w.get("distance_km") or 0)
             if not 0 <= km <= 100:
                 raise ValueError(f"bad distance {km}")
-            strides = w.get("strides")
-            if strides is not None and not isinstance(strides, bool):
-                raise ValueError(f"bad strides {strides!r}")
+            strides = parse_strides(w.get("strides"))
             days.setdefault(w["day"], []).append(workout(
                 w.get("type") or "easy", km, w.get("pace_zone"), w.get("notes"),
                 parse_segments(w.get("segments"), km), strides,
