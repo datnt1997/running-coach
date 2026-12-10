@@ -63,8 +63,8 @@ def _parse_plan_arguments(arguments: dict, goal: GoalRequest) -> PlanResponse:
         ) from exc
 
 
-def log_intensity_breaches(plan: PlanResponse, vdot: float | None) -> list[dict]:
-    """Log each way a generated Plan breaks an intensity limit (#67). Only logged for now, never refused, to see
+def log_intensity_breaches(plan: PlanResponse, vdot: float | None) -> None:
+    """Log each way a generated Plan breaks an intensity rule (#67). Only logged for now, never refused, to see
     how often it happens. Weekly volume is the week's total as generated."""
     breaches = []
     for week in plan.weeks:
@@ -75,8 +75,7 @@ def log_intensity_breaches(plan: PlanResponse, vdot: float | None) -> list[dict]
             run = {"type": w.type, "segments": segments or None}
             breaches += intensity_reasons(run, volume, vdot, week=week.week_number, day=w.day)
     for b in breaches:
-        logger.warning("Generated Plan breaks an intensity limit: %s (%s)", b["code"], reason_text(b))
-    return breaches
+        logger.warning("Generated Plan fails the intensity check: %s (%s)", b["code"], reason_text(b))
 
 
 async def generate_plan(

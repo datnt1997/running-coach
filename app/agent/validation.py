@@ -113,19 +113,22 @@ def _is_quality(w: dict) -> bool:
 # R p.106, figure 4.1 p.83): a share of Weekly volume and an absolute cap in km. A value equal to the limit passes.
 INTENSITY_LIMITS = {"M": (0.20, 29.0), "T": (0.10, None), "I": (0.08, 10.0), "R": (0.05, 8.0)}
 I_BOUT_MAX_SECONDS = 300  # one continuous I bout lasts at most 5 minutes (figure 4.1, p.83)
+# One second: the I pace is whole seconds per km, so a bout of exactly 5 minutes can compute a hair over 300 s
+# in floating point; it is slack for that, not a tolerance on the rule.
 I_BOUT_SECONDS_SLACK = 1
 
 
 def intensity_limit_km(intensity: str, week_km: float) -> float:
-    """The most km of `intensity` (M, T, I or R) one session may hold in a week of `week_km` km."""
+    """The most km of `intensity` (M, T, I or R) one session may hold in a week of `week_km` km, unrounded:
+    the check compares against this; use `round(..., 1)` to display it."""
     share, cap = INTENSITY_LIMITS[intensity]
     limit = share * week_km
-    return round(min(limit, cap) if cap is not None else limit, 1)
+    return min(limit, cap) if cap is not None else limit
 
 
 def intensity_limits_text(week_km: float) -> str:
     """"M up to 9.0 km, T up to 4.5 km, ...": the limits as the prompts show them."""
-    return ", ".join(f"{i} up to {intensity_limit_km(i, week_km)} km" for i in INTENSITY_LIMITS)
+    return ", ".join(f"{i} up to {round(intensity_limit_km(i, week_km), 1)} km" for i in INTENSITY_LIMITS)
 
 
 def longest_i_bout_km(vdot) -> float | None:
@@ -159,12 +162,13 @@ def intensity_reasons(w: dict, week_km: float, vdot, *, week: int, day: str) -> 
         km = round(sum(s["km"] for s in segments if s["intensity"] == intensity), 2)
         limit = intensity_limit_km(intensity, week_km)
         if km > limit + KM_TOLERANCE:
-            reasons.append(_r(f"limit_{intensity.lower()}", week=week, day=day, km=km, limit=limit))
+            reasons.append(_r(f"limit_{intensity.lower()}", week=week, day=day, km=km, limit=round(limit, 1)))
     if vdot:
         pace = training_paces(float(vdot))["interval"]
+        longest = round(I_BOUT_MAX_SECONDS / pace, 1)
         for km in _i_bouts(segments):
             if km * pace > I_BOUT_MAX_SECONDS + I_BOUT_SECONDS_SLACK:
-                reasons.append(_r("i_bout", week=week, day=day, km=round(km, 2), limit=round(longest_i_bout_km(vdot), 1)))
+                reasons.append(_r("i_bout", week=week, day=day, km=round(km, 2), limit=longest))
     return reasons
 
 
