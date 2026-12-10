@@ -2,10 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { label, t } from '../i18n/index.js'
+import { segmentsText, stridesText } from '../lib/segments.js'
 
 function runsText(runs) {
   if (!runs.length) return t('planEdit.nothing')
-  return runs.map(r => `${label('type', r.type)} ${r.distanceKm} km${r.paceZone ? ` (${r.paceZone})` : ''}`).join(', ')
+  return runs.map(r => {
+    const parts = [`${label('type', r.type)} ${r.distanceKm} km${r.paceZone ? ` (${r.paceZone})` : ''}`]
+    const segments = segmentsText(r.segments)
+    if (segments) parts.push(`[${segments}]`)
+    if (r.strides) parts.push(`+ ${stridesText(t)}`)
+    return parts.join(' ')
+  }).join(', ')
 }
 
 function reasonText(r) {

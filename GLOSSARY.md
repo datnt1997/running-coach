@@ -40,6 +40,14 @@ _Avoid_: Program, schedule, training plan (in prose; the table name `training_pl
 One prescribed run in a Plan, on a given day of a given week. A day can hold more than one Planned workout.
 _Avoid_: Session, workout session, training
 
+**Intensity segment**:
+One continuous bout of a Planned workout at a single intensity (E, M, T, I or R), with its distance. A workout's segments add up to its distance and are listed in running order; warm-up, cool-down and the jogs between repeats are E segments. 2 km E + 6 km T is a tempo run of 8 km with segments E 2, T 6.
+_Avoid_: Interval, split, phase (reserved for the Plan's periodization)
+
+**Strides**:
+A supplementary drill added to an Easy or Long run, not an intensity: always 6 x 20 s with 50 s recovery, fixed in code. A Planned workout only records that it has strides; they add no Intensity segment and do not make it a Quality workout.
+_Avoid_: Pick-ups, accelerations
+
 **Missed workout**:
 A Planned workout whose day has passed with no Activity matched to it. Its day can still change while its week is the current one. A Quality workout missed for a practical reason (busy, weather, travel) while the runner feels fine may move to a later day of the same week, its old day becoming rest. One missed because the runner was tired, ill or injured is dropped, never made up. Lost Easy distance may go to the week's remaining Easy runs. All of it stays within Weekly availability, the Long run limit and the Weekly volume, and the runner confirms the change.
 _Avoid_: Skipped workout, failed workout
