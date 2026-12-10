@@ -48,4 +48,5 @@ jobs:
       - run: npm run check:i18n
       - run: npm run check:vdot
       - run: npm run check:availability
+      - run: npm run check:readiness
       - run: npm run build

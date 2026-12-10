@@ -75,6 +75,18 @@ python -m evals.run plan_edit --model gemini:gemini-4-hydrogen --repeats 3
 python -m evals.run plan_edit --model anthropic:claude-sonnet-5-5 --repeats 3 --case long_run
 ```
 
+Compare a candidate with the baseline case by case; the command exits non-zero when the acceptance rule fails:
+
+```bash
+python -m evals.compare plan_edit evals/plan_edit/results/<baseline>.jsonl evals/plan_edit/results/<candidate>.jsonl
+```
+
+It fails when a case that passed every repeat in the baseline fails any repeat in the candidate, when a case in
+a zero-tolerance category (`long_run`, `missed_easy`, `missed_quality`, `matched_day`) fails, or when a case is
+missing. A different repeat count or prompt hash is a warning (`prompt_sha` is skipped for a file that lacks it,
+like the committed baseline). It does not notice a changed `expect` or grader between two runs: say so in the
+decision note when a case changes.
+
 Real API calls: not in CI. Results go to `evals/plan_edit/results/`, which git ignores: commit a new
 baseline with `git add -f` and point the Baseline section at it. The graders themselves are
 tested with a scripted model in `tests/test_eval_plan_edit.py`.
@@ -98,4 +110,5 @@ the output tokens and latency of clear ones.
 In `matched_day_taper_illness`, every answer also changed Thursday and Friday although they stay easy 3 km:
 same type and distance, so only the pace zone differs (the real plan stores paces such as `6:03-6:46/km`
 where the edit tool expects a zone). Within the case's bounds, but in the app it would show as a change
-nobody asked for. The results file does not store the proposal, so the zone sent is not recorded.
+nobody asked for. This baseline file does not store the proposal, so the zone sent is not recorded; runs made
+since keep the `proposal` and a `prompt_sha` in each row.
