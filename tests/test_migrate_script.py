@@ -128,3 +128,55 @@ def test_migrate_owner_backfills_existing_rows_when_009_is_pending(scratch_db, t
     assert r.returncode == 0, r.stderr
     assert _psql(scratch_db, "SELECT email FROM runners") == "owner@example.com"
     assert "009_runner_ownership.sql" in _recorded(scratch_db)
+
+
+def test_refusal_seed_command_is_built_from_the_files_in_the_dir(scratch_db, tmp_path):
+    d = tmp_path / "my migs"
+    d.mkdir()
+    (d / "001_a.sql").write_text("CREATE TABLE a (id int);")
+    (d / "777_new.sql").write_text("CREATE TABLE b (id int);")
+    _psql(scratch_db, "CREATE TABLE user_goals (id int)")
+    r = _run(scratch_db, d)
+    assert r.returncode != 0
+    assert "021" not in r.stderr and "020" not in r.stderr
+    assert "777_new.sql" in r.stderr and "001_a.sql" in r.stderr
+    assert f"'{d}'" in r.stderr or f'"{d}"' in r.stderr
+
+
+def test_empty_migrations_dir_is_not_an_error(scratch_db, tmp_path):
+    d = tmp_path / "none"
+    d.mkdir()
+    r = _run(scratch_db, d)
+    assert r.returncode == 0, r.stderr
+    assert "applying" not in r.stderr
+
+
+@pytest.mark.parametrize("body", [
+    "BEGIN;\nCREATE TABLE t1 (id int);\nCOMMIT;",
+    "begin ;\nCREATE TABLE t1 (id int);",
+    "CREATE INDEX CONCURRENTLY i ON t1 (id);",
+])
+def test_file_with_its_own_transaction_control_or_concurrently_is_refused(scratch_db, tmp_path, body):
+    d = tmp_path / "migs"
+    d.mkdir()
+    (d / "001_x.sql").write_text(body)
+    r = _run(scratch_db, d)
+    assert r.returncode != 0
+    assert "001_x.sql" in r.stderr
+    assert _psql(scratch_db, "SELECT to_regclass('public.t1') IS NULL") == "t"
+
+
+def test_concurrent_runs_serialize_and_apply_each_file_once(scratch_db, tmp_path):
+    d = tmp_path / "migs"
+    d.mkdir()
+    (d / "001_slow.sql").write_text("CREATE TABLE slow (id int); SELECT pg_sleep(2);")
+    e = {**os.environ, "DATABASE_URL": scratch_db, "MIGRATIONS_DIR": str(d)}
+    procs = [
+        subprocess.Popen(["bash", str(SCRIPT)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, env=e, cwd=ROOT)
+        for _ in range(2)
+    ]
+    outs = [p.communicate() for p in procs]
+    assert [p.returncode for p in procs] == [0, 0], outs
+    assert _recorded(scratch_db) == ["001_slow.sql"]
+    assert sum("applying" in err for _, err in outs) == 1

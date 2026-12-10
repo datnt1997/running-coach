@@ -324,10 +324,14 @@ async def db_pool():
     async with await AsyncConnection.connect(DATABASE_URL, autocommit=True) as conn:
         await conn.execute(f"DROP TABLE IF EXISTS {_ALL_TABLES} CASCADE")
     # The same runner as deploys and the verify skill, so they cannot drift.
-    subprocess.run(
+    result = subprocess.run(
         [str(MIGRATE_SCRIPT)], env={**os.environ, "DATABASE_URL": DATABASE_URL},
-        check=True, capture_output=True, text=True,
+        capture_output=True, text=True,
     )
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"scripts/migrate.sh failed ({result.returncode}):\n{result.stdout}\n{result.stderr}"
+        )
 
     pool = await db_connection.init_pool()
     try:
