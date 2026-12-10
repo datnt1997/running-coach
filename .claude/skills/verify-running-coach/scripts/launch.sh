@@ -25,11 +25,10 @@ for i in $(seq 1 60); do
   sleep 1
   [ "$i" = 60 ] && { echo "database never became usable"; exit 1; }
 done
-for f in "$REPO"/app/db/migrations/*.sql; do
-  psql "$VERIFY_DATABASE_URL" -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null
-done
-# doctor.sh compares this record with the directory to spot a stale schema.
-(cd "$REPO/app/db/migrations" && ls *.sql) >"$RUN/migrations.applied"
+# The same runner as deploys and the tests; it records what it applied in schema_migrations,
+# which doctor.sh compares with the directory to spot a stale schema.
+DATABASE_URL="$VERIFY_DATABASE_URL" "$REPO/scripts/migrate.sh" >/dev/null 2>"$RUN/migrate.log" \
+  || { echo "migrations failed, see $RUN/migrate.log"; exit 1; }
 
 # Build the SPA when dist is missing or older than any source file.
 if [ ! -f "$REPO/frontend/dist/index.html" ] || [ -n "$(find "$REPO/frontend/src" "$REPO/frontend/index.html" -newer "$REPO/frontend/dist/index.html" -print -quit)" ]; then

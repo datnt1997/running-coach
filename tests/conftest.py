@@ -30,6 +30,7 @@ if _TEST_DATABASE_URL:
 os.environ["DATABASE_URL"] = _TEST_DATABASE_URL
 
 import pathlib
+import subprocess
 from datetime import date, datetime, timedelta, timezone
 
 import httpx
@@ -48,7 +49,9 @@ from app.db import connection as db_connection
 from app.main import app
 from app.strava.models import ActivityDetail, AthleteProfile, RecentActivity, TokenSet
 
-# Every migration, applied in filename order. Adding a file here is automatic.
+MIGRATE_SCRIPT = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "migrate.sh"
+
+# Every migration file (the runner applies them; some tests apply a prefix by hand).
 MIGRATIONS = sorted(
     (pathlib.Path(__file__).resolve().parent.parent / "app" / "db" / "migrations").glob("*.sql")
 )
@@ -61,7 +64,7 @@ _FOUR_DAY_AVAILABILITY = [
 
 _ALL_TABLES = (
     "plan_edits, chat_summaries, profile_facts, chat_messages, weekly_summaries, activity_analyses, strava_connections, "
-    "workout_sessions, training_plans, user_goals, runner_profiles, runners"
+    "workout_sessions, training_plans, user_goals, runner_profiles, runners, schema_migrations"
 )
 
 
@@ -320,8 +323,11 @@ async def db_pool():
 
     async with await AsyncConnection.connect(DATABASE_URL, autocommit=True) as conn:
         await conn.execute(f"DROP TABLE IF EXISTS {_ALL_TABLES} CASCADE")
-        for migration in MIGRATIONS:
-            await conn.execute(migration.read_text())
+    # The same runner as deploys and the verify skill, so they cannot drift.
+    subprocess.run(
+        [str(MIGRATE_SCRIPT)], env={**os.environ, "DATABASE_URL": DATABASE_URL},
+        check=True, capture_output=True, text=True,
+    )
 
     pool = await db_connection.init_pool()
     try:
