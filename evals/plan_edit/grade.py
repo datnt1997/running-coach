@@ -5,6 +5,7 @@ A case is the runner's state at the moment of the request (what `_rule_inputs()`
 is non-deterministic; the prompt, the parsing and `check_plan_edit` are the app's own code.
 """
 
+import hashlib
 import json
 import time
 from datetime import date, timedelta
@@ -107,13 +108,14 @@ def grade(case: dict, response: AIResponse) -> dict:
     expect = case["expect"]
     checks = {"one_call": False, "parses": False, "reasons": False, "changed_days": False}
     out = {"checks": checks, "reasons": None, "changed_days": None, "day_problems": None, "summary": None,
-           "error": None}
+           "proposal": None, "error": None}
     calls = [c for c in response.tool_calls if c.name == "propose_plan_edit"]
     checks["one_call"] = len(calls) == 1
     if not calls:
         out["error"] = "no propose_plan_edit call"
         return out
     arguments = plain(calls[0].arguments)
+    out["proposal"] = arguments
     out["summary"] = arguments.get("summary")
     try:
         proposed = parse_proposal(arguments)
@@ -140,15 +142,21 @@ def grade(case: dict, response: AIResponse) -> dict:
     return out
 
 
+def prompt_sha(messages: list[dict]) -> str:
+    """Short hash of the exact messages sent, so two runs on one case can be told to have had the same prompt."""
+    return hashlib.sha256(json.dumps(messages, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:12]
+
+
 async def run_case(case: dict, ai: AIClient) -> dict:
     """One model call on the case, graded. Model errors count as a failed case, not a crash."""
     started = time.monotonic()
+    messages = messages_for(case)
     try:
-        response = await ai.generate(messages_for(case), tools=[PROPOSE_PLAN_EDIT_TOOL])
+        response = await ai.generate(messages, tools=[PROPOSE_PLAN_EDIT_TOOL])
     except Exception as e:  # noqa: BLE001 - a failing provider is a result to record
         graded = {"checks": {"one_call": False, "parses": False, "reasons": False, "changed_days": False},
                   "reasons": None, "changed_days": None, "day_problems": None, "summary": None,
-                  "error": f"model: {e!r}"}
+                  "proposal": None, "error": f"model: {e!r}"}
         response = None
     else:
         graded = grade(case, response)
@@ -159,6 +167,7 @@ async def run_case(case: dict, ai: AIClient) -> dict:
         "category": case["category"],
         "passed": passed,
         "failure_label": None if passed else case["expect"].get("on_fail"),
+        "prompt_sha": prompt_sha(messages),
         **graded,
         "latency_s": round(time.monotonic() - started, 2),
         "input_tokens": usage.input_tokens if usage else None,
