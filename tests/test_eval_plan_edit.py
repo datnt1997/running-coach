@@ -258,3 +258,14 @@ async def test_every_wrong_answer_to_the_taper_case_fails(days, reasons, problem
     assert not row["passed"]
     assert sorted(r["code"] for r in row["reasons"]) == reasons
     assert any(f" {problem}:" in p for p in row["day_problems"]), row["day_problems"]
+
+
+@pytest.mark.asyncio
+async def test_a_result_row_keeps_the_proposal_and_a_prompt_hash():
+    case = _case(LONG_RUN)
+    call = ToolCall("propose_plan_edit", _week1(case, Wed=("rest", 0), Sun=("long", 22)))
+    row = await run_case(case, ScriptedAI(call))
+    assert row["proposal"] == call.arguments
+    assert row["prompt_sha"] == (await run_case(case, ScriptedAI(call)))["prompt_sha"]
+    assert (await run_case(_case(MISSED_EASY), ScriptedAI(call)))["prompt_sha"] != row["prompt_sha"]
+    assert (await run_case(case, ScriptedAI()))["proposal"] is None
