@@ -7,11 +7,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# .env fills in what the environment lacks; an exported value always wins (the tests
+# point DATABASE_URL at a scratch database and must never reach the one in .env).
 if [ -f .env ]; then
+  env_db=${DATABASE_URL-}
+  env_emails=${ALLOWED_EMAILS-}
   set -a
   # shellcheck disable=SC1091
   . ./.env
   set +a
+  [ -z "$env_db" ] || DATABASE_URL=$env_db
+  [ -z "$env_emails" ] || ALLOWED_EMAILS=$env_emails
 fi
 
 : "${DATABASE_URL:?set DATABASE_URL (environment or .env)}"
