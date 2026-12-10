@@ -7,7 +7,7 @@ rates, zones) and the Plan are passed in per turn from the database.
 import re
 from datetime import date, timedelta
 
-from app.agent.validation import long_run_limit_km, long_run_pace_sec_per_km
+from app.agent.validation import intensity_limits_text, long_run_limit_km, long_run_pace_sec_per_km
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_for_bpm, zone_range_text
 from app.i18n import language_instruction
 from app.segments import extras_text
@@ -57,7 +57,11 @@ reply with, on a final line of its own, the marker [[EDIT: <the requested change
 numbers, days and distances>]]. Ask for at most one change per reply.
 - Before you add the marker, check the requested change against the PLAN: a week's runs never total more \
 than its Weekly volume, and no run grows longer than its week's Long run limit (a run already over the limit \
-may stay as it is). If the change breaks one of these, do not add the marker. Say which limit it breaks and \
+may stay as it is), and no session holds more distance at one intensity than the week's intensity limits \
+(per session, counting only the distance at that intensity, warm-up and cool-down excluded: M at most 20% of \
+Weekly volume and 29 km, T at most 10% of Weekly volume, I at most 8% of Weekly volume and 10 km, R at most 5% \
+of Weekly volume and 8 km; one continuous I bout lasts at most 5 minutes). If the change breaks one of \
+these, do not add the marker. Say which limit it breaks and \
 by how much, suggest one or two changes within the limits, and ask which one the runner wants; propose the \
 one they choose in a later reply.
 - The app then proposes the exact change, checks it against Weekly availability, the Long run limit, the \
@@ -192,6 +196,7 @@ def _plan_block(
             week = w["week_number"]
             volume, long_run = limits[week]
             lines.append(f"Week {week} ({w['phase']}): Weekly volume {volume} km, Long run limit about {long_run} km")
+            lines.append(f"  Intensity limits per session: {intensity_limits_text(volume)}")
         target = target_zone(w["workout_type"], zones)
         if target:
             label = f"Z{target['minZone']}" if target["minZone"] == target["maxZone"] else (
