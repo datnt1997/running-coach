@@ -73,6 +73,15 @@ def test_five_point_nine_km_of_tempo_is_rejected_in_a_40_km_week_and_four_passes
     assert _check(40, [_session("tempo", ("E", 1), ("T", 4.0))])["reasons"] == []
 
 
+def test_the_limit_is_not_rounded_up_before_the_tolerance_is_added():
+    # 10% of 47.9 km is 4.79 km (shown as 4.8): 4.85 km is above it by more than the rounding slack
+    result = _check(47.9, [_session("tempo", ("E", 1), ("T", 4.85))])
+    assert _codes(result) == ["limit_t"]
+    assert result["reasons"][0]["params"]["limit"] == 4.8
+    assert _check(47.9, [_session("tempo", ("E", 1), ("T", 4.8))])["reasons"] == []
+    assert _check(48, [_session("tempo", ("E", 1), ("T", 4.8))])["reasons"] == []
+
+
 def test_six_km_of_tempo_passes_in_a_60_km_week():
     assert _check(60, [_session("tempo", ("E", 1), ("T", 6.0))])["reasons"] == []
 
@@ -191,7 +200,7 @@ async def test_a_generated_plan_that_breaks_a_limit_is_saved_and_the_breach_logg
     with caplog.at_level(logging.WARNING):
         _, plan = await _submit_and_fetch_plan(client, _goal_payload())
     assert plan["weeks"]  # saved and returned
-    breaches = [r.getMessage() for r in caplog.records if "intensity limit" in r.getMessage()]
+    breaches = [r.getMessage() for r in caplog.records if "intensity check" in r.getMessage()]
     assert breaches and "limit_t" in breaches[0]
 
 
