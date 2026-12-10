@@ -56,7 +56,8 @@ async def test_unchanged_days_may_be_given_without_their_segments_and_strides():
 ], ids=["all_tempo", "no_cooldown", "shorter_warmup"])
 async def test_a_tempo_segment_that_swallows_the_warmup_or_cooldown_fails(thu):
     row = await _run(_proposal(thu=thu))
-    assert not row["passed"] and row["checks"]["reasons"] and not row["checks"]["changed_days"]
+    # Python refuses these too now (limit_t: over 10% of the week at T); the day check fails on its own as well.
+    assert not row["passed"] and not row["checks"]["changed_days"]
     assert any("Thu" in p and "T" in p for p in row["day_problems"])
 
 

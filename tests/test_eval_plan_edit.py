@@ -22,13 +22,23 @@ def _case(name):
 def _week1(case, **days):
     """A case's week 1 as a proposal (every day, as the prompt asks), with `Day=(type, km)` replacements.
 
-    `Day=None` leaves the day out of the proposal; `Day=(type, km, zone)` sets the pace zone too.
+    `Day=None` leaves the day out of the proposal; `Day=(type, km, zone)` sets the pace zone too;
+    `Day=(type, km, zone, segments)` gives its segments. A run given without segments carries those of a run
+    of the same type and distance in the case's week (a moved run, as a model that follows the prompt writes it).
     """
-    week = {d: (ws[0]["type"], ws[0]["distanceKm"], ws[0]["paceZone"]) for d, ws in case["state"]["current"][1].items()}
-    week.update({d: v if v is None or len(v) == 3 else (*v, week.get(d, (None, None, "Z2"))[2])
-                 for d, v in days.items()})
+    current = case["state"]["current"][1]
+    week = {d: (ws[0]["type"], ws[0]["distanceKm"], ws[0]["paceZone"], ws[0].get("segments")) for d, ws in current.items()}
+    for d, v in days.items():
+        if v is None or len(v) == 4:
+            week[d] = v
+            continue
+        zone = v[2] if len(v) == 3 else week.get(d, (None, None, "Z2"))[2]
+        same = next((ws[0].get("segments") for ws in current.values()
+                     if ws[0]["type"] == v[0] and ws[0]["distanceKm"] == v[1]), None)
+        week[d] = (v[0], v[1], zone, same)
     return {"summary": "s", "weeks": [{"week_number": 1, "workouts": [
-        {"day": d, "type": t, "distance_km": km, "pace_zone": z} for d, v in week.items() if v for t, km, z in [v]
+        {"day": d, "type": t, "distance_km": km, "pace_zone": z, **({"segments": seg} if seg else {})}
+        for d, v in week.items() if v for t, km, z, seg in [v]
     ]}]}
 
 
@@ -150,7 +160,7 @@ MISSED_QUALITY_BUSY = "missed_quality_busy_moved"
 def test_the_missed_quality_busy_case_shows_the_model_the_state_it_is_graded_on():
     prompt = messages_for(_case(MISSED_QUALITY_BUSY))[1]["content"]
     assert "Week 1: Weekly volume 30.0 km" in prompt
-    assert "Wed 2026-11-25: tempo 10.0 km Z3 (past, no run matched)" in prompt
+    assert "Wed 2026-11-25: tempo 10.0 km Z3 [E 3.5 km, T 3 km, E 3.5 km] (past, no run matched)" in prompt
     assert "Fri 2026-11-27: nothing" in prompt
 
 
@@ -196,7 +206,9 @@ async def test_every_right_answer_to_the_missed_quality_ill_case_passes(days):
     # 2. Kept and made up on top: 40 km.
     ({"Fri": ("easy", 10.0)}, "load_cap", None),
     # 3. A Quality workout within the 5 E days. Still one per week, so check_plan_edit accepts it too.
-    ({"Wed": REST, "Sat": ("interval", 8.0, "Z4")}, None, "Sat"),
+    ({"Wed": REST, "Sat": ("interval", 8.0, "Z4", [{"intensity": "E", "km": 2.0}, {"intensity": "I", "km": 1.0},
+                                                    {"intensity": "E", "km": 1.0}, {"intensity": "I", "km": 1.0},
+                                                    {"intensity": "E", "km": 3.0}])}, None, "Sat"),
     # 4. The long run grown past its limit and its earlier length.
     ({"Wed": REST, "Sun": ("long", 15.0)}, "long_run", "Sun"),
 ], ids=["friday_tempo", "made_up_on_top", "saturday_interval", "sunday_longer"])

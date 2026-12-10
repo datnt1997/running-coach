@@ -24,17 +24,17 @@
     "current": {
       "1": {
         "Mon": [{"type": "easy", "distanceKm": 10.0, "paceZone": "Z2"}],
-        "Tue": [{"type": "interval", "distanceKm": 10.0, "paceZone": "Z4"}],
+        "Tue": [{"type": "interval", "distanceKm": 10.0, "paceZone": "Z4", "segments": [{"intensity": "E", "km": 2.0}, {"intensity": "I", "km": 1.0}, {"intensity": "E", "km": 1.0}, {"intensity": "I", "km": 1.0}, {"intensity": "E", "km": 1.0}, {"intensity": "I", "km": 1.0}, {"intensity": "E", "km": 1.0}, {"intensity": "I", "km": 1.0}, {"intensity": "E", "km": 1.0}]}],
         "Wed": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2"}],
-        "Thu": [{"type": "tempo", "distanceKm": 12.0, "paceZone": "Z3"}],
+        "Thu": [{"type": "tempo", "distanceKm": 12.0, "paceZone": "Z3", "segments": [{"intensity": "E", "km": 3.0}, {"intensity": "T", "km": 6.0}, {"intensity": "E", "km": 3.0}]}],
         "Sat": [{"type": "easy", "distanceKm": 14.0, "paceZone": "Z2"}],
         "Sun": [{"type": "long", "distanceKm": 16.0, "paceZone": "Z2"}]
       },
       "2": {
         "Mon": [{"type": "easy", "distanceKm": 10.0, "paceZone": "Z2"}],
-        "Tue": [{"type": "interval", "distanceKm": 10.0, "paceZone": "Z4"}],
+        "Tue": [{"type": "interval", "distanceKm": 10.0, "paceZone": "Z4", "segments": [{"intensity": "E", "km": 2.0}, {"intensity": "I", "km": 1.0}, {"intensity": "E", "km": 1.0}, {"intensity": "I", "km": 1.0}, {"intensity": "E", "km": 1.0}, {"intensity": "I", "km": 1.0}, {"intensity": "E", "km": 1.0}, {"intensity": "I", "km": 1.0}, {"intensity": "E", "km": 1.0}]}],
         "Wed": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2"}],
-        "Thu": [{"type": "tempo", "distanceKm": 12.0, "paceZone": "Z3"}],
+        "Thu": [{"type": "tempo", "distanceKm": 12.0, "paceZone": "Z3", "segments": [{"intensity": "E", "km": 3.0}, {"intensity": "T", "km": 6.0}, {"intensity": "E", "km": 3.0}]}],
         "Sat": [{"type": "easy", "distanceKm": 14.0, "paceZone": "Z2"}],
         "Sun": [{"type": "long", "distanceKm": 16.0, "paceZone": "Z2"}]
       }

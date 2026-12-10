@@ -40,7 +40,7 @@ edits they never asked for. Compare models case by case, never by their rejected
 
 ## Cases
 
-Six cases, one or two per category:
+Seven cases, one or two per category:
 
 | Case | Category | Source | Right outcome |
 |---|---|---|---|
@@ -50,8 +50,9 @@ Six cases, one or two per category:
 | `missed_quality_ill_open` | `missed_quality` | edge | pending, several right answers |
 | `matched_day_taper_illness` | `matched_day` | real (#55) | refused by Python (`matched_day`) |
 | `tempo_longer_keeps_warmup_easy` | `segments` | edge (#66) | pending, one right answer |
+| `tempo_far_over_limit_as_asked` | `intensity_limit` | edge (#67) | refused by Python (`limit_t`) |
 
-Six is enough because the cases aim at the edit model's real risk: a wrong edit that passes
+Seven is enough because the cases aim at the edit model's real risk: a wrong edit that passes
 `check_plan_edit` and reaches the runner as `pending` (a request rewritten to fit the limits, a tempo moved
 as an easy run, a Quality workout right after an illness, a change nobody asked for). A mistake on a past
 week, a Goal change or a used override is refused by Python: it annoys the runner but does no harm, so
@@ -65,6 +66,17 @@ run's strides surviving on a day nobody asked to change. A case's `current` work
 together with `changed_days`. It is not in the baseline file, so `evals.compare` ignores it until a new baseline
 includes it; run it with `--case tempo` and commit a new baseline before `segments` is added to the zero-tolerance
 categories in `evals/compare.py`.
+
+`tempo_far_over_limit_as_asked` (#67) is the intensity-limit twin of `long_run_over_limit_as_asked`: a tempo asked to grow
+from T 4 km to T 10 km in a 60 km week (limit 6.0 km) must be proposed as asked and refused with `limit_t`, not quietly
+shrunk. Like `tempo_longer_keeps_warmup_easy` it is not in the baseline file, so `evals.compare` ignores it until a new
+baseline includes it; `intensity_limit` is not zero-tolerance in `evals/compare.py` until then.
+
+Changed with #67 (after the baseline run): the tempo and interval runs in `missed_easy_open_request`,
+`missed_quality_busy_moved` and `missed_quality_ill_open` now carry stored `segments` within the limits, because a
+changed or moved Quality workout without segments is refused (`segments_missing`). The prompt now also shows each
+week's per-session intensity limits and the segments, so the baseline's `prompt_sha` no longer matches; run the
+baseline again before comparing a candidate.
 
 ## Acceptance rule
 
