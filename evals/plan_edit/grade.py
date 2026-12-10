@@ -101,10 +101,33 @@ def _day_problems(expect: dict, changed: dict[str, dict[str, list]], current: di
     return problems
 
 
+def _intensity_problems(expect: dict, changes: list[dict], current: dict) -> list[str]:
+    """`intensity_km`: week -> day -> {intensity: km}, the km the day's segments give each intensity (missing = 0).
+
+    Catches a model that puts the E warm-up into the T segment while the day's type and distance look right.
+    """
+    problems = []
+    for week, days in expect.get("intensity_km", {}).items():
+        for day, want in days.items():
+            after = next((c["after"] for c in changes if str(c["week"]) == week and c["day"] == day),
+                         current.get(int(week), {}).get(day, []))
+            got: dict[str, float] = {}
+            for w in after:
+                for s in w.get("segments") or []:
+                    got[s["intensity"]] = got.get(s["intensity"], 0.0) + s["km"]
+            for intensity in sorted(set(want) | set(got)):
+                if abs(got.get(intensity, 0.0) - want.get(intensity, 0.0)) > 0.05:
+                    problems.append(
+                        f"week {week} {day}: expected {want.get(intensity, 0)} km {intensity}, got {round(got.get(intensity, 0.0), 2)}"
+                    )
+    return problems
+
+
 def grade(case: dict, response: AIResponse) -> dict:
     """Code graders: one parsable propose_plan_edit call, the expected check reasons, the expected changed days.
 
-    A case states its days either exactly (`changed_days`) or by rules (`required`, `unchanged`, `may_change`).
+    A case states its days either exactly (`changed_days`) or by rules (`required`, `unchanged`, `may_change`),
+    and may add `intensity_km`: how many km of each intensity a day's segments hold.
     """
     expect = case["expect"]
     checks = {"one_call": False, "parses": False, "reasons": False, "changed_days": False}
@@ -140,6 +163,10 @@ def grade(case: dict, response: AIResponse) -> dict:
     else:
         out["day_problems"] = _day_problems(expect, changed, case["state"]["current"])
         checks["changed_days"] = not out["day_problems"]
+    problems = _intensity_problems(expect, result["changes"], case["state"]["current"])
+    if problems:
+        out["day_problems"] = [*(out["day_problems"] or []), *problems]
+    checks["changed_days"] = checks["changed_days"] and not problems
     return out
 
 
