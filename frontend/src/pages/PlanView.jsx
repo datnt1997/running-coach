@@ -6,7 +6,8 @@ import { targetZoneText } from '../lib/zones.js'
 import ZoneHint from '../components/ZoneHint.jsx'
 import WorkoutDetail from '../components/WorkoutDetail.jsx'
 import SkeletonWeek from '../components/SkeletonWeek.jsx'
-import { weekState, kindLabelKey, retryWeekDetail } from '../lib/planWeeks.js'
+import RebaseNotice from '../components/RebaseNotice.jsx'
+import { weekState, kindLabelKey, retryWeekDetail, dismissRebaseNotice } from '../lib/planWeeks.js'
 
 const POLL_MS = 3000
 
@@ -83,6 +84,10 @@ export default function PlanView() {
           </span>
         ))}
       </div>
+
+      <RebaseNotice rebase={plan.rebase} onDismiss={async () => {
+        if (await dismissRebaseNotice(plan.planId)) setPlan({ ...plan, rebase: null })
+      }} />
 
       <ZoneHint plan={plan} />
 

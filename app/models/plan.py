@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -42,6 +42,16 @@ class PlanWeek(BaseModel):
     kind: str | None = None
 
 
+class PlanRebase(BaseModel):
+    """A rebase of the skeleton-only weeks the runner has not been told about yet (#83)."""
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    id: str
+    trigger: str  # vdot | adherence
+    weeks: list[int]  # the weeks whose Weekly volume or Long run limit changed
+    created_at: datetime
+
+
 class PlanResponse(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
@@ -55,6 +65,7 @@ class PlanResponse(BaseModel):
     weeks: list[PlanWeek]
     # False when the runner's profile lacks the values the heart-rate zones need.
     zones_available: bool = False
+    rebase: PlanRebase | None = None
 
 
 class PlannedWorkout(BaseModel):

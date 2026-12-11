@@ -8,12 +8,13 @@ from datetime import date
 from app.ai.client import AIClient
 from app.ai.factory import get_ai_client_dep
 from app.api.strava import get_strava_client
+from app.api.rebase import rebase_if_diverged
 from app.api.week_detailing import detail_due_weeks, detail_weeks
 from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import PlanRepository, ProfileRepository
 from app.hr_zones import profile_zones, target_zone
-from app.models.plan import PlanResponse, PlanWeek, WorkoutSession
+from app.models.plan import PlanRebase, PlanResponse, PlanWeek, WorkoutSession
 from app.strava.client import StravaClient
 from app.timezone import runner_today
 
@@ -57,6 +58,7 @@ def build_plan_response(plan: dict, zones: list[dict] | None = None) -> PlanResp
 
     weeks = [weeks_map[n] for n in sorted(weeks_map)]
 
+    notice = plan.get("rebase_notice")
     return PlanResponse(
         plan_id=str(plan["id"]),
         goal_id=str(plan["goal_id"]),
@@ -67,6 +69,10 @@ def build_plan_response(plan: dict, zones: list[dict] | None = None) -> PlanResp
         phase_breakdown=phase_breakdown,
         weeks=weeks,
         zones_available=zones is not None,
+        rebase=PlanRebase(
+            id=str(notice["id"]), trigger=notice["trigger"], created_at=notice["created_at"],
+            weeks=sorted(int(n) for n in notice["details"].get("changes", {})),
+        ) if notice else None,
     )
 
 
@@ -86,6 +92,7 @@ async def get_plan(
             status_code=404,
             detail={"error": "plan_not_found", "message": "Plan not found"},
         )
+    plan = await rebase_if_diverged(db, runner_id, plan, today)
     plan = await detail_due_weeks(db, runner_id, plan, ai_client, strava_client, today)
     zones = profile_zones(await ProfileRepository(db, runner_id).get())
     return build_plan_response(plan, zones)
@@ -120,3 +127,16 @@ async def retry_week_detail(
         plan = await repo.get_plan(plan_id)
     zones = profile_zones(await ProfileRepository(db, runner_id).get())
     return build_plan_response(plan, zones)
+
+
+@router.post("/plan/{plan_id}/rebase/dismiss")
+async def dismiss_rebase_notice(
+    plan_id: UUID, db: AsyncConnection = Depends(get_db), runner_id: UUID = Depends(require_runner),
+) -> dict:
+    """The runner has read the rebase notice; it is not shown again."""
+    repo = PlanRepository(db, runner_id)
+    if not await repo.lock_plan(plan_id):
+        raise HTTPException(status_code=404, detail={"error": "plan_not_found", "message": "Plan not found"})
+    dismissed = await repo.dismiss_rebase_notices(plan_id)
+    await db.commit()
+    return {"dismissed": dismissed}

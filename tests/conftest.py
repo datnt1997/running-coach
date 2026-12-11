@@ -64,7 +64,7 @@ _FOUR_DAY_AVAILABILITY = [
 ]
 
 _ALL_TABLES = (
-    "plan_weeks, plan_edits, chat_summaries, profile_facts, chat_messages, weekly_summaries, activity_analyses, strava_connections, "
+    "plan_rebases, plan_weeks, plan_edits, chat_summaries, profile_facts, chat_messages, weekly_summaries, activity_analyses, strava_connections, "
     "workout_sessions, training_plans, user_goals, runner_profiles, runners, schema_migrations"
 )
 

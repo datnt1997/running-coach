@@ -21,3 +21,19 @@ export async function retryWeekDetail(planId, weekNumber) {
     return null
   }
 }
+
+// i18n key for the notice that the remaining skeleton weeks were rebased (#83); null when there is none.
+export function rebaseNoticeKey(rebase) {
+  if (!rebase) return null
+  return rebase.trigger === 'vdot' ? 'plan.rebase.vdot' : 'plan.rebase.adherence'
+}
+
+// Tell the server the runner has read the rebase notice; true when it was recorded.
+export async function dismissRebaseNotice(planId) {
+  try {
+    const res = await fetch(`/plan/${planId}/rebase/dismiss`, { method: 'POST' })
+    return res.ok
+  } catch {
+    return false
+  }
+}
