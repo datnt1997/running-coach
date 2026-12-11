@@ -233,6 +233,10 @@ export default {
   'plan.skeleton.bodyNoVolume': 'Các buổi chạy sẽ được lên lịch khi tuần này đến gần.',
   'plan.skeleton.failed': 'Chưa lên được lịch chi tiết cho tuần này.',
   'plan.skeleton.retry': 'Thử lại',
+  'plan.rebase.vdot': 'Bạn vừa cập nhật VDOT, nên khối lượng các tuần chưa lên lịch chi tiết đã được tính lại. Ngày thi đấu và mục tiêu không đổi.',
+  'plan.rebase.adherence': 'Quãng đường bạn chạy hai tuần qua lệch khá nhiều so với kế hoạch, nên khối lượng các tuần chưa lên lịch chi tiết đã được tính lại. Ngày thi đấu và mục tiêu không đổi.',
+  'plan.rebase.weeks': 'Tuần đã điều chỉnh: {weeks}',
+  'plan.rebase.dismiss': 'Đã hiểu',
   'plan.backToHistory': '← Quay lại lịch sử',
 
   'goal.targetFormat': 'Nhập theo định dạng H:MM:SS (vd: 1:55:00)',

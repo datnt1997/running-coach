@@ -286,3 +286,24 @@ async def test_plan_weeks_are_invisible_to_another_runner(friend_client, seeded_
             await theirs.insert_week(plan_id, 3, "base", 30, 9, "build")
         assert await theirs.mark_detailed(plan_id, 2) is False
     assert await _count("plan_weeks", friend) == 0
+
+
+async def test_plan_rebases_are_invisible_to_another_runner(friend_client, seeded_plan, runner_id):
+    from app.db.repositories import PlanRepository
+    import pytest
+
+    plan_id = seeded_plan["plan_id"]
+    friend = await make_runner(FRIEND)
+    async with get_pool().connection() as conn:
+        await PlanRepository(conn, runner_id).log_rebase(plan_id, "vdot", "applied", None, {"changes": {"3": {}}})
+        await conn.commit()
+        assert await _count("plan_rebases", runner_id) == 1
+        theirs = PlanRepository(conn, friend)
+        assert await theirs.get_rebase_notice(plan_id) is None
+        assert await theirs.dismiss_rebase_notices(plan_id) == 0
+        assert await theirs.last_adherence_week(plan_id) == 0
+        with pytest.raises(LookupError):
+            await theirs.log_rebase(plan_id, "vdot", "applied", None, {})
+        await conn.rollback()
+    assert await _count("plan_rebases", friend) == 0
+    assert (await friend_client.post(f"/plan/{plan_id}/rebase/dismiss")).status_code == 404

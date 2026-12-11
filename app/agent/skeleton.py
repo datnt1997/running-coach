@@ -51,8 +51,10 @@ def build_skeleton(
     weekly_km: float,
     longest_run_km: float,
     today: date,
+    kinds: list[str] | None = None,
 ) -> list[SkeletonWeek]:
-    total = max((race_date - today).days // 7, 0) + 1  # the last week holds the race date
+    """`kinds` fixes the weeks' kinds (a Rebase keeps the layout it was given); volumes follow them."""
+    total = len(kinds) if kinds else max((race_date - today).days // 7, 0) + 1  # the last week holds the race date
     taper = TAPER_SHARES[distance]
     n_build = max(total - len(taper) - 1, 0)
 
@@ -64,7 +66,7 @@ def build_skeleton(
     volumes: list[tuple[str, float]] = []
     level = min(base, capacity)  # load the runner is adapted to; build weeks grow from it
     for week in range(1, n_build + 1):
-        if week % CUTBACK_EVERY == 0:
+        if (kinds[week - 1] == "cutback") if kinds else (week % CUTBACK_EVERY == 0):
             volumes.append(("cutback", _down(level * CUTBACK_SHARE)))
             continue
         level = _down(min(max(level * RAMP, level), ceiling))
