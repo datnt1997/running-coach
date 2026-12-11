@@ -68,7 +68,7 @@ async def _rule_inputs(db: AsyncConnection, runner_id: UUID, plan: dict, goal: d
 
 def _rules(inputs: dict) -> dict:
     """The part of `_rule_inputs` that `check_plan_edit` takes."""
-    return {k: v for k, v in inputs.items() if k != "skeleton_weeks"}
+    return {**inputs, "skeleton_weeks": set(inputs.get("skeleton_weeks", []))}
 
 
 def _number(value):

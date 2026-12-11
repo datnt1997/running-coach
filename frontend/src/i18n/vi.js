@@ -158,6 +158,7 @@ export default {
   'planEdit.reason.past_day': 'Tuần {week}, {day} đã qua.',
   'planEdit.reason.past_week': 'Tuần {week} đã qua; các tuần đã qua không bao giờ bị thay đổi.',
   'planEdit.reason.matched_day': 'Tuần {week}, {day} đã có buổi chạy được ghép với bài tập.',
+  'planEdit.reason.week_not_detailed': 'Tuần {week} chưa được lên chi tiết các buổi chạy; chỉ sửa được sau khi tuần đó được lên chi tiết.',
   'planEdit.reason.slots': 'Tuần {week}, {day} sẽ có {count} buổi; lịch tập cho phép {slots}.',
   'planEdit.reason.max_km': 'Tuần {week}, {day} sẽ chạy {km} km; lịch tập cho phép tối đa {max} km ngày này.',
   'planEdit.reason.quality_not_allowed': 'Tuần {week}, {day} không cho phép bài chất lượng ({type}).',
