@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 
 # Provide test defaults for Strava env vars BEFORE any app module is imported,
 # so validate_config() does not reject them during lifespan startup.
@@ -72,29 +73,14 @@ _ALL_TABLES = (
 # Fake AI clients
 # ---------------------------------------------------------------------------
 
-def _build_fake_plan_arguments(
-    total_weeks: int = 16,
-    phase_breakdown: dict[str, int] | None = None,
-    base_distance: float = 30.0,
-) -> dict:
-    if phase_breakdown is None:
-        phase_breakdown = {"base": 6, "build": 5, "peak": 3, "taper": 2}
-
-    phase_sequence: list[str] = []
-    for phase in ("base", "build", "peak", "taper"):
-        phase_sequence.extend([phase] * phase_breakdown[phase])
-    assert len(phase_sequence) == total_weeks
-
+def _build_fake_detail_arguments(volumes: dict[int, float]) -> dict:
+    """A detail_plan_weeks tool call: one week per entry of `volumes` (week number -> km), its runs adding up
+    to that volume."""
     weeks = []
-    weekly_volume = base_distance
-    for i, phase in enumerate(phase_sequence, start=1):
-        if phase == "taper":
-            weekly_volume = round(weekly_volume * 0.75, 2)
-        else:
-            weekly_volume = round(weekly_volume * 1.08, 2)
-
-        easy = round(weekly_volume * 0.2, 2)
-        tempo = phase != "base"
+    for number, volume in volumes.items():
+        easy = round(volume * 0.2, 2)
+        tempo = number > 1
+        long_km = round(volume - 3 * easy, 2)
         workouts = [
             {"day": "Mon", "type": "easy", "distance_km": easy, "pace_zone": "Z2", "notes": "Conversational pace",
              "segments": [{"intensity": "E", "km": easy}]},
@@ -104,36 +90,39 @@ def _build_fake_plan_arguments(
                           if tempo else [{"intensity": "E", "km": easy}])},
             {"day": "Wed", "type": "easy", "distance_km": easy, "pace_zone": "Z2", "notes": "Recovery run",
              "segments": [{"intensity": "E", "km": easy}], "strides": True},
-            {"day": "Thu", "type": "long", "distance_km": round(weekly_volume - 3 * easy, 2), "pace_zone": "Z2", "notes": "Long run",
-             "segments": [{"intensity": "E", "km": round(weekly_volume - 3 * easy, 2)}]},
+            {"day": "Thu", "type": "long", "distance_km": long_km, "pace_zone": "Z2", "notes": "Long run",
+             "segments": [{"intensity": "E", "km": long_km}]},
         ]
-        weeks.append({"week_number": i, "phase": phase, "workouts": workouts})
+        weeks.append({"week_number": number, "workouts": workouts})
+    return {"summary": "Hybrid plan: skeleton for the whole arc, first two weeks detailed.", "weeks": weeks}
 
-    return {
-        "summary": f"{total_weeks}-week plan with full periodization.",
-        "total_weeks": total_weeks,
-        "phase_breakdown": phase_breakdown,
-        "weeks": weeks,
-    }
+
+def _detail_volumes(prompt: str) -> dict[int, float]:
+    """The weeks the detailing prompt asks for, read from its 'Weeks to detail now' section."""
+    section = prompt.split("Weeks to detail now:", 1)[1].split("\n\n", 1)[0]
+    return {int(n): float(v) for n, v in re.findall(r"- Week (\d+) .*?weekly volume ([\d.]+) km", section)}
 
 
 class FakeAIClient:
-    def __init__(self, total_weeks: int = 16, phase_breakdown=None):
+    """Answers the detailing call with weeks that match the skeleton volumes in the prompt.
+    `tamper(arguments)` may change the tool arguments to script a bad answer."""
+
+    def __init__(self, tamper=None):
         self.call_count = 0
         self.last_messages = None
-        self._total_weeks = total_weeks
-        self._phase_breakdown = phase_breakdown
+        self.last_tools = None
+        self._tamper = tamper
 
     async def generate(self, messages, tools=None, response_format=None) -> AIResponse:
         self.call_count += 1
         self.last_messages = messages
-        arguments = _build_fake_plan_arguments(
-            total_weeks=self._total_weeks,
-            phase_breakdown=self._phase_breakdown,
-        )
+        self.last_tools = tools
+        arguments = _build_fake_detail_arguments(_detail_volumes(messages[1]["content"]))
+        if self._tamper:
+            self._tamper(arguments)
         return AIResponse(
             content="",
-            tool_calls=[ToolCall(name="generate_training_plan", arguments=arguments)],
+            tool_calls=[ToolCall(name="detail_plan_weeks", arguments=arguments)],
             usage=TokenUsage(input_tokens=100, output_tokens=200),
         )
 
@@ -236,17 +225,8 @@ class FakeAnalysisAIClient:
                         )
                     ],
                 )
-            if "generate_training_plan" in tool_names:
-                return AIResponse(
-                    content="",
-                    tool_calls=[
-                        ToolCall(
-                            name="generate_training_plan",
-                            arguments=_build_fake_plan_arguments(),
-                        )
-                    ],
-                    usage=TokenUsage(input_tokens=100, output_tokens=200),
-                )
+            if "detail_plan_weeks" in tool_names:
+                return await FakeAIClient().generate(messages, tools=tools)
         # Weekly summary (no tools)
         return AIResponse(content="Good week overall — pace and HR adherence were solid.")
 

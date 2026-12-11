@@ -43,8 +43,8 @@ This is a **Python/FastAPI** backend. The current implementation uses Anthropic 
 ### Request flow
 
 1. `POST /goal` → validates a `GoalRequest` (distance, target time, race date, weekly availability, `vdot`, current `weeklyKm` and `longestRunKm`) and checks it against the scope bounds
-2. `app/agent/planner.py:generate_plan()` builds a prompt and calls the AI client once with the `generate_training_plan` tool
-3. The structured tool-call response is parsed into a `PlanResponse`, checked against the intensity limits by `log_intensity_breaches()` (log only, never refuses), and persisted via `PlanRepository`
+2. `app/agent/planner.py:generate_plan()` builds the Skeleton (`app/agent/skeleton.py:build_skeleton`, pure Python: phase, Weekly volume, Long run limit and kind for every week up to the race), then makes one small AI call with the `detail_plan_weeks` tool that details weeks 1 and 2 only (`DETAIL_WEEKS`), given those weeks' volume and limits (ADR 0003)
+3. The tool call is parsed into a `PlanResponse` holding every week (weeks 3 onward skeleton-only: `detailed` false, no workouts); a malformed answer, or weeks other than the two asked for, raises `PlanGenerationError` and the Goal is marked `failed`. `log_intensity_breaches()` and `log_volume_breaches()` (a detailed week more than 10% off its skeleton volume) only log, never refuse. The Plan is persisted via `PlanRepository`: `training_plans`, one `plan_weeks` row per week (`insert_week`), workouts and `mark_detailed` for the two detailed weeks
 4. Strava sends activity webhooks → `POST /strava/webhook` → background task fetches the full activity, matches it to a planned workout, calls AI with `analyze_activity` tool, and stores an `ActivityAnalysis`
 5. After a matched activity, a weekly summary is generated with a plain text AI call (no tool)
 
