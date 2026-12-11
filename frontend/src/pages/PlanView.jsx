@@ -5,6 +5,8 @@ import { dayLabel, phaseLabel, typeLabel } from '../lib/labels.js'
 import { targetZoneText } from '../lib/zones.js'
 import ZoneHint from '../components/ZoneHint.jsx'
 import WorkoutDetail from '../components/WorkoutDetail.jsx'
+import SkeletonWeek from '../components/SkeletonWeek.jsx'
+import { weekState, kindLabelKey } from '../lib/planWeeks.js'
 
 const POLL_MS = 3000
 
@@ -84,14 +86,23 @@ export default function PlanView() {
 
       <ZoneHint plan={plan} />
 
-      {plan.weeks.map(week => (
-        <details key={week.weekNumber} open={week.weekNumber <= 2}>
+      {plan.weeks.map(week => {
+        const detailed = weekState(week) === 'detailed'
+        const kindKey = kindLabelKey(week.kind)
+        return (
+        <details key={week.weekNumber} open={detailed && week.weekNumber <= 2}
+                 className={detailed ? '' : 'week-skeleton'}>
           <summary>
             {t('plan.week', { week: week.weekNumber })}
             <span className={`phase-tag ${PHASE_CLASS[week.phase] || ''}`}>
               {phaseLabel(week.phase)}
             </span>
+            {kindKey && <span className="badge">{t(kindKey)}</span>}
+            {week.weeklyVolumeKm != null && (
+              <span className="week-volume">{t('plan.volume', { km: week.weeklyVolumeKm })}</span>
+            )}
           </summary>
+          {!detailed ? <SkeletonWeek week={week} /> : (
           <table>
             <thead>
               <tr>
@@ -116,8 +127,10 @@ export default function PlanView() {
               ))}
             </tbody>
           </table>
+          )}
         </details>
-      ))}
+        )
+      })}
 
       <p style={{ marginTop: '1.5rem' }}>
         <Link to="/history">{t('plan.backToHistory')}</Link>
