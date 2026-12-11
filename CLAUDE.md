@@ -32,6 +32,9 @@ scripts/install-hooks.sh
 
 # Model eval for a role (real API calls, not in CI); contract in evals/plan_edit/CONTRACT.md
 python -m evals.run plan_edit --model gemini:gemini-4-hydrogen --repeats 3
+
+# Same for week detailing (a skeleton week given last week's history); contract in evals/week_detail/CONTRACT.md
+python -m evals.run week_detail --model gemini:gemini-4-hydrogen --repeats 3
 ```
 
 Tests that need a database skip automatically if `TEST_DATABASE_URL` is not set. The `db_pool` fixture drops and recreates all tables on each run, so `tests/conftest.py` ignores `DATABASE_URL` and refuses any test database whose name does not end in `_test`.
