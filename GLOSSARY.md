@@ -19,8 +19,16 @@ A weekday on which the weekly availability allows at least one workout. A day wi
 _Avoid_: Run day, session day
 
 **Quality workout**:
-A demanding Planned workout: tempo, intervals, repetitions or marathon-pace running, which Daniels calls a Q session. A long run counts only when it includes such faster running. Weekly availability decides which weekdays may hold one.
+A demanding Planned workout: tempo, intervals, repetitions or marathon-pace running, which Daniels calls a Q session. A long run counts only when it includes such faster running. Weekly availability decides which weekdays may hold one. A run with any M, T, I or R segment is a Quality workout whatever its type says.
 _Avoid_: Hard workout, key workout, quality session
+
+**Intensity limit**:
+The most distance one session may hold at one intensity (M, T, I or R), counting only the km at that intensity, as a share of the week's Weekly volume and an absolute cap: M 20% and 29 km, T 10%, I 8% and 10 km, R 5% and 8 km. A value equal to the limit passes.
+_Avoid_: Intensity cap, intensity quota
+
+**I bout**:
+One continuous stretch of I (interval) running, adjacent I segments counting as one. It lasts at most 5 minutes at the Goal's I pace.
+_Avoid_: Interval rep, rep
 
 **Easy run**:
 A Planned workout at conversational effort, used for recovery and to build weekly volume. A day may hold one or two.

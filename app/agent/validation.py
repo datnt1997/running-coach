@@ -97,8 +97,79 @@ def _is_run(w: dict) -> bool:
     return w["type"].strip().lower() != "rest" and w["distanceKm"] > 0
 
 
+FAST_INTENSITIES = ("M", "T", "I", "R")
+
+
+def _has_fast_segment(w: dict) -> bool:
+    return any(s["intensity"] in FAST_INTENSITIES for s in w.get("segments") or ())
+
+
 def _is_quality(w: dict) -> bool:
-    return w["type"].strip().lower() in QUALITY_TYPES
+    """A Quality type, or any run with an M, T, I or R segment whatever its `type` says (#67)."""
+    return w["type"].strip().lower() in QUALITY_TYPES or _has_fast_segment(w)
+
+
+# Per session, the distance run at one intensity (Daniels, Vietnamese edition: M p.88, T p.92, I p.100-101,
+# R p.106, figure 4.1 p.83): a share of Weekly volume and an absolute cap in km. A value equal to the limit passes.
+INTENSITY_LIMITS = {"M": (0.20, 29.0), "T": (0.10, None), "I": (0.08, 10.0), "R": (0.05, 8.0)}
+I_BOUT_MAX_SECONDS = 300  # one continuous I bout lasts at most 5 minutes (figure 4.1, p.83)
+# One second: the I pace is whole seconds per km, so a bout of exactly 5 minutes can compute a hair over 300 s
+# in floating point; it is slack for that, not a tolerance on the rule.
+I_BOUT_SECONDS_SLACK = 1
+
+
+def intensity_limit_km(intensity: str, week_km: float) -> float:
+    """The most km of `intensity` (M, T, I or R) one session may hold in a week of `week_km` km, unrounded:
+    the check compares against this; use `round(..., 1)` to display it."""
+    share, cap = INTENSITY_LIMITS[intensity]
+    limit = share * week_km
+    return min(limit, cap) if cap is not None else limit
+
+
+def intensity_limits_text(week_km: float) -> str:
+    """"M up to 9.0 km, T up to 4.5 km, ...": the limits as the prompts show them."""
+    return ", ".join(f"{i} up to {round(intensity_limit_km(i, week_km), 1)} km" for i in INTENSITY_LIMITS)
+
+
+def longest_i_bout_km(vdot) -> float | None:
+    """The longest continuous I bout in km: 5 minutes at the I pace of the VDOT. None without a VDOT."""
+    return I_BOUT_MAX_SECONDS / training_paces(float(vdot))["interval"] if vdot else None
+
+
+def _i_bouts(segments: list[dict]) -> list[float]:
+    """Km of each continuous I bout: adjacent I segments count as one."""
+    bouts, previous_i = [], False
+    for s in segments:
+        if s["intensity"] == "I":
+            if previous_i:
+                bouts[-1] += s["km"]
+            else:
+                bouts.append(s["km"])
+        previous_i = s["intensity"] == "I"
+    return bouts
+
+
+def intensity_reasons(w: dict, week_km: float, vdot, *, week: int, day: str) -> list[dict]:
+    """Why one run breaks an intensity rule: a Quality type without segments, more M, T, I or R than the
+    session limit, an I bout longer than 5 minutes. Empty when it breaks none (or is not a Quality workout and has none)."""
+    segments = w.get("segments")
+    if not segments:
+        if w["type"].strip().lower() in QUALITY_TYPES:
+            return [_r("segments_missing", week=week, day=day, type=w["type"])]
+        return []
+    reasons = []
+    for intensity in INTENSITY_LIMITS:
+        km = round(sum(s["km"] for s in segments if s["intensity"] == intensity), 2)
+        limit = intensity_limit_km(intensity, week_km)
+        if km > limit + KM_TOLERANCE:
+            reasons.append(_r(f"limit_{intensity.lower()}", week=week, day=day, km=km, limit=round(limit, 1)))
+    if vdot:
+        pace = training_paces(float(vdot))["interval"]
+        longest = round(I_BOUT_MAX_SECONDS / pace, 1)
+        for km in _i_bouts(segments):
+            if km * pace > I_BOUT_MAX_SECONDS + I_BOUT_SECONDS_SLACK:
+                reasons.append(_r("i_bout", week=week, day=day, km=round(km, 2), limit=longest))
+    return reasons
 
 
 def day_signature(workouts: list[dict]) -> list[tuple]:
@@ -223,6 +294,7 @@ def check_plan_edit(
             continue
         before_days = current.get(week, {})
         after_days = {d: _with_old_details(before_days.get(d, []), ws) for d, ws in proposed[week].items()}
+        volume = weekly_volumes.get(week, round(_total(before_days), 2))
         changed_days = [
             d for d in WEEKDAYS
             if day_signature(before_days.get(d, [])) != day_signature(after_days.get(d, []))
@@ -250,13 +322,19 @@ def check_plan_edit(
                     broken.append(_r("quality_not_allowed", week=week, day=day, type=w["type"]))
             if broken:
                 availability_breaks[(week, day)] = broken
+            # A run the edit leaves as it was keeps what it had and is not checked again (#67).
+            old_runs = [day_signature([b]) for b in before_days.get(day, []) if _is_run(b)]
+            for w in runs:
+                if day_signature([w]) in old_runs:
+                    old_runs.remove(day_signature([w]))
+                    continue
+                reasons.extend(intensity_reasons(w, volume, goal.get("vdot"), week=week, day=day))
 
         quality_before = sum(_is_quality(w) for ws in before_days.values() for w in ws if _is_run(w))
         quality_after = sum(_is_quality(w) for ws in after_days.values() for w in ws if _is_run(w))
         if quality_after > quality_before:
             reasons.append(_r("quality_added", week=week))
         total_after = round(_total(after_days), 2)
-        volume = weekly_volumes.get(week, round(_total(before_days), 2))
         if total_after > volume + KM_TOLERANCE:
             reasons.append(_r("load_cap", week=week, km=total_after, volume=volume))
         long_after, long_before = _longest(after_days), _longest(before_days)
@@ -289,6 +367,12 @@ _REASON_TEXT = {
     "quality_not_allowed": "week {week} {day} does not allow Quality workouts ({type})",
     "quality_added": "week {week} would gain a Quality workout; a missed one may only move within its week, never be added on top",
     "load_cap": "week {week} would total {km} km, above its Weekly volume of {volume} km",
+    "segments_missing": "week {week} {day} {type} has no segments; every Quality workout must say how its distance splits by intensity",
+    "limit_m": "week {week} {day} would hold {km} km at M pace; a session may hold at most {limit} km (20% of Weekly volume, 29 km)",
+    "limit_t": "week {week} {day} would hold {km} km at T pace; a session may hold at most {limit} km (10% of Weekly volume)",
+    "limit_i": "week {week} {day} would hold {km} km at I pace; a session may hold at most {limit} km (8% of Weekly volume, 10 km)",
+    "limit_r": "week {week} {day} would hold {km} km at R pace; a session may hold at most {limit} km (5% of Weekly volume, 8 km)",
+    "i_bout": "week {week} {day} has a continuous I bout of {km} km; one bout lasts at most 5 minutes, {limit} km at this runner's I pace",
     "long_run": "the longest run in week {week} would be {km} km, above the Long run limit of {limit} km",
     "override_used": "week {week} has already used its one-off availability override",
     "no_change": "the proposal changes nothing",

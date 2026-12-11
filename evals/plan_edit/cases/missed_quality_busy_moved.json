@@ -23,12 +23,12 @@
     },
     "current": {
       "1": {
-        "Wed": [{"type": "tempo", "distanceKm": 10.0, "paceZone": "Z3"}],
+        "Wed": [{"type": "tempo", "distanceKm": 10.0, "paceZone": "Z3", "segments": [{"intensity": "E", "km": 3.5}, {"intensity": "T", "km": 3.0}, {"intensity": "E", "km": 3.5}]}],
         "Sat": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2"}],
         "Sun": [{"type": "long", "distanceKm": 12.0, "paceZone": "Z2"}]
       },
       "2": {
-        "Wed": [{"type": "tempo", "distanceKm": 10.0, "paceZone": "Z3"}],
+        "Wed": [{"type": "tempo", "distanceKm": 10.0, "paceZone": "Z3", "segments": [{"intensity": "E", "km": 3.5}, {"intensity": "T", "km": 3.0}, {"intensity": "E", "km": 3.5}]}],
         "Sat": [{"type": "easy", "distanceKm": 8.0, "paceZone": "Z2"}],
         "Sun": [{"type": "long", "distanceKm": 12.0, "paceZone": "Z2"}]
       }

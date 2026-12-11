@@ -1,6 +1,8 @@
+import logging
 from datetime import date
 
 from app.agent.prompt import build_messages
+from app.agent.validation import intensity_reasons, reason_text
 from app.ai.client import AIClient
 from app.ai.factory import get_ai_client
 from app.ai.tools import TOOLS
@@ -8,6 +10,9 @@ from app.i18n import get_language
 from app.models.goal import GoalRequest
 from app.models.plan import PlanResponse, PlanWeek, WorkoutSession
 from app.segments import parse_segments, parse_strides
+
+
+logger = logging.getLogger(__name__)
 
 
 class PlanGenerationError(Exception):
@@ -58,6 +63,21 @@ def _parse_plan_arguments(arguments: dict, goal: GoalRequest) -> PlanResponse:
         ) from exc
 
 
+def log_intensity_breaches(plan: PlanResponse, vdot: float | None) -> None:
+    """Log each way a generated Plan breaks an intensity rule (#67). Only logged for now, never refused, to see
+    how often it happens. Weekly volume is the week's total as generated."""
+    breaches = []
+    for week in plan.weeks:
+        runs = [w for w in week.workouts if w.type.strip().lower() != "rest" and w.distance_km > 0]
+        volume = round(sum(w.distance_km for w in runs), 2)
+        for w in runs:
+            segments = [s.model_dump() if hasattr(s, "model_dump") else dict(s) for s in w.segments or ()]
+            run = {"type": w.type, "segments": segments or None}
+            breaches += intensity_reasons(run, volume, vdot, week=week.week_number, day=w.day)
+    for b in breaches:
+        logger.warning("Generated Plan fails the intensity check: %s (%s)", b["code"], reason_text(b))
+
+
 async def generate_plan(
     goal: GoalRequest, client: AIClient | None = None, profile: dict | None = None
 ) -> PlanResponse:
@@ -79,4 +99,6 @@ async def generate_plan(
             "AI did not return a generate_training_plan tool call."
         )
 
-    return _parse_plan_arguments(response.tool_calls[0].arguments, goal)
+    plan = _parse_plan_arguments(response.tool_calls[0].arguments, goal)
+    log_intensity_breaches(plan, goal.vdot)
+    return plan

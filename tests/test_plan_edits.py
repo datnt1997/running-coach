@@ -381,8 +381,11 @@ MISSED_WEEK_START, THURSDAY = date(2026, 11, 23), date(2026, 11, 26)
 OPEN_DAYS = [{"day": d, "slots": 1, "maxKm": None, "qualityAllowed": True} for d in DAYS]
 
 
-def _run(kind, km, zone="Z2"):
-    return [{"type": kind, "distanceKm": km, "paceZone": zone}]
+def _run(kind, km, zone="Z2", segments=None):
+    return [{"type": kind, "distanceKm": km, "paceZone": zone, "segments": segments}]
+
+
+TEMPO_10 = [{"intensity": "E", "km": 3.5}, {"intensity": "T", "km": 3.0}, {"intensity": "E", "km": 3.5}]  # T = 10% of 30 km
 
 
 MISSED_WEEK = {"Wed": _run("tempo", 10.0, "Z3"), "Sat": _run("easy", 8.0), "Sun": _run("long", 12.0)}
@@ -399,12 +402,12 @@ def _check_missed_week(proposed_week):
 
 
 def test_a_missed_quality_workout_moves_within_its_week_when_its_day_is_cleared():
-    moved = {**MISSED_WEEK, "Wed": _run("rest", 0.0), "Fri": _run("tempo", 10.0, "Z3")}
+    moved = {**MISSED_WEEK, "Wed": _run("rest", 0.0), "Fri": _run("tempo", 10.0, "Z3", TEMPO_10)}
     assert _check_missed_week(moved) == []
 
 
 def test_a_missed_quality_workout_kept_on_its_day_and_added_again_is_refused():
-    doubled = {**MISSED_WEEK, "Fri": _run("tempo", 10.0, "Z3")}
+    doubled = {**MISSED_WEEK, "Fri": _run("tempo", 10.0, "Z3", TEMPO_10)}
     assert {r["code"] for r in _check_missed_week(doubled)} == {"load_cap", "quality_added"}
 
 
@@ -432,7 +435,9 @@ async def _zones(client, plan, week):
 
 async def test_a_pace_zone_change_is_a_change(client, chat_ai, plan_edit_ai, plan):
     workouts = _week()
-    next(w for w in workouts if w["day"] == "Wed")["pace_zone"] = "T"
+    wed = next(w for w in workouts if w["day"] == "Wed")
+    wed["pace_zone"] = "T"
+    wed["segments"] = [{"intensity": "E", "km": 3.0}, {"intensity": "T", "km": 4.0}, {"intensity": "E", "km": 3.0}]  # T within 10% of 45 km
     reply = await _ask_for_edit(client, chat_ai, plan_edit_ai, {"summary": "Wed at T pace", "weeks": [
         {"week_number": 3, "workouts": workouts},
     ]})
@@ -442,7 +447,8 @@ async def test_a_pace_zone_change_is_a_change(client, chat_ai, plan_edit_ai, pla
     assert edit["changes"] == [{
         "week": 3, "day": "Wed",
         "before": [{"type": "tempo", "distanceKm": 10.0, "paceZone": "Z2", "segments": None, "strides": False}],
-        "after": [{"type": "tempo", "distanceKm": 10.0, "paceZone": "T", "segments": None, "strides": False}],
+        "after": [{"type": "tempo", "distanceKm": 10.0, "paceZone": "T", "strides": False, "segments": [
+            {"intensity": "E", "km": 3.0}, {"intensity": "T", "km": 4.0}, {"intensity": "E", "km": 3.0}]}],
     }]
     assert (await client.post(f"/plan-chat/messages/{reply['id']}/edit/confirm")).status_code == 200
     assert (await _zones(client, plan, 3))["Wed"] == "T"
@@ -542,3 +548,14 @@ async def test_an_edit_with_no_usable_proposal_still_stores_its_inputs(client, c
     await _ask_for_edit(client, chat_ai, plan_edit_ai, None)
     inputs = await _stored_inputs()
     assert inputs["total_weeks"] == 4 and inputs["goal"]["target_time"] == "4:00:00"
+
+
+async def test_the_chat_prompt_states_the_intensity_limits_per_week_and_in_general(client, chat_ai, plan):
+    # So the coach declines a request that breaks one, as it does for the Long run limit (#67).
+    from app.agent.plan_chat import SYSTEM_PROMPT
+
+    await client.post("/plan-chat/messages", json={"message": "Tuần này thế nào?"})
+    system = next(m["content"] for m in chat_ai.calls[-1] if m["role"] == "system")
+    # Weekly volume 45 km: M 20% = 9.0, T 10% = 4.5, I 8% = 3.6, R 5% = 2.2 (the 29, 10 and 8 km caps are not reached)
+    assert "Intensity limits per session: M up to 9.0 km, T up to 4.5 km, I up to 3.6 km, R up to 2.2 km" in system
+    assert "10% of Weekly volume" in SYSTEM_PROMPT and "5 minutes" in SYSTEM_PROMPT
