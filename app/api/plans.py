@@ -17,6 +17,13 @@ def build_plan_response(plan: dict, zones: list[dict] | None = None) -> PlanResp
     weeks_map: dict[int, PlanWeek] = {}
     phase_breakdown: dict[str, int] = {}
 
+    for w in plan.get("weeks") or []:
+        weeks_map[w["week_number"]] = PlanWeek(
+            week_number=w["week_number"], phase=w["phase"], workouts=[], detailed=w["detailed"],
+            weekly_volume_km=w["weekly_volume_km"], long_run_limit_km=w["long_run_limit_km"], kind=w["kind"],
+        )
+        phase_breakdown[w["phase"]] = phase_breakdown.get(w["phase"], 0) + 1
+
     for row in plan["workouts"]:
         week_number = row["week_number"]
         phase = row["phase"]

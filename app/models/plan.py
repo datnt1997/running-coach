@@ -33,6 +33,11 @@ class PlanWeek(BaseModel):
     week_number: int
     phase: str
     workouts: list[WorkoutSession]
+    # False for a skeleton-only week: planned volume, no workouts written yet.
+    detailed: bool = True
+    weekly_volume_km: float | None = None
+    long_run_limit_km: float | None = None
+    kind: str | None = None
 
 
 class PlanResponse(BaseModel):

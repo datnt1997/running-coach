@@ -199,6 +199,65 @@ class PlanRepository:
             if cur.rowcount != 1:
                 raise LookupError("Plan not found for this runner")
 
+    async def insert_week(
+        self,
+        plan_id: UUID,
+        week_number: int,
+        phase: str,
+        weekly_volume_km: float,
+        long_run_limit_km: float | None,
+        kind: str,
+    ) -> None:
+        """Record a week's skeleton; it has no workouts until `mark_detailed`."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                INSERT INTO plan_weeks
+                    (plan_id, runner_id, week_number, phase, weekly_volume_km, long_run_limit_km, kind)
+                SELECT tp.id, tp.runner_id, %s, %s, %s, %s, %s FROM training_plans tp
+                WHERE tp.id = %s AND tp.runner_id = %s
+                """,
+                (week_number, phase, weekly_volume_km, long_run_limit_km, kind, plan_id, self.runner_id),
+            )
+            if cur.rowcount != 1:
+                raise LookupError("Plan not found for this runner")
+
+    async def mark_detailed(self, plan_id: UUID, week_number: int) -> bool:
+        """Mark a week's workouts as written. Idempotent; False when the week is not this runner's."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE plan_weeks SET detailed_at = COALESCE(detailed_at, now())"
+                " WHERE plan_id = %s AND week_number = %s AND runner_id = %s",
+                (plan_id, week_number, self.runner_id),
+            )
+            return cur.rowcount == 1
+
+    async def get_weeks(self, plan_id: UUID) -> list[dict]:
+        """The Plan's weeks in order, each with `detailed`. A week that has workouts but no row
+        (a Plan stored before plan_weeks) is reported detailed, with no volume."""
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT week_number, phase, weekly_volume_km, long_run_limit_km, kind,
+                       detailed_at IS NOT NULL AS detailed, detailed_at
+                FROM plan_weeks WHERE plan_id = %s AND runner_id = %s
+                UNION ALL
+                SELECT ws.week_number, min(ws.phase), NULL, NULL, NULL, true, NULL
+                FROM workout_sessions ws JOIN training_plans tp ON tp.id = ws.plan_id
+                WHERE ws.plan_id = %s AND tp.runner_id = %s
+                  AND NOT EXISTS (SELECT 1 FROM plan_weeks pw
+                                  WHERE pw.plan_id = ws.plan_id AND pw.week_number = ws.week_number)
+                GROUP BY ws.week_number
+                ORDER BY week_number
+                """,
+                (plan_id, self.runner_id, plan_id, self.runner_id),
+            )
+            rows = await cur.fetchall()
+        for r in rows:
+            for k in ("weekly_volume_km", "long_run_limit_km"):
+                r[k] = None if r[k] is None else float(r[k])
+        return rows
+
     async def get_plan(self, plan_id: UUID) -> dict | None:
         async with self.conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
@@ -236,6 +295,7 @@ class PlanRepository:
             workout_rows = await cur.fetchall()
 
         plan["workouts"] = workout_rows
+        plan["weeks"] = await self.get_weeks(plan_id)
         return plan
 
     async def get_plan_by_goal_id(self, goal_id: UUID) -> dict | None:
@@ -264,6 +324,7 @@ class PlanRepository:
                 (plan["id"],),
             )
             plan["workouts"] = await cur.fetchall()
+        plan["weeks"] = await self.get_weeks(plan["id"])
         return plan
 
     async def get_latest_plan_id(self) -> UUID | None:
