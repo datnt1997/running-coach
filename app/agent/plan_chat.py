@@ -7,7 +7,9 @@ rates, zones) and the Plan are passed in per turn from the database.
 import re
 from datetime import date, timedelta
 
-from app.agent.validation import intensity_limits_text, long_run_limit_km, long_run_pace_sec_per_km
+from app.agent.validation import (
+    intensity_limits_text, long_run_limit_km, long_run_pace_sec_per_km, week_anchors,
+)
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_for_bpm, zone_range_text
 from app.i18n import language_instruction
 from app.segments import extras_text
@@ -176,10 +178,12 @@ def _week_limits(goal: dict, plan: dict, weekly_volumes: dict[int, float]) -> di
         if w["workout_type"].strip().lower() != "rest" and km > 0:
             totals[w["week_number"]] = totals.get(w["week_number"], 0.0) + km
     pace = long_run_pace_sec_per_km(goal.get("vdot"))
+    volumes, stored_limits = week_anchors(plan.get("weeks") or [], weekly_volumes)
     out = {}
     for week in {w["week_number"] for w in plan["workouts"]}:
-        volume = weekly_volumes.get(week, round(totals.get(week, 0.0), 2))
-        out[week] = (volume, long_run_limit_km(volume, pace))
+        volume = volumes.get(week, round(totals.get(week, 0.0), 2))
+        limit = stored_limits.get(week)
+        out[week] = (volume, long_run_limit_km(volume, pace) if limit is None else limit)
     return out
 
 
@@ -204,6 +208,8 @@ def _plan_block(
             lines.append(
                 f"Week {o['week_number']} ({o['phase']}): not detailed yet, Weekly volume {o['weekly_volume_km']} km, "
                 f"Long run limit about {o['long_run_limit_km']} km"
+                if o["long_run_limit_km"] is not None else f"Week {o['week_number']} ({o['phase']}): not detailed yet, "
+                f"Weekly volume {o['weekly_volume_km']} km"
             )
 
     week = None

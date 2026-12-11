@@ -12,7 +12,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from psycopg import AsyncConnection
 
 from app.agent.plan_edits import build_edit_messages, parse_proposal, plain, plan_days
-from app.agent.validation import check_plan_edit, day_signature, long_run_pace_sec_per_km, reason_text
+from app.agent.validation import (
+    check_plan_edit, day_signature, long_run_pace_sec_per_km, reason_text, week_anchors,
+)
 from app.ai.client import AIClient
 from app.ai.tools import PROPOSE_PLAN_EDIT_TOOL
 from app.auth import require_runner
@@ -52,7 +54,8 @@ def edit_out(row: dict) -> dict:
 
 async def _rule_inputs(db: AsyncConnection, runner_id: UUID, plan: dict, goal: dict) -> dict:
     """What check_plan_edit needs beyond the proposal, read fresh."""
-    volumes, overridden = await PlanEditRepository(db, runner_id).plan_history(plan["id"])
+    edit_volumes, overridden = await PlanEditRepository(db, runner_id).plan_history(plan["id"])
+    volumes, limits = week_anchors(plan.get("weeks") or [], edit_volumes)
     return {
         "start_date": plan["start_date"],
         "total_weeks": plan["total_weeks"],
@@ -61,6 +64,7 @@ async def _rule_inputs(db: AsyncConnection, runner_id: UUID, plan: dict, goal: d
         "goal": goal,
         "locked_days": await PlanRepository(db, runner_id).matched_days(plan["id"]),
         "weekly_volumes": volumes,
+        "long_run_limits": limits,
         "override_weeks_used": overridden,
         "long_run_pace_sec_per_km": long_run_pace_sec_per_km(goal.get("vdot")),
     }
@@ -104,11 +108,13 @@ def edit_snapshot(inputs: dict, today: date, request: str, runner_message: str) 
     }
 
 
-def _week_totals(current: dict, changes: list[dict]) -> dict[int, float]:
+def _week_totals(current: dict, changes: list[dict], volumes: dict[int, float]) -> dict[int, float]:
+    """The Weekly volume of each changed week before this edit: the week's anchor, else its actual total."""
     weeks = {c["week"] for c in changes}
     return {
-        w: round(sum(x["distanceKm"] for ws in current.get(w, {}).values() for x in ws
-                     if x["type"].strip().lower() != "rest"), 2)
+        w: volumes[w] if w in volumes else round(sum(
+            x["distanceKm"] for ws in current.get(w, {}).values() for x in ws if x["type"].strip().lower() != "rest"
+        ), 2)
         for w in weeks
     }
 
@@ -134,7 +140,7 @@ async def propose_edit(
             build_edit_messages(
                 request=request, runner_message=runner_message, goal=goal, plan=plan, days=inputs["current"],
                 today=today, locked_days=inputs["locked_days"], weekly_volumes=inputs["weekly_volumes"],
-                long_run_pace_sec_per_km=inputs["long_run_pace_sec_per_km"],
+                long_run_pace_sec_per_km=inputs["long_run_pace_sec_per_km"], long_run_limits=inputs["long_run_limits"],
             ),
             tools=[PROPOSE_PLAN_EDIT_TOOL],
         )
@@ -156,7 +162,7 @@ async def propose_edit(
         plan["id"], request, "rejected" if result["reasons"] else "pending",
         summary=str(arguments.get("summary") or "")[:1000],
         changes=result["changes"], override=result["override"], reasons=result["reasons"] or None,
-        week_totals=_week_totals(inputs["current"], result["changes"]), inputs=snapshot,
+        week_totals=_week_totals(inputs["current"], result["changes"], inputs["weekly_volumes"]), inputs=snapshot,
     )
 
 
