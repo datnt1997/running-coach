@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 from app.agent.plan_chat import _activities_block
 from app.agent.planner import log_intensity_breaches, log_volume_breaches, parse_detailed_weeks
+from app.agent.skeleton import week_start
 from app.agent.prompt import SYSTEM_PROMPT, _availability_lines, zones_line
 from app.agent.validation import KM_TOLERANCE
 from app.hr_zones import profile_zones
@@ -15,25 +16,24 @@ from app.models.plan import PlanResponse, PlanWeek, WorkoutSession
 from app.vdot import format_pace, training_paces
 
 DETAIL_AHEAD_DAYS = 7  # the current week and the next one: a week is due once it starts within this many days
-
-
-def week_start(plan_start: date, week_number: int) -> date:
-    return plan_start + timedelta(days=7 * (week_number - 1))
+MAX_WEEKS_PER_CALL = 2  # a catch-up never asks for more: one bad call can fail at most this many weeks
 
 
 def due_weeks(weeks: list[dict], plan_start: date, today: date) -> list[int]:
-    """Skeleton-only weeks that are the current week, the next one, or already past."""
-    return [
+    """Skeleton-only weeks that are the current week, the next one, or already past: the earliest
+    `MAX_WEEKS_PER_CALL` of them; the rest stay due for the next read."""
+    due = sorted(
         w["week_number"] for w in weeks
         if not w["detailed"] and week_start(plan_start, w["week_number"]) <= today + timedelta(days=DETAIL_AHEAD_DAYS)
-    ]
+    )
+    return due[:MAX_WEEKS_PER_CALL]
 
 
 def _line(week: dict, plan_start: date) -> str:
     return (
         f"- Week {week['week_number']} (starts {week_start(plan_start, week['week_number']).isoformat()}, "
-        f"{week['phase']}, {week['kind']}): weekly volume {week['weekly_volume_km']:g} km, "
-        f"long run limit {week['long_run_limit_km']:g} km"
+        f"{week['phase']}, {week['kind']}): weekly volume {week['weekly_volume_km']:g} km"
+        + (f", long run limit {week['long_run_limit_km']:g} km" if week["long_run_limit_km"] is not None else "")
     )
 
 

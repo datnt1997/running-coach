@@ -292,13 +292,6 @@ class PlanRepository:
                     (volume, limit, plan_id, self.runner_id, week_number),
                 )
 
-    async def set_skeleton_vdot(self, plan_id: UUID, vdot: float | None) -> None:
-        async with self.conn.cursor() as cur:
-            await cur.execute(
-                "UPDATE training_plans SET skeleton_vdot = %s WHERE id = %s AND runner_id = %s",
-                (vdot, plan_id, self.runner_id),
-            )
-
     async def log_rebase(
         self, plan_id: UUID, trigger: str, status: str, through_week: int | None, details: dict
     ) -> None:
@@ -311,6 +304,16 @@ class PlanRepository:
             )
             if cur.rowcount != 1:
                 raise LookupError("Plan not found for this runner")
+
+    async def last_rebase(self, plan_id: UUID) -> dict | None:
+        """The Plan's latest rebase log row (trigger, status, through_week, details), or None."""
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                "SELECT trigger, status, through_week, details FROM plan_rebases"
+                " WHERE plan_id = %s AND runner_id = %s ORDER BY created_at DESC, id DESC LIMIT 1",
+                (plan_id, self.runner_id),
+            )
+            return await cur.fetchone()
 
     async def last_adherence_week(self, plan_id: UUID) -> int:
         """The latest completed week an adherence rebase (applied or refused) already looked at; 0 if none."""
@@ -896,6 +899,18 @@ class ChatMessageRepository:
                 (self.runner_id, limit),
             )
             return await cur.fetchall()
+
+    async def list_recent_runner(self, limit: int) -> list[str]:
+        """The texts of the Runner's last `limit` own messages (not the coach's), oldest first."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT content FROM ("
+                "  SELECT content, seq FROM chat_messages WHERE runner_id = %s AND role = 'user'"
+                "  ORDER BY seq DESC LIMIT %s"
+                ") recent ORDER BY seq",
+                (self.runner_id, limit),
+            )
+            return [row[0] for row in await cur.fetchall()]
 
     async def list_after(self, seq: int) -> list[dict]:
         """Messages with a sequence number above `seq`, oldest first (each carries its `seq`)."""

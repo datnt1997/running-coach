@@ -66,15 +66,27 @@ async def test_reading_on_the_first_day_details_nothing_new(client, ai):
     assert ai.call_count == 1
 
 
-async def test_a_week_past_its_start_date_is_detailed_on_first_read_in_one_call(client, ai):
+async def test_a_read_details_at_most_the_two_earliest_due_weeks_per_call(client, ai):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)  # day 30: current week is 5, next is 6 (week 7 starts on day 42)
+    await _shift_start(plan["planId"], 30)  # day 30: weeks 3 to 6 are due (week 7 starts on day 42)
     plan = await _read(client, goal_id)
-    assert _detailed(plan) == [1, 2, 3, 4, 5, 6]
+    assert _detailed(plan) == [1, 2, 3, 4]
     assert ai.call_count == 2
     week3 = plan["weeks"][2]
     assert week3["workouts"] and week3["weeklyVolumeKm"] and not week3["detailFailed"]
+    plan = await _read(client, goal_id)  # the rest stayed due and is caught up by the next read
+    assert _detailed(plan) == [1, 2, 3, 4, 5, 6]
+    assert ai.call_count == 3
     assert plan["weeks"][6]["detailed"] is False
+
+
+async def test_a_failed_call_marks_only_its_own_two_weeks_failed(client, ai):
+    goal_id, plan = await _create(client, ai)
+    await _shift_start(plan["planId"], 30)
+    ai.fail = True
+    plan = await _read(client, goal_id)
+    assert [w["weekNumber"] for w in plan["weeks"] if w["detailFailed"]] == [3, 4]
+    assert plan["weeks"][4]["detailFailed"] is False  # week 5 was never asked for
 
 
 async def test_a_second_read_does_not_detail_again(client, ai):
@@ -82,7 +94,8 @@ async def test_a_second_read_does_not_detail_again(client, ai):
     await _shift_start(plan["planId"], 30)
     await _read(client, goal_id)
     await _read(client, goal_id)
-    assert ai.call_count == 2
+    await _read(client, goal_id)
+    assert ai.call_count == 3  # the Goal's call, then weeks 3-4, then weeks 5-6; the third read has nothing due
 
 
 async def test_plan_by_id_also_details(client, ai):
@@ -90,7 +103,7 @@ async def test_plan_by_id_also_details(client, ai):
     await _shift_start(plan["planId"], 30)
     resp = await client.get(f"/plan/{plan['planId']}")
     assert resp.status_code == 200
-    assert _detailed(resp.json()) == [1, 2, 3, 4, 5, 6]
+    assert _detailed(resp.json()) == [1, 2, 3, 4]
 
 
 async def test_two_concurrent_reads_detail_the_week_once(client, ai):
@@ -99,7 +112,7 @@ async def test_two_concurrent_reads_detail_the_week_once(client, ai):
     ai.delay = 0.3
     a, b = await asyncio.gather(_read(client, goal_id), _read(client, goal_id))
     assert ai.call_count == 2  # the goal's call plus exactly one detailing call
-    assert _detailed(a) == _detailed(b) == [1, 2, 3, 4, 5, 6]
+    assert _detailed(a) == _detailed(b) == [1, 2, 3, 4]
     async with get_pool().connection() as conn:
         cur = await conn.execute("SELECT week_number, count(*) FROM workout_sessions GROUP BY week_number")
         counts = dict(await cur.fetchall())
@@ -117,7 +130,7 @@ async def test_a_failed_detailing_leaves_the_week_skeleton_and_the_next_read_ret
     assert week3["weeklyVolumeKm"]
     ai.fail = False
     plan = await _read(client, goal_id)
-    assert _detailed(plan) == [1, 2, 3, 4, 5, 6]
+    assert _detailed(plan) == [1, 2, 3, 4]
     assert plan["weeks"][2]["detailFailed"] is False
     assert ai.call_count == 3  # goal, failed, retry
 
@@ -202,5 +215,5 @@ async def test_the_prompt_has_actuals_the_current_vdot_and_reported_pain(client,
     assert "10.0 km" in user and "RECENT ACTIVITIES" in user and "150 bpm" in user  # the run from Strava
     assert "left knee hurts" in user and "Works night shifts" in user
     section = user.split("Weeks to detail now:", 1)[1].split("\n\n", 1)[0]
-    assert section.count("- Week ") == 4  # weeks 3 to 6
+    assert section.count("- Week ") == 2  # weeks 3 and 4, the two earliest due
     assert "detail_plan_weeks" in [t["name"] for t in ai.last_tools]

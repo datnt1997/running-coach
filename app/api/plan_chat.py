@@ -15,22 +15,22 @@ from app.agent.plan_edits import recent_edits_block, split_edit_request
 from app.ai.factory import get_chat_ai_client_dep, get_plan_edit_ai_client_dep
 from app.api.plan_edits import EditConflict, apply_edit, edit_out, propose_edit
 from app.api.profile_facts import fact_out
-from app.api.strava import RUN_TYPES, get_strava_client
+from app.api.recent_activities import recent_activities
+from app.api.strava import get_strava_client
 from app.auth import require_runner
 from app.timezone import runner_today
 from app.db.connection import get_db
 from app.db.repositories import (
-    ActivityAnalysisRepository, ChatMessageRepository, GoalRepository, PlanEditRepository, PlanRepository, ProfileFactRepository,
+    ChatMessageRepository, GoalRepository, PlanEditRepository, PlanRepository, ProfileFactRepository,
     ProfileRepository,
-    RollingSummaryRepository, StravaConnectionRepository,
+    RollingSummaryRepository,
 )
-from app.strava.client import StravaClient, get_valid_access_token
+from app.strava.client import StravaClient
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/plan-chat")
 
 MAX_MESSAGE_CHARS = 4000
-RECENT_ACTIVITIES = 10  # latest Activities listed in each turn's prompt
 
 
 class SendMessageRequest(BaseModel):
@@ -121,42 +121,6 @@ async def _roll_summary(db: AsyncConnection, runner_id: UUID, ai_client: AIClien
     return summary, pending[-MAX_VERBATIM:]
 
 
-async def _recent_activities(db: AsyncConnection, runner_id: UUID, strava_client: StravaClient) -> list[dict]:
-    """The latest runs, read live from Strava so runs from before the webhook count too.
-
-    Each carries our stored analysis (Match, Adherence) when there is one. Without a Strava
-    connection, or when Strava cannot be reached, fall back to the stored analyses.
-    """
-    stored = await ActivityAnalysisRepository(db, runner_id).list_recent(RECENT_ACTIVITIES)
-    if await StravaConnectionRepository(db, runner_id).get() is None:
-        return stored
-    try:
-        token = await get_valid_access_token(db, runner_id, strava_client)
-        recent = await strava_client.list_activities(token, limit=RECENT_ACTIVITIES * 2)
-    except Exception:
-        logger.warning("Could not read live Strava activities; using stored analyses", exc_info=True)
-        return stored
-    runs = [a for a in recent if a.type in RUN_TYPES][:RECENT_ACTIVITIES]
-    analyses = await ActivityAnalysisRepository(db, runner_id).by_strava_ids([a.id for a in runs])
-    out = []
-    for a in runs:
-        analysis = analyses.get(a.id) or {}
-        km = a.distance / 1000
-        out.append({
-            "activity_date": date.fromisoformat(a.start_date_local[:10]),
-            "distance_km": km,
-            "pace_sec_per_km": round(a.moving_time / km) if km > 0 else None,
-            "avg_hr_bpm": a.average_heartrate,
-            "workout_type": analysis.get("workout_type"),
-            "planned_distance_km": analysis.get("planned_distance_km"),
-            "mismatch": analysis.get("mismatch", False),
-            "pace_adherence": analysis.get("pace_adherence"),
-            "hr_adherence": analysis.get("hr_adherence"),
-            "load_adherence": analysis.get("load_adherence"),
-        })
-    return out
-
-
 async def _outs(db: AsyncConnection, runner_id: UUID, rows: list[dict]) -> list[dict]:
     edits = await PlanEditRepository(db, runner_id).by_ids([r["plan_edit_id"] for r in rows if r["plan_edit_id"]])
     return [_out(r, edits) for r in rows]
@@ -180,7 +144,7 @@ async def _reply(
     summary, history = await _roll_summary(db, runner_id, ai_client)
     facts = await ProfileFactRepository(db, runner_id).list_all()
     declined = await ChatMessageRepository(db, runner_id).recent_declined_facts(DECLINED_LIMIT)
-    activities = await _recent_activities(db, runner_id, strava_client)
+    activities = await recent_activities(db, runner_id, strava_client)
     edits_block = recent_edits_block(await PlanEditRepository(db, runner_id).list_recent(RECENT_EDITS))
     volumes = (await PlanEditRepository(db, runner_id).plan_history(plan["id"]))[0] if plan else {}
     await db.commit()

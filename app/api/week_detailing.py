@@ -8,30 +8,16 @@ from psycopg import AsyncConnection
 from app.agent.week_detail import build_detail_messages, due_weeks, parse_week_details
 from app.ai.client import AIClient
 from app.ai.tools import TOOLS
-from app.api.plan_chat import _recent_activities
+from app.api.recent_activities import recent_activities
 from app.db.repositories import (
     ChatMessageRepository, GoalRepository, PlanRepository, ProfileFactRepository, ProfileRepository,
 )
-from app.models.goal import GoalRequest
+from app.models.goal import goal_request_from_row
 from app.strava.client import StravaClient
 
 logger = logging.getLogger(__name__)
 
 RUNNER_MESSAGES = 10  # latest runner chat messages the prompt shows, for reported pain or fatigue
-
-
-def _goal_request(row: dict) -> GoalRequest:
-    secs = int(row["target_time"].total_seconds())
-    return GoalRequest.model_validate({
-        "distance": row["distance"],
-        "targetTime": f"{secs // 3600}:{secs % 3600 // 60:02d}:{secs % 60:02d}",
-        "raceDate": row["race_date"],
-        "weeklyAvailability": row["weekly_availability"],
-        "injuryHistory": row["injury_history"],
-        "vdot": row["vdot"],
-        "weeklyKm": row["weekly_km"],
-        "longestRunKm": row["longest_run_km"],
-    })
 
 
 async def detail_weeks(
@@ -52,11 +38,10 @@ async def detail_weeks(
             await db.rollback()
             return True
         goal_row = await GoalRepository(db, runner_id).get(plan["goal_id"])
-        goal = _goal_request(goal_row)
+        goal = goal_request_from_row(goal_row)
         profile = await ProfileRepository(db, runner_id).get()
-        activities = await _recent_activities(db, runner_id, strava_client)
-        messages = [m["content"] for m in await ChatMessageRepository(db, runner_id).list_recent(RUNNER_MESSAGES * 2)
-                    if m["role"] == "user"][-RUNNER_MESSAGES:]
+        activities = await recent_activities(db, runner_id, strava_client)
+        messages = await ChatMessageRepository(db, runner_id).list_recent_runner(RUNNER_MESSAGES)
         facts = await ProfileFactRepository(db, runner_id).list_all()
 
         response = await ai_client.generate(

@@ -234,6 +234,24 @@ def long_run_limit_km(week_km: float, long_run_pace_sec_per_km: int | None) -> f
     return round(limit, 1)
 
 
+def week_anchors(weeks: list[dict], edit_volumes: dict[int, float]) -> tuple[dict[int, float], dict[int, float]]:
+    """(Weekly volume, Long run limit) per week from the Plan's `plan_weeks` rows (ADR 0003): the row stays the
+    anchor once a week is Detailed. The volume an applied edit recorded (the volume before the first edit) wins
+    for its week; the stored Long run limit applies while the week's volume is still the row's, and a NULL one
+    (a backfilled week) falls back to the formula on that volume."""
+    volumes: dict[int, float] = {}
+    limits: dict[int, float] = {}
+    for w in weeks:
+        row_volume = w.get("weekly_volume_km")
+        if row_volume is None:
+            continue
+        n = w["week_number"]
+        volumes[n] = edit_volumes.get(n, row_volume)
+        if w.get("long_run_limit_km") is not None and abs(volumes[n] - row_volume) <= 1e-6:
+            limits[n] = w["long_run_limit_km"]
+    return {**edit_volumes, **volumes}, limits
+
+
 def _r(code: str, **params) -> dict:
     return {"code": code, "params": params}
 
@@ -273,6 +291,7 @@ def check_plan_edit(
     goal_change: dict | None = None,
     long_run_pace_sec_per_km: int | None = None,
     skeleton_weeks: set[int] = frozenset(),
+    long_run_limits: dict[int, float] | None = None,
 ) -> dict:
     """Check a proposed Plan edit against the rules. Python, not the model, decides.
 
@@ -342,7 +361,9 @@ def check_plan_edit(
         if total_after > volume + KM_TOLERANCE:
             reasons.append(_r("load_cap", week=week, km=total_after, volume=volume))
         long_after, long_before = _longest(after_days), _longest(before_days)
-        limit = long_run_limit_km(volume, long_run_pace_sec_per_km)  # the basis the edit prompt shows
+        limit = (long_run_limits or {}).get(week)  # the week's stored limit, else the formula; the edit prompt shows it
+        if limit is None:
+            limit = long_run_limit_km(volume, long_run_pace_sec_per_km)
         if long_after > limit + KM_TOLERANCE and long_after > long_before + KM_TOLERANCE:
             reasons.append(_r("long_run", week=week, km=long_after, limit=limit))
 
