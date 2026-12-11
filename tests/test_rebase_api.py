@@ -101,6 +101,7 @@ async def test_the_same_refresh_twice_rebases_once(client, ai):
 async def test_detailed_weeks_stay_when_more_weeks_are_detailed_before_the_refresh(client, ai):
     goal_id, plan = await _create(client)
     await _shift_start(plan["planId"], 30)
+    await _read(client, goal_id)  # weeks 3-4 detailed (two per read)
     before = await _read(client, goal_id)  # weeks 1-6 detailed
     await client.put(f"/goal/{goal_id}/vdot", json=REFRESH)
     after = await _read(client, goal_id)
@@ -147,6 +148,36 @@ async def test_a_refused_rebase_changes_nothing_and_is_logged(client, ai, monkey
     assert await _rebase_rows() == [("vdot", "refused", None)]
 
 
+async def _skeleton_vdot():
+    async with get_pool().connection() as conn:
+        cur = await conn.execute("SELECT skeleton_vdot FROM training_plans")
+        return (await cur.fetchone())[0]
+
+
+async def test_a_refused_rebase_is_retried_on_each_read_but_logged_once_per_cause(client, ai, monkeypatch):
+    import app.api.rebase as rebase_api
+    reasons = [{"code": "ramp", "params": {}}]
+    monkeypatch.setattr(rebase_api, "rebase_reasons", lambda *a, **k: list(reasons))
+    goal_id, _ = await _create(client)
+    built_on = await _skeleton_vdot()
+    await client.put(f"/goal/{goal_id}/vdot", json=REFRESH)
+    for _ in range(3):
+        await _read(client, goal_id)
+    assert await _skeleton_vdot() == built_on  # not advanced: the next read tries again
+    assert await _rebase_rows() == [("vdot", "refused", None)]  # one log row, not one per read
+
+    reasons[:] = [{"code": "over_capacity", "params": {}}]  # a different cause is logged again
+    await _read(client, goal_id)
+    await _read(client, goal_id)
+    assert await _rebase_rows() == [("vdot", "refused", None)] * 2
+
+    reasons[:] = []  # the cause is gone: the retry applies
+    after = await _read(client, goal_id)
+    assert await _skeleton_vdot() == pytest.approx(50.0)
+    assert after["rebase"]["trigger"] == "vdot"
+    assert await _rebase_rows() == [("vdot", "refused", None)] * 2 + [("vdot", "applied", None)]
+
+
 async def _run_in_week(plan_id, week_number, km, n):
     async with get_pool().connection() as conn:
         cur = await conn.execute("SELECT start_date FROM training_plans WHERE id = %s", (plan_id,))
@@ -165,7 +196,8 @@ async def _week_four_weeks_in(client, ai, share_of_plan, **goal):
     """Plan 30 days in with weeks 1-6 detailed; the runner ran `share_of_plan` of weeks 3 and 4 in total."""
     goal_id, plan = await _create(client, **goal)
     await _shift_start(plan["planId"], 30)
-    detailed = await _read(client, goal_id)
+    await _read(client, goal_id)  # weeks 3-4 (two per read)
+    detailed = await _read(client, goal_id)  # weeks 5-6
     planned = _volumes(detailed)[3] + _volumes(detailed)[4]
     await _run_in_week(plan["planId"], 3, round(planned * share_of_plan / 2, 2), 1)
     await _run_in_week(plan["planId"], 4, round(planned * share_of_plan / 2, 2), 2)
@@ -199,6 +231,7 @@ async def test_adherence_inside_the_band_does_not_rebase(client, ai, share):
 async def test_one_bad_week_does_not_trigger(client, ai):
     goal_id, plan = await _create(client)
     await _shift_start(plan["planId"], 30)
+    await _read(client, goal_id)
     detailed = await _read(client, goal_id)
     await _run_in_week(plan["planId"], 3, 0.5, 1)  # week 3 nearly empty, week 4 on target
     await _run_in_week(plan["planId"], 4, _volumes(detailed)[4] * 1.2 + _volumes(detailed)[3] * 0.5, 2)

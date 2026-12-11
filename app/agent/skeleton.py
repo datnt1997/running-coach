@@ -5,7 +5,7 @@ Weekly volume, Long run limit and kind. Weekly volume is the anchor the validato
 """
 import math
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from app.agent.validation import long_run_limit_km, long_run_pace_sec_per_km
 from app.models.goal import MAX_WORKOUT_KM
@@ -31,6 +31,11 @@ class SkeletonWeek:
     weekly_volume_km: float
     long_run_limit_km: float
     kind: str  # build | cutback | taper | race
+
+
+def week_start(plan_start: date, week_number: int) -> date:
+    """The first day (the Plan's start weekday) of a Plan week."""
+    return plan_start + timedelta(days=7 * (week_number - 1))
 
 
 def _down(km: float) -> float:

@@ -3,7 +3,7 @@ actual km drift from the Weekly volume. Pure Python; Detailed weeks, kinds, phas
 Goal are never touched."""
 from datetime import date, timedelta
 
-from app.agent.skeleton import RAMP, SkeletonWeek, build_skeleton, weekly_capacity_km
+from app.agent.skeleton import RAMP, SkeletonWeek, build_skeleton, week_start, weekly_capacity_km
 from app.agent.validation import KM_TOLERANCE
 
 ADHERENCE_LOW = 0.75  # starting values from the ADR; tune from real Plans
@@ -11,15 +11,11 @@ ADHERENCE_HIGH = 1.15
 ADHERENCE_WEEKS = 2
 
 
-def _week_start(plan_start: date, week_number: int) -> date:
-    return plan_start + timedelta(days=7 * (week_number - 1))
-
-
 def completed_detailed_weeks(weeks: list[dict], plan_start: date, today: date) -> list[dict]:
     """The last two Detailed weeks (with a Weekly volume) that ended before today; [] when there are fewer."""
     done = [
         w for w in weeks
-        if w["detailed"] and w.get("weekly_volume_km") and _week_start(plan_start, w["week_number"]) + timedelta(days=6) < today
+        if w["detailed"] and w.get("weekly_volume_km") and week_start(plan_start, w["week_number"]) + timedelta(days=6) < today
     ]
     done.sort(key=lambda w: w["week_number"])
     return done[-ADHERENCE_WEEKS:] if len(done) >= ADHERENCE_WEEKS else []
@@ -42,9 +38,10 @@ def rebase_weeks(
         return []
     first = remaining[0]["week_number"]
     kinds = [w["kind"] for w in weeks if w["week_number"] >= first]
+    first_start = week_start(plan_start, first)  # the skeleton is rebuilt as if the Plan began at the first week
     built = build_skeleton(
         distance=distance, race_date=race_date, vdot=vdot, weekly_availability=weekly_availability,
-        weekly_km=weekly_km, longest_run_km=longest_run_km, today=_week_start(plan_start, first), kinds=kinds,
+        weekly_km=weekly_km, longest_run_km=longest_run_km, today=first_start, kinds=kinds,
     )
     wanted = {w["week_number"] for w in remaining}
     return [

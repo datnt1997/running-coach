@@ -5,6 +5,7 @@ from uuid import UUID
 
 from psycopg import AsyncConnection
 
+from app.agent.skeleton import week_start
 from app.agent.rebase import adherence_diverged, completed_detailed_weeks, rebase_reasons, rebase_weeks
 from app.db.repositories import ActivityAnalysisRepository, GoalRepository, PlanRepository
 
@@ -27,7 +28,7 @@ async def _trigger(db: AsyncConnection, runner_id: UUID, plan: dict, goal: dict,
         return None
     actual = 0.0
     for w in done:
-        first = plan["start_date"] + timedelta(days=7 * (w["week_number"] - 1))
+        first = week_start(plan["start_date"], w["week_number"])
         actual += await activities.km_between(first, first + timedelta(days=6))
     diverged, ratio = adherence_diverged(done, actual)
     if not diverged:
@@ -79,9 +80,15 @@ async def _apply(plans: PlanRepository, plan: dict, goal: dict, fired: dict) -> 
                            for w in changed}}
     reasons = rebase_reasons(new, goal["weekly_availability"], plan["weeks"], weekly_km=fired["weekly_km"],
                              longest_run_km=float(goal["longest_run_km"] or 0))
-    if reasons:  # refused like an edit that breaks a limit: nothing changes, the attempt is logged
+    if reasons:
+        # Refused like an edit that breaks a limit: nothing changes, and skeleton_vdot stays so the next read
+        # tries again. The refusal is logged once per distinct cause, not on every read.
+        last = await plans.last_rebase(plan["id"])
+        if last and (last["status"], last["trigger"], last["through_week"], last["details"].get("reasons")) == (
+            "refused", fired["trigger"], fired["through_week"], reasons,
+        ):
+            return
         logger.warning("Rebase of plan %s refused: %s", plan["id"], reasons)
-        await plans.set_skeleton_vdot(plan["id"], goal["vdot"])
         await plans.log_rebase(plan["id"], fired["trigger"], "refused", fired["through_week"], {**details, "reasons": reasons})
         return
     await plans.apply_rebase(plan["id"], goal["vdot"], [(w.week_number, w.weekly_volume_km, w.long_run_limit_km) for w in changed])
