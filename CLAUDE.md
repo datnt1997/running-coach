@@ -56,6 +56,10 @@ This is a **Python/FastAPI** backend. The current implementation uses Anthropic 
 - `frontend/src/lib/vdot.js` mirrors the formula for manual entry (VDOT shown to one decimal, as in the chat); `npm run check:vdot` keeps it in step.
 - Source notes and page references: `specs/2026-11-03-vdot-level-assessment/research.md`. How to search `references/daniels.txt` (Vietnamese, page-number rule): `specs/2026-11-13-weekly-availability-and-missed-workouts/research.md`. The book PDF is git-ignored and copyrighted.
 
+### Target design: hybrid plan generation (ADR 0003, #75)
+
+Not built yet; today's `generate_plan()` still produces every week in one call. The target: a Python-built Skeleton (`plan_weeks` table: phase, Weekly volume, Long run limit, kind) for the whole Plan, weeks detailed lazily and idempotently when the runner opens the app (`runner_today`; a failed week stays skeleton-only with a retry state), chat edits to a Skeleton week refused (`week_not_detailed`), a Rebase of remaining Skeleton weeks on a runner-initiated VDOT refresh or adherence drift, and existing Plans backfilled with every week Detailed. The validators run unchanged. See `docs/adr/0003-hybrid-plan-generation.md`.
+
 ### Plan chat (`app/api/plan_chat.py` + `app/agent/plan_chat.py`)
 
 - `GET /plan-chat/messages`, `POST /plan-chat/messages` (stores the runner's message, then asks the model, then stores the reply), `POST /plan-chat/retry` (re-answers a stored unanswered message after a 502). Messages live in `chat_messages` (owned by `runner_id`, `ChatMessageRepository`). Uses `get_chat_ai_client_dep` (CHAT_AI_PROVIDER).
