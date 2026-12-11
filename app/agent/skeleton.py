@@ -20,6 +20,10 @@ TAPER_SHARES = {"half_marathon": [0.80, 0.65], "full_marathon": [0.85, 0.70, 0.5
 RACE_WEEK_SHARE = {"half_marathon": 0.45, "full_marathon": 0.40}
 
 
+# Daniels' phases I-IV as the names a week carries in workout_sessions and plan_weeks.
+PHASE_NAMES = {1: "base", 2: "build", 3: "peak", 4: "taper"}
+
+
 @dataclass(frozen=True)
 class SkeletonWeek:
     week_number: int

@@ -59,9 +59,13 @@ async def _generate_plan_background(
                 goal_id=goal_id,
                 total_weeks=plan.total_weeks,
                 summary=plan.summary,
+                start_date=plan.start_date,
                 language=plan.language,
             )
             for week in plan.weeks:
+                await plan_repo.insert_week(
+                    plan_id, week.week_number, week.phase, week.weekly_volume_km, week.long_run_limit_km, week.kind
+                )
                 for workout in week.workouts:
                     await plan_repo.insert_workout(
                         plan_id=plan_id,
@@ -75,6 +79,8 @@ async def _generate_plan_background(
                         segments=[s.model_dump() for s in workout.segments] if workout.segments else None,
                         strides=workout.strides,
                     )
+                if week.detailed:
+                    await plan_repo.mark_detailed(plan_id, week.week_number)
             await GoalRepository(conn, runner_id).update_status(goal_id, "ready")
             await conn.commit()
         except PlanGenerationError as exc:
