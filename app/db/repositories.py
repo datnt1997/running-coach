@@ -226,11 +226,39 @@ class PlanRepository:
         """Mark a week's workouts as written. Idempotent; False when the week is not this runner's."""
         async with self.conn.cursor() as cur:
             await cur.execute(
-                "UPDATE plan_weeks SET detailed_at = COALESCE(detailed_at, now())"
+                "UPDATE plan_weeks SET detailed_at = COALESCE(detailed_at, now()), detail_failed_at = NULL"
                 " WHERE plan_id = %s AND week_number = %s AND runner_id = %s",
                 (plan_id, week_number, self.runner_id),
             )
             return cur.rowcount == 1
+
+    async def lock_skeleton_weeks(self, plan_id: UUID, week_numbers: list[int]) -> list[dict]:
+        """Lock the still skeleton-only weeks among `week_numbers` and return them in order.
+
+        A concurrent caller waits here; when it gets the lock the first caller has detailed the
+        week, so the re-checked `detailed_at IS NULL` no longer matches and it gets nothing.
+        The lock lasts until the connection commits or rolls back.
+        """
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                "SELECT week_number, phase, weekly_volume_km, long_run_limit_km, kind FROM plan_weeks"
+                " WHERE plan_id = %s AND runner_id = %s AND week_number = ANY(%s) AND detailed_at IS NULL"
+                " ORDER BY week_number FOR UPDATE",
+                (plan_id, self.runner_id, week_numbers),
+            )
+            rows = await cur.fetchall()
+        for r in rows:
+            r["weekly_volume_km"] = float(r["weekly_volume_km"])
+            r["long_run_limit_km"] = None if r["long_run_limit_km"] is None else float(r["long_run_limit_km"])
+        return rows
+
+    async def mark_detail_failed(self, plan_id: UUID, week_numbers: list[int]) -> None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE plan_weeks SET detail_failed_at = now()"
+                " WHERE plan_id = %s AND runner_id = %s AND week_number = ANY(%s) AND detailed_at IS NULL",
+                (plan_id, self.runner_id, week_numbers),
+            )
 
     async def get_weeks(self, plan_id: UUID) -> list[dict]:
         """The Plan's weeks in order, each with `detailed`. A week that has workouts but no row
@@ -239,10 +267,11 @@ class PlanRepository:
             await cur.execute(
                 """
                 SELECT week_number, phase, weekly_volume_km, long_run_limit_km, kind,
-                       detailed_at IS NOT NULL AS detailed, detailed_at
+                       detailed_at IS NOT NULL AS detailed, detailed_at,
+                       detail_failed_at IS NOT NULL AS detail_failed
                 FROM plan_weeks WHERE plan_id = %s AND runner_id = %s
                 UNION ALL
-                SELECT ws.week_number, min(ws.phase), NULL, NULL, NULL, true, NULL
+                SELECT ws.week_number, min(ws.phase), NULL, NULL, NULL, true, NULL, false
                 FROM workout_sessions ws JOIN training_plans tp ON tp.id = ws.plan_id
                 WHERE ws.plan_id = %s AND tp.runner_id = %s
                   AND NOT EXISTS (SELECT 1 FROM plan_weeks pw

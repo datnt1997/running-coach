@@ -24,29 +24,35 @@ DETAIL_WEEKS = 2  # weeks the Goal call writes; the rest stay skeleton-only unti
 VOLUME_TOLERANCE = 0.10  # a detailed week may differ this much from its skeleton Weekly volume
 
 
+def parse_detailed_weeks(arguments: dict, wanted: list[int]) -> dict[int, list[WorkoutSession]]:
+    """The workouts of each week the detail_plan_weeks call wrote, exactly the `wanted` weeks.
+    Raises KeyError, TypeError or ValueError on malformed output."""
+    detailed: dict[int, list[WorkoutSession]] = {}
+    for week in arguments["weeks"]:
+        number = int(week["week_number"])
+        if number not in wanted or number in detailed:
+            raise ValueError(f"week {number} was not asked for")
+        detailed[number] = [
+            WorkoutSession(
+                day=w["day"],
+                type=w["type"],
+                distance_km=float(w["distance_km"]),
+                pace_zone=w["pace_zone"],
+                notes=w.get("notes"),
+                segments=parse_segments(w.get("segments"), float(w["distance_km"])),
+                strides=bool(parse_strides(w.get("strides"))),
+            )
+            for w in week["workouts"]
+        ]
+    if sorted(detailed) != sorted(wanted):
+        raise ValueError(f"expected weeks {sorted(wanted)}, got {sorted(detailed)}")
+    return detailed
+
+
 def _parse_detail_arguments(arguments: dict, skeleton: list[SkeletonWeek], goal: GoalRequest, today: date) -> PlanResponse:
     """The whole Plan: every skeleton week, with workouts for the weeks the AI detailed."""
     try:
-        wanted = [w.week_number for w in skeleton[:DETAIL_WEEKS]]
-        detailed: dict[int, list[WorkoutSession]] = {}
-        for week in arguments["weeks"]:
-            number = int(week["week_number"])
-            if number not in wanted or number in detailed:
-                raise ValueError(f"week {number} was not asked for")
-            detailed[number] = [
-                WorkoutSession(
-                    day=w["day"],
-                    type=w["type"],
-                    distance_km=float(w["distance_km"]),
-                    pace_zone=w["pace_zone"],
-                    notes=w.get("notes"),
-                    segments=parse_segments(w.get("segments"), float(w["distance_km"])),
-                    strides=bool(parse_strides(w.get("strides"))),
-                )
-                for w in week["workouts"]
-            ]
-        if sorted(detailed) != wanted:
-            raise ValueError(f"expected weeks {wanted}, got {sorted(detailed)}")
+        detailed = parse_detailed_weeks(arguments, [w.week_number for w in skeleton[:DETAIL_WEEKS]])
 
         weeks = [
             PlanWeek(

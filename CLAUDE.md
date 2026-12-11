@@ -94,6 +94,12 @@ Not built yet; today's `generate_plan()` still produces every week in one call. 
 - One-off override: `override` names one day whose availability limits may be broken; it is shown with the limits it breaks, logged on the edit, and allowed once per Plan week. It never excuses the other rules and never changes Weekly availability.
 - Tests: `tests/test_plan_edits.py`; `FakePlanEditAIClient` (conftest, fixture `plan_edit_ai`) returns the scripted proposal.
 
+### Lazy week detailing (#80, `app/api/week_detailing.py`, `app/agent/week_detail.py`, ADR 0003)
+
+- Reading the Plan (`GET /goal/{id}/plan`, `GET /plan/{id}`) details every skeleton-only week that is the current week, the next one or already past (`due_weeks`: starts on or before `runner_today` + 7 days) in one `detail_plan_weeks` call, reusing the Goal call's tool, system prompt and `parse_detailed_weeks`. The prompt adds the recent Strava runs (`_recent_activities`), the last 10 runner chat messages (reported pain or fatigue), profile facts and the Goal's current VDOT.
+- Idempotent under concurrency: `lock_skeleton_weeks` does `SELECT ... FOR UPDATE` on the `plan_weeks` rows (re-checking `detailed_at IS NULL`), so a second reader waits and finds them detailed. A run over the week's Long run limit, malformed output or an AI error leaves the weeks skeleton-only, is logged, sets `plan_weeks.detail_failed_at` (migration 022, API `detailFailed`) and never fails the read; the next read retries. Intensity and volume breaches are only logged, as for the Goal call.
+- `POST /plan/{plan_id}/weeks/{week_number}/detail` retries one week by hand (the SPA's Thử lại): 200 with the Plan, 404 unknown, 502 when it fails again.
+
 ### Timezone (`app/timezone.py`)
 
 - The server runs on UTC. The SPA's fetch wrapper (`frontend/src/lib/auth.js`) sends the browser's IANA timezone as `X-Timezone` on every same-origin call; the `runner_today` dependency turns it into the runner's today (UTC when missing or unknown). The Plan chat prompt's TODAY, the race countdown and the Plan edit past-week rule use it. Other `date.today()` calls (plan start date, summaries, Goal lead time) still use the server's UTC date.

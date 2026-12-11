@@ -3,11 +3,19 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from psycopg import AsyncConnection
 
+from datetime import date
+
+from app.ai.client import AIClient
+from app.ai.factory import get_ai_client_dep
+from app.api.strava import get_strava_client
+from app.api.week_detailing import detail_due_weeks, detail_weeks
 from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import PlanRepository, ProfileRepository
 from app.hr_zones import profile_zones, target_zone
 from app.models.plan import PlanResponse, PlanWeek, WorkoutSession
+from app.strava.client import StravaClient
+from app.timezone import runner_today
 
 router = APIRouter()
 
@@ -19,7 +27,7 @@ def build_plan_response(plan: dict, zones: list[dict] | None = None) -> PlanResp
 
     for w in plan.get("weeks") or []:
         weeks_map[w["week_number"]] = PlanWeek(
-            week_number=w["week_number"], phase=w["phase"], workouts=[], detailed=w["detailed"],
+            week_number=w["week_number"], phase=w["phase"], workouts=[], detailed=w["detailed"], detail_failed=w["detail_failed"],
             weekly_volume_km=w["weekly_volume_km"], long_run_limit_km=w["long_run_limit_km"], kind=w["kind"],
         )
         phase_breakdown[w["phase"]] = phase_breakdown.get(w["phase"], 0) + 1
@@ -67,6 +75,9 @@ async def get_plan(
     plan_id: UUID,
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
+    ai_client: AIClient = Depends(get_ai_client_dep),
+    strava_client: StravaClient = Depends(get_strava_client),
+    today: date = Depends(runner_today),
 ) -> PlanResponse:
     repo = PlanRepository(db, runner_id)
     plan = await repo.get_plan(plan_id)
@@ -75,5 +86,37 @@ async def get_plan(
             status_code=404,
             detail={"error": "plan_not_found", "message": "Plan not found"},
         )
+    plan = await detail_due_weeks(db, runner_id, plan, ai_client, strava_client, today)
+    zones = profile_zones(await ProfileRepository(db, runner_id).get())
+    return build_plan_response(plan, zones)
+
+
+@router.post("/plan/{plan_id}/weeks/{week_number}/detail", response_model=PlanResponse)
+async def retry_week_detail(
+    plan_id: UUID,
+    week_number: int,
+    db: AsyncConnection = Depends(get_db),
+    runner_id: UUID = Depends(require_runner),
+    ai_client: AIClient = Depends(get_ai_client_dep),
+    strava_client: StravaClient = Depends(get_strava_client),
+    today: date = Depends(runner_today),
+) -> PlanResponse:
+    """Retry detailing one skeleton-only week by hand (the runner's Thử lại). A detailed week is left alone."""
+    repo = PlanRepository(db, runner_id)
+    plan = await repo.get_plan(plan_id)
+    week = next((w for w in plan["weeks"] if w["week_number"] == week_number), None) if plan else None
+    if week is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": "week_not_found", "message": "Plan week not found"},
+        )
+    if not week["detailed"]:
+        await db.rollback()
+        if not await detail_weeks(db, runner_id, plan, [week_number], ai_client, strava_client, today):
+            raise HTTPException(
+                status_code=502,
+                detail={"error": "week_detail_failed", "message": "The week could not be detailed. Try again."},
+            )
+        plan = await repo.get_plan(plan_id)
     zones = profile_zones(await ProfileRepository(db, runner_id).get())
     return build_plan_response(plan, zones)

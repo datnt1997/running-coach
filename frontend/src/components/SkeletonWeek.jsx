@@ -1,8 +1,7 @@
 import { t } from '../i18n/index.js'
 import { weekState } from '../lib/planWeeks.js'
 
-// TODO(#80): lazy detailing has no retry endpoint yet. When it exists, pass an `onRetry`
-// that calls it and reloads the Plan; the button is only shown when one is given.
+// `onRetry` (the Plan page's call to the retry endpoint) shows the Thử lại button on a failed week.
 export default function SkeletonWeek({ week, onRetry }) {
   const failed = weekState(week) === 'failed'
   const km = week.weeklyVolumeKm
