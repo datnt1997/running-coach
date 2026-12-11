@@ -40,9 +40,12 @@ def workout(type_: str, km, pace_zone=None, notes=None, segments=None, strides=N
     }
 
 
-def plan_days(rows: list[dict]) -> dict[int, dict[str, list[dict]]]:
-    """A Plan's workout rows as week -> day -> workouts."""
-    out: dict[int, dict[str, list[dict]]] = {}
+def plan_days(rows: list[dict], weeks: list[dict] | None = None) -> dict[int, dict[str, list[dict]]]:
+    """A Plan's workout rows as week -> day -> workouts. A skeleton-only week (not `detailed` in `weeks`)
+    is present with no days."""
+    out: dict[int, dict[str, list[dict]]] = {
+        w["week_number"]: {} for w in weeks or [] if not w["detailed"]
+    }
     for r in rows:
         out.setdefault(r["week_number"], {}).setdefault(r["day_of_week"], []).append(
             workout(r["workout_type"], r["distance_km"], r["pace_zone"], r["notes"], r.get("segments"), r.get("strides"))

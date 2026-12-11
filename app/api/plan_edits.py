@@ -56,13 +56,19 @@ async def _rule_inputs(db: AsyncConnection, runner_id: UUID, plan: dict, goal: d
     return {
         "start_date": plan["start_date"],
         "total_weeks": plan["total_weeks"],
-        "current": plan_days(plan["workouts"]),
+        "current": plan_days(plan["workouts"], plan.get("weeks")),
+        "skeleton_weeks": [w["week_number"] for w in plan.get("weeks") or [] if not w["detailed"]],
         "goal": goal,
         "locked_days": await PlanRepository(db, runner_id).matched_days(plan["id"]),
         "weekly_volumes": volumes,
         "override_weeks_used": overridden,
         "long_run_pace_sec_per_km": long_run_pace_sec_per_km(goal.get("vdot")),
     }
+
+
+def _rules(inputs: dict) -> dict:
+    """The part of `_rule_inputs` that `check_plan_edit` takes."""
+    return {k: v for k, v in inputs.items() if k != "skeleton_weeks"}
 
 
 def _number(value):
@@ -88,6 +94,7 @@ def edit_snapshot(inputs: dict, today: date, request: str, runner_message: str) 
             str(week): {day: [{**w, "distanceKm": _number(w["distanceKm"])} for w in ws] for day, ws in days.items()}
             for week, days in inputs["current"].items()
         },
+        "skeleton_weeks": inputs.get("skeleton_weeks", []),
         "locked_days": sorted([week, day] for week, day in inputs["locked_days"]),
         "weekly_volumes": {str(week): km for week, km in inputs["weekly_volumes"].items()},
         "override_weeks_used": sorted(inputs["override_weeks_used"]),
@@ -135,7 +142,7 @@ async def propose_edit(
         arguments = plain(call.arguments)
         proposed = parse_proposal(arguments)
         result = check_plan_edit(
-            **inputs, proposed=proposed, today=today,
+            **_rules(inputs), proposed=proposed, today=today,
             override=arguments.get("override"), goal_change=arguments.get("goal_change"),
         )
     except Exception:
@@ -186,7 +193,7 @@ async def apply_edit(db: AsyncConnection, runner_id: UUID, edit_id: UUID, today:
     for c in edit["changes"]:
         proposed[c["week"]][c["day"]] = c["after"]
     override = {"week_number": edit["override"]["week"], "day": edit["override"]["day"]} if edit["override"] else None
-    result = check_plan_edit(**inputs, proposed=proposed, today=today, override=override)
+    result = check_plan_edit(**_rules(inputs), proposed=proposed, today=today, override=override)
     if result["reasons"]:
         return await _reject(db, edits, edit_id, result["reasons"])
 

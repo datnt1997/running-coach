@@ -268,3 +268,21 @@ async def test_the_rolling_summary_is_private_to_its_runner(client, friend_clien
     await friend_client.post("/plan-chat/messages", json={"message": "chào"})
     assert "bí mật cũ của tôi" not in "".join(m["content"] for m in fake.chat_calls[-1])
     assert "SUMMARY" not in "".join(m["content"] for m in fake.chat_calls[-1])
+
+
+async def test_plan_weeks_are_invisible_to_another_runner(friend_client, seeded_plan, runner_id):
+    from app.db.repositories import PlanRepository
+    import pytest
+
+    plan_id = seeded_plan["plan_id"]
+    friend = await make_runner(FRIEND)
+    async with get_pool().connection() as conn:
+        await PlanRepository(conn, runner_id).insert_week(plan_id, 2, "base", 30, 9, "build")
+        await conn.commit()
+        assert await _count("plan_weeks", runner_id) == 1
+        theirs = PlanRepository(conn, friend)
+        assert await theirs.get_weeks(plan_id) == []
+        with pytest.raises(LookupError):
+            await theirs.insert_week(plan_id, 3, "base", 30, 9, "build")
+        assert await theirs.mark_detailed(plan_id, 2) is False
+    assert await _count("plan_weeks", friend) == 0
