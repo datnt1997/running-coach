@@ -447,8 +447,8 @@ async def _seed_plan(runner_id):
             goal_id = (await cur.fetchone())[0]
 
             await cur.execute(
-                "INSERT INTO training_plans (goal_id, total_weeks, summary, start_date, runner_id) "
-                "VALUES (%s, 4, 'Test plan', %s, %s) RETURNING id",
+                "INSERT INTO training_plans (goal_id, total_weeks, summary, start_date, runner_id, skeleton_vdot) "
+                "VALUES (%s, 4, 'Test plan', %s, %s, 40.0) RETURNING id",
                 (goal_id, week_start, runner_id),
             )
             plan_id = (await cur.fetchone())[0]
