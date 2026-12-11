@@ -272,6 +272,7 @@ def check_plan_edit(
     override_weeks_used: set[int] = frozenset(),
     goal_change: dict | None = None,
     long_run_pace_sec_per_km: int | None = None,
+    skeleton_weeks: set[int] = frozenset(),
 ) -> dict:
     """Check a proposed Plan edit against the rules. Python, not the model, decides.
 
@@ -300,6 +301,9 @@ def check_plan_edit(
             if day_signature(before_days.get(d, [])) != day_signature(after_days.get(d, []))
         ]
         if not changed_days:
+            continue
+        if week in skeleton_weeks:  # a week without workouts is detailed first, never edited (#81)
+            reasons.append(_r("week_not_detailed", week=week))
             continue
         for day in changed_days:
             changes.append({"week": week, "day": day, "before": before_days.get(day, []), "after": after_days.get(day, [])})
@@ -361,6 +365,7 @@ _REASON_TEXT = {
     "goal_change": "the race, target time and race date cannot change in the Plan; that starts a new Goal",
     "unknown_week": "week {week} is not in the Plan",
     "past_week": "week {week} is a past week, and past weeks are never changed",
+    "week_not_detailed": "week {week} is not detailed yet (only its volume and Long run limit are planned); it cannot be edited until its workouts are written",
     "matched_day": "week {week} {day} already has a run matched to it",
     "slots": "week {week} {day} would hold {count} runs; Weekly availability allows {slots}",
     "max_km": "week {week} {day} would be {km} km; Weekly availability allows at most {max} km that day",
