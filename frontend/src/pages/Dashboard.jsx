@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import SkeletonWeek from '../components/SkeletonWeek.jsx'
+import { weekState } from '../lib/planWeeks.js'
 import { currentWeekNumber } from '../lib/weeks.js'
 import { dayLabel, phaseLabel, typeLabel } from '../lib/labels.js'
 import { targetZoneText } from '../lib/zones.js'
@@ -105,6 +107,7 @@ export default function Dashboard() {
 
       <ZoneHint plan={plan} />
 
+      {weekState(week) !== 'detailed' ? <SkeletonWeek week={week} /> : (
       <table>
         <thead>
           <tr>
@@ -129,6 +132,7 @@ export default function Dashboard() {
           ))}
         </tbody>
       </table>
+      )}
 
       <p style={{ marginTop: '1.5rem' }}>
         <Link to={`/goals/${goal.goalId}`}>Xem toàn bộ kế hoạch →</Link>
