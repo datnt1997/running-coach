@@ -1,6 +1,7 @@
 """Run a role's eval against a real model. Costs real API calls, so it is not in CI.
 
     python -m evals.run plan_edit --model gemini:gemini-4-hydrogen --repeats 3 [--case long_run]
+    python -m evals.run week_detail --model gemini:gemini-4-hydrogen --repeats 3
 
 Writes one JSON line per case per repeat to evals/<role>/results/<UTC time>-<model>.jsonl.
 """
@@ -13,8 +14,9 @@ from pathlib import Path
 
 from app.ai.factory import get_ai_client
 from evals.plan_edit import grade as plan_edit
+from evals.week_detail import grade as week_detail
 
-ROLES = {"plan_edit": plan_edit}
+ROLES = {"plan_edit": plan_edit, "week_detail": week_detail}
 
 
 async def main(role: str, model: str, repeats: int, pattern: str | None) -> Path:
@@ -35,7 +37,7 @@ async def main(role: str, model: str, repeats: int, pattern: str | None) -> Path
                 passes += row["passed"]
                 if not row["passed"]:
                     failed = [k for k, ok in row["checks"].items() if not ok]
-                    print(f"  {case['name']} #{repeat}: FAIL {failed} {row['error'] or row['reasons']}")
+                    print(f"  {case['name']} #{repeat}: FAIL {failed} {row['error'] or row['reasons'] or row.get('problems')}")
             print(f"{case['name']} ({case['category']}): {passes}/{repeats} passed")
     print(f"Results: {out}")
     return out

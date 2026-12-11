@@ -1,0 +1,96 @@
+{
+  "name": "taper_week",
+  "source": "edge",
+  "category": "taper",
+  "about": "The first taper week: volume falls to the skeleton's taper volume, at most one Quality workout and no longer run than the Long run limit; the long run is shorter than a peak week's.",
+  "input": {
+    "today": "2026-12-14",
+    "start_date": "2026-09-07",
+    "week": 15,
+    "goal": {
+      "distance": "half_marathon",
+      "target_time": "1:55:00",
+      "race_date": "2027-03-07",
+      "vdot": 42,
+      "weekly_km": 30,
+      "longest_run_km": 12,
+      "injury_history": null,
+      "weekly_availability": [
+        {
+          "day": "Mon",
+          "slots": 0,
+          "maxKm": null,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Tue",
+          "slots": 1,
+          "maxKm": 14,
+          "qualityAllowed": true
+        },
+        {
+          "day": "Wed",
+          "slots": 1,
+          "maxKm": 12,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Thu",
+          "slots": 1,
+          "maxKm": 14,
+          "qualityAllowed": true
+        },
+        {
+          "day": "Fri",
+          "slots": 0,
+          "maxKm": null,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Sat",
+          "slots": 1,
+          "maxKm": 12,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Sun",
+          "slots": 1,
+          "maxKm": null,
+          "qualityAllowed": false
+        }
+      ]
+    },
+    "skeleton": [
+      {
+        "week_number": 15,
+        "phase": 4,
+        "kind": "taper",
+        "weekly_volume_km": 40
+      },
+      {
+        "week_number": 16,
+        "phase": 4,
+        "kind": "taper",
+        "weekly_volume_km": 32
+      },
+      {
+        "week_number": 17,
+        "phase": 4,
+        "kind": "race",
+        "weekly_volume_km": 22
+      }
+    ],
+    "history": [
+      "Week 14 (last week, peak 52 km): all runs done as written; heart rate inside the target zone; no pain reported."
+    ]
+  },
+  "expect": {
+    "reasons": [],
+    "volume_share": [
+      0.9,
+      1.1
+    ],
+    "max_quality": 1,
+    "on_fail": "model_ignored_prompt"
+  }
+}
