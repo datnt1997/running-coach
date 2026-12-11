@@ -42,6 +42,22 @@ _Avoid_: Current goal, archived (for the replaced one, say "inactive")
 The week-by-week training schedule generated for a Goal. A Goal has exactly one Plan, which the runner can customize afterwards by chatting with the coach.
 _Avoid_: Program, schedule, training plan (in prose; the table name `training_plans` stays)
 
+**Skeleton**:
+The whole Plan at week level, built mostly in Python when the Goal is created: for each week its phase, Weekly volume, Long run limit and kind (build, cutback, taper, race). It has no days, so the runner sees the arc from the start while the workouts stay open. See ADR 0003.
+_Avoid_: Outline, macro plan
+
+**Skeleton week**:
+A Plan week that has its Skeleton row but no Planned workouts yet. Plan chat edits to it are refused (`week_not_detailed`). It keeps its Weekly volume, which later edits and limits use.
+_Avoid_: Empty week, future week
+
+**Detailed week**:
+A Plan week whose days and Planned workouts the AI has filled in, from the Skeleton, the actual runs and the current VDOT, when the Runner opens the app in or just before that week. Every week of a Plan made before ADR 0003 is a Detailed week.
+_Avoid_: Generated week, full week
+
+**Rebase**:
+Recomputing the remaining Skeleton weeks when reality diverges from them: the Runner refreshes the Goal's VDOT, or the actual km of the last two completed weeks fall below 75% or above 115% of their Weekly volume. Detailed weeks and the race date never change.
+_Avoid_: Regenerate, reset
+
 ### Training
 
 **Planned workout**:
