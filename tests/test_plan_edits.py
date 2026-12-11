@@ -559,3 +559,118 @@ async def test_the_chat_prompt_states_the_intensity_limits_per_week_and_in_gener
     # Weekly volume 45 km: M 20% = 9.0, T 10% = 4.5, I 8% = 3.6, R 5% = 2.2 (the 29, 10 and 8 km caps are not reached)
     assert "Intensity limits per session: M up to 9.0 km, T up to 4.5 km, I up to 3.6 km, R up to 2.2 km" in system
     assert "10% of Weekly volume" in SYSTEM_PROMPT and "5 minutes" in SYSTEM_PROMPT
+
+
+@pytest_asyncio.fixture
+async def skeleton_week_4(plan):
+    """Week 4 of the Plan is skeleton-only: a plan_weeks row, no workouts, not detailed."""
+    async with get_pool().connection() as conn:
+        await conn.execute("DELETE FROM workout_sessions WHERE plan_id = %s AND week_number = 4", (plan["plan_id"],))
+        await conn.execute(
+            "INSERT INTO plan_weeks (plan_id, runner_id, week_number, phase, weekly_volume_km, long_run_limit_km, kind)"
+            " SELECT %s, runner_id, 4, 'taper', 45, 13.5, 'race' FROM training_plans WHERE id = %s",
+            (plan["plan_id"], plan["plan_id"]),
+        )
+        await conn.commit()
+
+
+async def test_an_edit_to_a_skeleton_only_week_is_refused_as_week_not_detailed(
+    client, chat_ai, plan_edit_ai, plan, skeleton_week_4,
+):
+    reply = await _ask_for_edit(client, chat_ai, plan_edit_ai, _edit(4, Thu=("easy", 3.0)))
+    edit = reply["planEdit"]
+    assert edit["status"] == "rejected"
+    assert [(r["code"], r["params"]) for r in edit["reasons"]] == [("week_not_detailed", {"week": 4})]
+    assert "week 4" in edit["reasons"][0]["text"]
+    assert await _workouts(client, plan, 4) == []
+
+
+async def test_detailed_weeks_still_edit_when_another_week_is_skeleton_only(
+    client, chat_ai, plan_edit_ai, plan, skeleton_week_4,
+):
+    reply = await _ask_for_edit(client, chat_ai, plan_edit_ai, SHORTER_THURSDAY)
+    assert reply["planEdit"]["status"] == "pending"
+
+
+async def test_the_coach_sees_the_week_not_detailed_refusal_on_the_next_turn(
+    client, chat_ai, plan_edit_ai, plan, skeleton_week_4,
+):
+    await _ask_for_edit(client, chat_ai, plan_edit_ai, _edit(4, Thu=("easy", 3.0)))
+    await client.post("/plan-chat/messages", json={"message": "Sao vậy?"})
+    system = chat_ai.chat_calls[-1][0]["content"]
+    assert "RECENT PLAN EDITS" in system and "week 4 is not detailed yet" in system
+
+
+def test_check_plan_edit_refuses_any_change_to_a_skeleton_week_with_only_that_reason():
+    from app.agent.validation import check_plan_edit
+    run = lambda km: [{"type": "easy", "distanceKm": km, "paceZone": "Z2"}]
+    result = check_plan_edit(
+        start_date=date(2026, 11, 2), total_weeks=4, current={2: {}}, proposed={2: {"Mon": run(30.0)}},
+        goal={"distance": "full_marathon", "target_time": "4:00:00", "race_date": date(2026, 11, 29),
+              "weekly_availability": AVAILABILITY},
+        today=date(2026, 11, 3), weekly_volumes={2: 40.0}, skeleton_weeks={2},
+    )
+    assert result["reasons"] == [{"code": "week_not_detailed", "params": {"week": 2}}]
+
+
+@pytest_asyncio.fixture
+async def anchored_week_3(plan):
+    """Week 3 is detailed with 45 km of workouts, but its plan_weeks row (the anchor) says 48.6 km, limit 14.0."""
+    async with get_pool().connection() as conn:
+        await conn.execute(
+            "INSERT INTO plan_weeks (plan_id, runner_id, week_number, phase, weekly_volume_km, long_run_limit_km,"
+            " kind, detailed_at) SELECT %s, runner_id, 3, 'taper', 48.6, 14.0, 'build', now()"
+            " FROM training_plans WHERE id = %s",
+            (plan["plan_id"], plan["plan_id"]),
+        )
+        await conn.commit()
+
+
+async def test_a_detailed_week_keeps_its_skeleton_volume_as_the_anchor_for_edits(
+    client, chat_ai, plan_edit_ai, plan, anchored_week_3,
+):
+    # 48 km is over the 45 km the workouts add up to but within the 48.6 km anchor.
+    reply = await _ask_for_edit(client, chat_ai, plan_edit_ai, _edit(3, Sat=("easy", 11.0)))
+    assert reply["planEdit"]["status"] == "pending", reply["planEdit"]["reasons"]
+    prompt = "\n".join(m["content"] for m in plan_edit_ai.calls[-1][0])
+    assert "Week 3: Weekly volume 48.6 km, Long run limit about 14.0 km" in prompt
+    assert "Week 4: Weekly volume 45.0 km" in prompt  # no row: the actual total, as before
+
+    over = await _ask_for_edit(client, chat_ai, plan_edit_ai, _edit(3, Sat=("easy", 12.0)))
+    assert [r["code"] for r in over["planEdit"]["reasons"]] == ["load_cap"]
+    assert over["planEdit"]["reasons"][0]["params"]["volume"] == 48.6
+
+
+async def test_the_anchor_is_what_stays_after_an_edit_is_applied(client, chat_ai, plan_edit_ai, plan, anchored_week_3):
+    reply = await _ask_for_edit(client, chat_ai, plan_edit_ai, _edit(3, Sat=("easy", 11.0)))
+    assert (await client.post(f"/plan-chat/messages/{reply['id']}/edit/confirm")).status_code == 200
+    await client.post("/plan-chat/messages", json={"message": "Tuần này thế nào?"})
+    system = next(m["content"] for m in chat_ai.calls[-1] if m["role"] == "system")
+    assert "Week 3 (taper): Weekly volume 48.6 km, Long run limit about 14.0 km" in system
+
+
+async def test_the_chat_prompt_shows_the_anchor_volume_and_stored_long_run_limit(client, chat_ai, plan, anchored_week_3):
+    await client.post("/plan-chat/messages", json={"message": "Tuần này thế nào?"})
+    system = next(m["content"] for m in chat_ai.calls[-1] if m["role"] == "system")
+    assert "Week 3 (taper): Weekly volume 48.6 km, Long run limit about 14.0 km" in system
+    assert "Week 2 (taper): Weekly volume 45.0 km, Long run limit about 13.5 km" in system
+
+
+async def test_a_null_long_run_limit_falls_back_to_the_volume_formula(client, chat_ai, plan, anchored_week_3):
+    async with get_pool().connection() as conn:
+        await conn.execute("UPDATE plan_weeks SET long_run_limit_km = NULL")
+        await conn.commit()
+    await client.post("/plan-chat/messages", json={"message": "Tuần này thế nào?"})
+    system = next(m["content"] for m in chat_ai.calls[-1] if m["role"] == "system")
+    assert "Week 3 (taper): Weekly volume 48.6 km, Long run limit about 14.6 km" in system
+
+
+async def test_the_edit_log_lists_edits_on_a_plan_with_detailed_and_skeleton_weeks(
+    client, chat_ai, plan_edit_ai, plan, skeleton_week_4,
+):
+    reply = await _ask_for_edit(client, chat_ai, plan_edit_ai, SHORTER_THURSDAY)
+    assert (await client.post(f"/plan-chat/messages/{reply['id']}/edit/confirm")).status_code == 200
+    refused = await _ask_for_edit(client, chat_ai, plan_edit_ai, _edit(4, Thu=("easy", 3.0)))
+    assert refused["planEdit"]["status"] == "rejected"
+    log = (await client.get("/plan-edits")).json()["edits"]
+    assert [(e["status"], e["changes"][0]["week"]) for e in log] == [("applied", 3)]

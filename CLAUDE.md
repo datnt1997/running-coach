@@ -32,6 +32,9 @@ scripts/install-hooks.sh
 
 # Model eval for a role (real API calls, not in CI); contract in evals/plan_edit/CONTRACT.md
 python -m evals.run plan_edit --model gemini:gemini-4-hydrogen --repeats 3
+
+# Same for week detailing (a skeleton week given last week's history); contract in evals/week_detail/CONTRACT.md
+python -m evals.run week_detail --model gemini:gemini-4-hydrogen --repeats 3
 ```
 
 Tests that need a database skip automatically if `TEST_DATABASE_URL` is not set. The `db_pool` fixture drops and recreates all tables on each run, so `tests/conftest.py` ignores `DATABASE_URL` and refuses any test database whose name does not end in `_test`.
@@ -43,8 +46,8 @@ This is a **Python/FastAPI** backend. The current implementation uses Anthropic 
 ### Request flow
 
 1. `POST /goal` → validates a `GoalRequest` (distance, target time, race date, weekly availability, `vdot`, current `weeklyKm` and `longestRunKm`) and checks it against the scope bounds
-2. `app/agent/planner.py:generate_plan()` builds a prompt and calls the AI client once with the `generate_training_plan` tool
-3. The structured tool-call response is parsed into a `PlanResponse`, checked against the intensity limits by `log_intensity_breaches()` (log only, never refuses), and persisted via `PlanRepository`
+2. `app/agent/planner.py:generate_plan()` builds the Skeleton (`app/agent/skeleton.py:build_skeleton`, pure Python: phase, Weekly volume, Long run limit and kind for every week up to the race), then makes one small AI call with the `detail_plan_weeks` tool that details weeks 1 and 2 only (`DETAIL_WEEKS`), given those weeks' volume and limits (ADR 0003)
+3. The tool call is parsed into a `PlanResponse` holding every week (weeks 3 onward skeleton-only: `detailed` false, no workouts); a malformed answer, or weeks other than the two asked for, raises `PlanGenerationError` and the Goal is marked `failed`. `log_intensity_breaches()` and `log_volume_breaches()` (a detailed week more than 10% off its skeleton volume) only log, never refuse. The Plan is persisted via `PlanRepository`: `training_plans`, one `plan_weeks` row per week (`insert_week`), workouts and `mark_detailed` for the two detailed weeks
 4. Strava sends activity webhooks → `POST /strava/webhook` → background task fetches the full activity, matches it to a planned workout, calls AI with `analyze_activity` tool, and stores an `ActivityAnalysis`
 5. After a matched activity, a weekly summary is generated with a plain text AI call (no tool)
 
@@ -55,6 +58,10 @@ This is a **Python/FastAPI** backend. The current implementation uses Anthropic 
 - `app/vdot.py`: Daniels-Gilbert VDOT, inverse (race time for a VDOT), `training_paces` (E, M, T, I paces per km from a VDOT, checked against Table 5.2; they go into the plan prompt so the model never invents paces), `break_factor` (Table 15.1).
 - `frontend/src/lib/vdot.js` mirrors the formula for manual entry (VDOT shown to one decimal, as in the chat); `npm run check:vdot` keeps it in step.
 - Source notes and page references: `specs/2026-11-03-vdot-level-assessment/research.md`. How to search `references/daniels.txt` (Vietnamese, page-number rule): `specs/2026-11-13-weekly-availability-and-missed-workouts/research.md`. The book PDF is git-ignored and copyrighted.
+
+### Hybrid plan generation (ADR 0003, #75)
+
+Built (see Request flow, Lazy week detailing, Rebase). The design: a Python-built Skeleton (`plan_weeks` table: phase, Weekly volume, Long run limit, kind) for the whole Plan, weeks detailed lazily and idempotently when the runner opens the app (`runner_today`; a failed week stays skeleton-only with a retry state), chat edits to a Skeleton week refused (`week_not_detailed`), a Rebase of remaining Skeleton weeks on a runner-initiated VDOT refresh or adherence drift, and existing Plans backfilled with every week Detailed. The validators run unchanged, anchored on `plan_weeks`: for a week with a row, `week_anchors()` (`app/agent/validation.py`) gives `check_plan_edit`, the edit prompt and the Plan chat prompt the row's `weekly_volume_km` and (when not NULL) `long_run_limit_km`, not the week's actual total; a week an applied edit already recorded keeps the volume before the first edit, and a week with no row or a NULL limit falls back to the actual total and the formula. Migration 021 backfills `kind` = `build` and `long_run_limit_km` NULL for old weeks (the SPA shows no badge for `build`). See `docs/adr/0003-hybrid-plan-generation.md`.
 
 ### Plan chat (`app/api/plan_chat.py` + `app/agent/plan_chat.py`)
 
@@ -86,6 +93,13 @@ This is a **Python/FastAPI** backend. The current implementation uses Anthropic 
 - A generated Plan that breaks a limit is saved; `log_intensity_breaches()` (`app/agent/planner.py`) only logs a warning per breach ("Generated Plan fails the intensity check") to see how often it happens.
 - One-off override: `override` names one day whose availability limits may be broken; it is shown with the limits it breaks, logged on the edit, and allowed once per Plan week. It never excuses the other rules and never changes Weekly availability.
 - Tests: `tests/test_plan_edits.py`; `FakePlanEditAIClient` (conftest, fixture `plan_edit_ai`) returns the scripted proposal.
+
+### Lazy week detailing (#80, `app/api/week_detailing.py`, `app/agent/week_detail.py`, ADR 0003)
+
+- Reading the Plan (`GET /goal/{id}/plan`, `GET /plan/{id}`) details the skeleton-only weeks that are the current week, the next one or already past (`due_weeks`: starts on or before `runner_today` + 7 days), the 2 earliest per read (`MAX_WEEKS_PER_CALL`; the rest stay due for the next read), in one `detail_plan_weeks` call, reusing the Goal call's tool, system prompt and `parse_detailed_weeks`. The prompt adds the recent Strava runs (`recent_activities` in `app/api/recent_activities.py`), the last 10 runner chat messages (reported pain or fatigue), profile facts and the Goal's current VDOT.
+- Idempotent under concurrency: `lock_skeleton_weeks` does `SELECT ... FOR UPDATE` on the `plan_weeks` rows (re-checking `detailed_at IS NULL`), so a second reader waits and finds them detailed. A run over the week's Long run limit (a hard failure on purpose, unlike the intensity and volume breaches), malformed output or an AI error leaves the call's weeks (at most 2) skeleton-only, is logged, sets `plan_weeks.detail_failed_at` (migration 022, API `detailFailed`) and never fails the read; the next read retries. Intensity and volume breaches are only logged, as for the Goal call.
+- Rebase (#83, `app/agent/rebase.py` pure, `app/api/rebase.py`, migration 023: `training_plans.skeleton_vdot`, table `plan_rebases`): `rebase_if_diverged()` runs on every Plan read before detailing, and after `PUT /goal/{id}/vdot` (body `vdot`, `weeklyKm`, `longestRunKm` from the fitness chat; updates the Goal's VDOT and load, never its race, distance or time). Triggers: the Goal's VDOT differs from `skeleton_vdot` (rebases from the reported `weeklyKm`), or the last two completed Detailed weeks' actual km (`activity_analyses`, skipped when the runner has no analysed run at all) are below 75% or above 115% of their Weekly volume together (rebases from the average actual km; not repeated until a newer week completes, via `plan_rebases.through_week`). It reuses `build_skeleton(kinds=...)` with the weeks' stored kinds and rewrites only `weekly_volume_km` and `long_run_limit_km` of skeleton-only weeks (`detailed_at IS NULL` in the UPDATE); Detailed weeks and days, phases, kinds and the race never change. `rebase_reasons()` (`over_capacity`, `ramp`) refuses a Rebase like an edit: nothing changes, `skeleton_vdot` stays (the next read tries again) and the refusal is logged once per distinct cause (trigger, week, reasons), not per read. Decided under a `training_plans` row lock, so concurrent reads rebase once. An applied rebase with changes is logged and shown as `rebase` on the Plan response (`trigger`, changed `weeks`) until `POST /plan/{id}/rebase/dismiss`; SPA: `RebaseNotice`, `plan.rebase.*`. Tests: `tests/test_rebase.py`, `tests/test_rebase_api.py`.
+- `POST /plan/{plan_id}/weeks/{week_number}/detail` retries one week by hand (the SPA's Thử lại): 200 with the Plan, 404 unknown, 502 when it fails again.
 
 ### Timezone (`app/timezone.py`)
 

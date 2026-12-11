@@ -40,9 +40,12 @@ def workout(type_: str, km, pace_zone=None, notes=None, segments=None, strides=N
     }
 
 
-def plan_days(rows: list[dict]) -> dict[int, dict[str, list[dict]]]:
-    """A Plan's workout rows as week -> day -> workouts."""
-    out: dict[int, dict[str, list[dict]]] = {}
+def plan_days(rows: list[dict], weeks: list[dict] | None = None) -> dict[int, dict[str, list[dict]]]:
+    """A Plan's workout rows as week -> day -> workouts. A skeleton-only week (not `detailed` in `weeks`)
+    is present with no days."""
+    out: dict[int, dict[str, list[dict]]] = {
+        w["week_number"]: {} for w in weeks or [] if not w["detailed"]
+    }
     for r in rows:
         out.setdefault(r["week_number"], {}).setdefault(r["day_of_week"], []).append(
             workout(r["workout_type"], r["distance_km"], r["pace_zone"], r["notes"], r.get("segments"), r.get("strides"))
@@ -160,6 +163,7 @@ def build_edit_messages(
     locked_days: set[tuple[int, str]],
     weekly_volumes: dict[int, float],
     long_run_pace_sec_per_km: int | None,
+    long_run_limits: dict[int, float] | None = None,
 ) -> list[dict]:
     """Prompt for the edit model: the rules, the editable weeks, and the request."""
     start = plan["start_date"]
@@ -177,7 +181,9 @@ def build_edit_messages(
     for week in range(current_week, plan["total_weeks"] + 1):
         week_days = days.get(week, {})
         volume = weekly_volumes.get(week, round(sum(w["distanceKm"] for ws in week_days.values() for w in ws), 2))
-        limit = long_run_limit_km(volume, long_run_pace_sec_per_km)
+        limit = (long_run_limits or {}).get(week)
+        if limit is None:
+            limit = long_run_limit_km(volume, long_run_pace_sec_per_km)
         lines.append(
             f"Week {week}: Weekly volume {volume} km, Long run limit about {limit} km; "
             f"per-session limits {intensity_limits_text(volume)}"

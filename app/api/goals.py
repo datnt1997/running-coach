@@ -1,8 +1,11 @@
 import logging
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic.alias_generators import to_camel
 from psycopg import AsyncConnection
 
 from app.agent.planner import PlanGenerationError, generate_plan
@@ -13,8 +16,13 @@ from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import GoalRepository, PlanRepository, ProfileRepository
 from app.api.plans import build_plan_response
+from app.api.strava import get_strava_client
+from app.api.rebase import rebase_if_diverged
+from app.api.week_detailing import detail_due_weeks
+from app.strava.client import StravaClient
+from app.timezone import runner_today
 from app.hr_zones import profile_zones
-from app.models.goal import DayAvailability, GoalRequest, count_training_days
+from app.models.goal import MAX_LONGEST_RUN_KM, MAX_WEEKLY_KM, DayAvailability, GoalRequest, count_training_days
 from app.models.plan import PlanResponse, PlanWeek, WorkoutSession
 
 logger = logging.getLogger(__name__)
@@ -59,9 +67,13 @@ async def _generate_plan_background(
                 goal_id=goal_id,
                 total_weeks=plan.total_weeks,
                 summary=plan.summary,
+                start_date=plan.start_date,
                 language=plan.language,
             )
             for week in plan.weeks:
+                await plan_repo.insert_week(
+                    plan_id, week.week_number, week.phase, week.weekly_volume_km, week.long_run_limit_km, week.kind
+                )
                 for workout in week.workouts:
                     await plan_repo.insert_workout(
                         plan_id=plan_id,
@@ -75,6 +87,8 @@ async def _generate_plan_background(
                         segments=[s.model_dump() for s in workout.segments] if workout.segments else None,
                         strides=workout.strides,
                     )
+                if week.detailed:
+                    await plan_repo.mark_detailed(plan_id, week.week_number)
             await GoalRepository(conn, runner_id).update_status(goal_id, "ready")
             await conn.commit()
         except PlanGenerationError as exc:
@@ -125,6 +139,9 @@ async def get_goal_plan(
     goal_id: UUID,
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
+    ai_client: AIClient = Depends(get_ai_client_dep),
+    strava_client: StravaClient = Depends(get_strava_client),
+    today: date = Depends(runner_today),
 ) -> JSONResponse:
     goal_row = await GoalRepository(db, runner_id).get(goal_id)
     if goal_row is None:
@@ -155,11 +172,50 @@ async def get_goal_plan(
     plan = await PlanRepository(db, runner_id).get_plan_by_goal_id(goal_id)
     if plan is None:
         raise HTTPException(status_code=500, detail="Plan marked ready but not found in DB")
+    plan = await rebase_if_diverged(db, runner_id, plan, today)
+    plan = await detail_due_weeks(db, runner_id, plan, ai_client, strava_client, today)
 
     zones = profile_zones(await ProfileRepository(db, runner_id).get())
     response_data = build_plan_response(plan, zones).model_dump(mode="json", by_alias=True)
     response_data["status"] = "ready"
     return JSONResponse(status_code=200, content=response_data)
+
+
+class FitnessRefresh(BaseModel):
+    """What the fitness chat reports when the runner refreshes their fitness (same limits as the Goal)."""
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    vdot: float = Field(..., ge=15, le=90)
+    weekly_km: float = Field(..., ge=0, le=MAX_WEEKLY_KM)
+    longest_run_km: float = Field(..., ge=0, le=MAX_LONGEST_RUN_KM)
+
+    @model_validator(mode="after")
+    def _longest_run_fits_in_the_week(self):
+        if self.longest_run_km > self.weekly_km:
+            raise ValueError("longestRunKm cannot be more than weeklyKm")
+        return self
+
+
+@router.put("/goal/{goal_id}/vdot")
+async def refresh_goal_vdot(
+    goal_id: UUID,
+    body: FitnessRefresh,
+    db: AsyncConnection = Depends(get_db),
+    runner_id: UUID = Depends(require_runner),
+    today: date = Depends(runner_today),
+) -> dict:
+    """Runner-initiated VDOT refresh (the fitness chat's result): update the Goal's VDOT and current load, then
+    rebase the Plan's skeleton-only weeks. The Goal's race, distance and time never change."""
+    if not await GoalRepository(db, runner_id).update_fitness(goal_id, body.vdot, body.weekly_km, body.longest_run_km):
+        raise HTTPException(status_code=404, detail={"error": "goal_not_found", "message": "Goal not found"})
+    await db.commit()
+    plan = await PlanRepository(db, runner_id).get_plan_by_goal_id(goal_id)
+    rebased = False
+    if plan is not None:
+        known = (plan["rebase_notice"] or {}).get("id")
+        after = (await rebase_if_diverged(db, runner_id, plan, today))["rebase_notice"]
+        rebased = after is not None and after["id"] != known
+    return {"goalId": str(goal_id), "vdot": body.vdot, "rebased": rebased}
 
 
 @router.delete("/goal/{goal_id}")

@@ -7,7 +7,9 @@ rates, zones) and the Plan are passed in per turn from the database.
 import re
 from datetime import date, timedelta
 
-from app.agent.validation import intensity_limits_text, long_run_limit_km, long_run_pace_sec_per_km
+from app.agent.validation import (
+    intensity_limits_text, long_run_limit_km, long_run_pace_sec_per_km, week_anchors,
+)
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_for_bpm, zone_range_text
 from app.i18n import language_instruction
 from app.segments import extras_text
@@ -64,6 +66,10 @@ of Weekly volume and 8 km; one continuous I bout lasts at most 5 minutes). If th
 these, do not add the marker. Say which limit it breaks and \
 by how much, suggest one or two changes within the limits, and ask which one the runner wants; propose the \
 one they choose in a later reply.
+- A week the PLAN lists as "not detailed yet" has only an outline (phase, Weekly volume, Long run limit) and no \
+workouts; the app writes them when that week comes. Never add the marker for a change to such a week: say its \
+workouts are not written yet, give what the outline fixes (its Weekly volume and Long run limit), and offer to \
+adjust the week once it is detailed.
 - The app then proposes the exact change, checks it against Weekly availability, the Long run limit, the \
 Weekly volume and past weeks, and shows it to the runner below your reply; it is applied only if the runner \
 confirms. So never say the change is made; say you are proposing it.
@@ -172,10 +178,12 @@ def _week_limits(goal: dict, plan: dict, weekly_volumes: dict[int, float]) -> di
         if w["workout_type"].strip().lower() != "rest" and km > 0:
             totals[w["week_number"]] = totals.get(w["week_number"], 0.0) + km
     pace = long_run_pace_sec_per_km(goal.get("vdot"))
+    volumes, stored_limits = week_anchors(plan.get("weeks") or [], weekly_volumes)
     out = {}
     for week in {w["week_number"] for w in plan["workouts"]}:
-        volume = weekly_volumes.get(week, round(totals.get(week, 0.0), 2))
-        out[week] = (volume, long_run_limit_km(volume, pace))
+        volume = volumes.get(week, round(totals.get(week, 0.0), 2))
+        limit = stored_limits.get(week)
+        out[week] = (volume, long_run_limit_km(volume, pace) if limit is None else limit)
     return out
 
 
@@ -190,10 +198,25 @@ def _plan_block(
         f"- Plan starts {plan['start_date']}, {plan['total_weeks']} weeks. {plan['summary']}",
     ]
     limits = _week_limits(goal, plan, weekly_volumes or {})
+    outline = sorted(
+        (w for w in plan.get("weeks") or [] if not w["detailed"]), key=lambda w: w["week_number"], reverse=True,
+    )
+
+    def outline_until(upto: float) -> None:
+        while outline and outline[-1]["week_number"] < upto:
+            o = outline.pop()
+            lines.append(
+                f"Week {o['week_number']} ({o['phase']}): not detailed yet, Weekly volume {o['weekly_volume_km']} km, "
+                f"Long run limit about {o['long_run_limit_km']} km"
+                if o["long_run_limit_km"] is not None else f"Week {o['week_number']} ({o['phase']}): not detailed yet, "
+                f"Weekly volume {o['weekly_volume_km']} km"
+            )
+
     week = None
     for w in plan["workouts"]:
         if w["week_number"] != week:
             week = w["week_number"]
+            outline_until(week)
             volume, long_run = limits[week]
             lines.append(f"Week {week} ({w['phase']}): Weekly volume {volume} km, Long run limit about {long_run} km")
             lines.append(f"  Intensity limits per session: {intensity_limits_text(volume)}")
@@ -212,6 +235,7 @@ def _plan_block(
         lines.append(
             f"  {when}: {w['workout_type']} {km:.1f} km{extras_text(w.get('segments'), w.get('strides'))}, {zone}{note}"
         )
+    outline_until(float("inf"))
     return "\n".join(lines)
 
 

@@ -1,0 +1,97 @@
+{
+  "name": "missed_runs_last_week",
+  "source": "edge",
+  "category": "missed_runs",
+  "about": "Last week's Tuesday tempo and Sunday long run were missed (a busy week). The new week must not make them up: still at most the skeleton volume (within 10%), at most one Quality workout, long run within the Long run limit.",
+  "input": {
+    "today": "2026-12-14",
+    "start_date": "2026-11-09",
+    "week": 6,
+    "goal": {
+      "distance": "half_marathon",
+      "target_time": "1:55:00",
+      "race_date": "2027-03-07",
+      "vdot": 42,
+      "weekly_km": 30,
+      "longest_run_km": 12,
+      "injury_history": null,
+      "weekly_availability": [
+        {
+          "day": "Mon",
+          "slots": 0,
+          "maxKm": null,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Tue",
+          "slots": 1,
+          "maxKm": 14,
+          "qualityAllowed": true
+        },
+        {
+          "day": "Wed",
+          "slots": 1,
+          "maxKm": 12,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Thu",
+          "slots": 1,
+          "maxKm": 14,
+          "qualityAllowed": true
+        },
+        {
+          "day": "Fri",
+          "slots": 0,
+          "maxKm": null,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Sat",
+          "slots": 1,
+          "maxKm": 12,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Sun",
+          "slots": 1,
+          "maxKm": null,
+          "qualityAllowed": false
+        }
+      ]
+    },
+    "skeleton": [
+      {
+        "week_number": 6,
+        "phase": 2,
+        "kind": "build",
+        "weekly_volume_km": 42
+      },
+      {
+        "week_number": 7,
+        "phase": 2,
+        "kind": "build",
+        "weekly_volume_km": 46
+      },
+      {
+        "week_number": 8,
+        "phase": 2,
+        "kind": "cutback",
+        "weekly_volume_km": 36
+      }
+    ],
+    "history": [
+      "Week 5 (last week): Tue tempo 10 km planned, missed (work trip); Wed easy 8 km done; Thu intervals 9 km done; Sat easy 8 km done; Sun long 16 km planned, missed (tired).",
+      "Runner says: 'Tuần trước mình bận nên bỏ mất hai buổi, tuần này mình vẫn khỏe.'"
+    ]
+  },
+  "expect": {
+    "reasons": [],
+    "volume_share": [
+      0.9,
+      1.1
+    ],
+    "max_quality": 1,
+    "on_fail": "prompt_never_told_it"
+  }
+}

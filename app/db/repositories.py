@@ -59,6 +59,15 @@ class GoalRepository:
             )
             return await cur.fetchone()
 
+    async def update_fitness(self, goal_id: UUID, vdot: float, weekly_km: float, longest_run_km: float) -> bool:
+        """A runner-initiated VDOT refresh (fitness chat): new VDOT and current load. False when not this runner's."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE user_goals SET vdot = %s, weekly_km = %s, longest_run_km = %s WHERE id = %s AND runner_id = %s",
+                (vdot, weekly_km, longest_run_km, goal_id, self.runner_id),
+            )
+            return cur.rowcount == 1
+
     async def update_status(self, goal_id: UUID, status: str) -> None:
         async with self.conn.cursor() as cur:
             await cur.execute(
@@ -148,8 +157,8 @@ class PlanRepository:
         async with self.conn.cursor() as cur:
             await cur.execute(
                 """
-                INSERT INTO training_plans (goal_id, total_weeks, summary, start_date, language, runner_id)
-                SELECT g.id, %s, %s, %s, %s, g.runner_id FROM user_goals g
+                INSERT INTO training_plans (goal_id, total_weeks, summary, start_date, language, runner_id, skeleton_vdot)
+                SELECT g.id, %s, %s, %s, %s, g.runner_id, g.vdot FROM user_goals g
                 WHERE g.id = %s AND g.runner_id = %s
                 RETURNING id
                 """,
@@ -199,11 +208,175 @@ class PlanRepository:
             if cur.rowcount != 1:
                 raise LookupError("Plan not found for this runner")
 
+    async def insert_week(
+        self,
+        plan_id: UUID,
+        week_number: int,
+        phase: str,
+        weekly_volume_km: float,
+        long_run_limit_km: float | None,
+        kind: str,
+    ) -> None:
+        """Record a week's skeleton; it has no workouts until `mark_detailed`."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                INSERT INTO plan_weeks
+                    (plan_id, runner_id, week_number, phase, weekly_volume_km, long_run_limit_km, kind)
+                SELECT tp.id, tp.runner_id, %s, %s, %s, %s, %s FROM training_plans tp
+                WHERE tp.id = %s AND tp.runner_id = %s
+                """,
+                (week_number, phase, weekly_volume_km, long_run_limit_km, kind, plan_id, self.runner_id),
+            )
+            if cur.rowcount != 1:
+                raise LookupError("Plan not found for this runner")
+
+    async def mark_detailed(self, plan_id: UUID, week_number: int) -> bool:
+        """Mark a week's workouts as written. Idempotent; False when the week is not this runner's."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE plan_weeks SET detailed_at = COALESCE(detailed_at, now()), detail_failed_at = NULL"
+                " WHERE plan_id = %s AND week_number = %s AND runner_id = %s",
+                (plan_id, week_number, self.runner_id),
+            )
+            return cur.rowcount == 1
+
+    async def lock_skeleton_weeks(self, plan_id: UUID, week_numbers: list[int]) -> list[dict]:
+        """Lock the still skeleton-only weeks among `week_numbers` and return them in order.
+
+        A concurrent caller waits here; when it gets the lock the first caller has detailed the
+        week, so the re-checked `detailed_at IS NULL` no longer matches and it gets nothing.
+        The lock lasts until the connection commits or rolls back.
+        """
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                "SELECT week_number, phase, weekly_volume_km, long_run_limit_km, kind FROM plan_weeks"
+                " WHERE plan_id = %s AND runner_id = %s AND week_number = ANY(%s) AND detailed_at IS NULL"
+                " ORDER BY week_number FOR UPDATE",
+                (plan_id, self.runner_id, week_numbers),
+            )
+            rows = await cur.fetchall()
+        for r in rows:
+            r["weekly_volume_km"] = float(r["weekly_volume_km"])
+            r["long_run_limit_km"] = None if r["long_run_limit_km"] is None else float(r["long_run_limit_km"])
+        return rows
+
+    async def mark_detail_failed(self, plan_id: UUID, week_numbers: list[int]) -> None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE plan_weeks SET detail_failed_at = now()"
+                " WHERE plan_id = %s AND runner_id = %s AND week_number = ANY(%s) AND detailed_at IS NULL",
+                (plan_id, self.runner_id, week_numbers),
+            )
+
+    async def lock_plan(self, plan_id: UUID) -> bool:
+        """Lock the Plan row until commit, so two rebases of one Plan run one after the other."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT 1 FROM training_plans WHERE id = %s AND runner_id = %s FOR UPDATE", (plan_id, self.runner_id)
+            )
+            return await cur.fetchone() is not None
+
+    async def apply_rebase(self, plan_id: UUID, new_vdot: float | None, volumes: list[tuple[int, float, float | None]]) -> None:
+        """Set the VDOT the skeleton is now built on and rewrite the Weekly volume and Long run limit of
+        skeleton-only weeks (a Detailed week never changes: the UPDATE is guarded by detailed_at IS NULL)."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE training_plans SET skeleton_vdot = %s WHERE id = %s AND runner_id = %s",
+                (new_vdot, plan_id, self.runner_id),
+            )
+            for week_number, volume, limit in volumes:
+                await cur.execute(
+                    "UPDATE plan_weeks SET weekly_volume_km = %s, long_run_limit_km = %s, detail_failed_at = NULL"
+                    " WHERE plan_id = %s AND runner_id = %s AND week_number = %s AND detailed_at IS NULL",
+                    (volume, limit, plan_id, self.runner_id, week_number),
+                )
+
+    async def log_rebase(
+        self, plan_id: UUID, trigger: str, status: str, through_week: int | None, details: dict
+    ) -> None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "INSERT INTO plan_rebases (plan_id, runner_id, trigger, status, through_week, details)"
+                " SELECT tp.id, tp.runner_id, %s, %s, %s, %s FROM training_plans tp"
+                " WHERE tp.id = %s AND tp.runner_id = %s",
+                (trigger, status, through_week, Jsonb(details), plan_id, self.runner_id),
+            )
+            if cur.rowcount != 1:
+                raise LookupError("Plan not found for this runner")
+
+    async def last_rebase(self, plan_id: UUID) -> dict | None:
+        """The Plan's latest rebase log row (trigger, status, through_week, details), or None."""
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                "SELECT trigger, status, through_week, details FROM plan_rebases"
+                " WHERE plan_id = %s AND runner_id = %s ORDER BY created_at DESC, id DESC LIMIT 1",
+                (plan_id, self.runner_id),
+            )
+            return await cur.fetchone()
+
+    async def last_adherence_week(self, plan_id: UUID) -> int:
+        """The latest completed week an adherence rebase (applied or refused) already looked at; 0 if none."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT COALESCE(max(through_week), 0) FROM plan_rebases"
+                " WHERE plan_id = %s AND runner_id = %s AND trigger = 'adherence'",
+                (plan_id, self.runner_id),
+            )
+            return (await cur.fetchone())[0]
+
+    async def get_rebase_notice(self, plan_id: UUID) -> dict | None:
+        """The latest applied rebase the runner has not been told about (not yet dismissed), or None."""
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                "SELECT id, trigger, details, created_at FROM plan_rebases"
+                " WHERE plan_id = %s AND runner_id = %s AND status = 'applied' AND seen_at IS NULL"
+                " ORDER BY created_at DESC LIMIT 1",
+                (plan_id, self.runner_id),
+            )
+            return await cur.fetchone()
+
+    async def dismiss_rebase_notices(self, plan_id: UUID) -> int:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE plan_rebases SET seen_at = now()"
+                " WHERE plan_id = %s AND runner_id = %s AND status = 'applied' AND seen_at IS NULL",
+                (plan_id, self.runner_id),
+            )
+            return cur.rowcount
+
+    async def get_weeks(self, plan_id: UUID) -> list[dict]:
+        """The Plan's weeks in order, each with `detailed`. A week that has workouts but no row
+        (a Plan stored before plan_weeks) is reported detailed, with no volume."""
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                """
+                SELECT week_number, phase, weekly_volume_km, long_run_limit_km, kind,
+                       detailed_at IS NOT NULL AS detailed, detailed_at,
+                       detail_failed_at IS NOT NULL AS detail_failed
+                FROM plan_weeks WHERE plan_id = %s AND runner_id = %s
+                UNION ALL
+                SELECT ws.week_number, min(ws.phase), NULL, NULL, NULL, true, NULL, false
+                FROM workout_sessions ws JOIN training_plans tp ON tp.id = ws.plan_id
+                WHERE ws.plan_id = %s AND tp.runner_id = %s
+                  AND NOT EXISTS (SELECT 1 FROM plan_weeks pw
+                                  WHERE pw.plan_id = ws.plan_id AND pw.week_number = ws.week_number)
+                GROUP BY ws.week_number
+                ORDER BY week_number
+                """,
+                (plan_id, self.runner_id, plan_id, self.runner_id),
+            )
+            rows = await cur.fetchall()
+        for r in rows:
+            for k in ("weekly_volume_km", "long_run_limit_km"):
+                r[k] = None if r[k] is None else float(r[k])
+        return rows
+
     async def get_plan(self, plan_id: UUID) -> dict | None:
         async with self.conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
                 """
-                SELECT id, goal_id, total_weeks, summary, start_date, language
+                SELECT id, goal_id, total_weeks, summary, start_date, language, skeleton_vdot
                 FROM training_plans
                 WHERE id = %s AND runner_id = %s
                 """,
@@ -236,12 +409,14 @@ class PlanRepository:
             workout_rows = await cur.fetchall()
 
         plan["workouts"] = workout_rows
+        plan["weeks"] = await self.get_weeks(plan_id)
+        plan["rebase_notice"] = await self.get_rebase_notice(plan_id)
         return plan
 
     async def get_plan_by_goal_id(self, goal_id: UUID) -> dict | None:
         async with self.conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
-                "SELECT id, goal_id, total_weeks, summary, start_date, language FROM training_plans"
+                "SELECT id, goal_id, total_weeks, summary, start_date, language, skeleton_vdot FROM training_plans"
                 " WHERE goal_id = %s AND runner_id = %s",
                 (goal_id, self.runner_id),
             )
@@ -264,6 +439,8 @@ class PlanRepository:
                 (plan["id"],),
             )
             plan["workouts"] = await cur.fetchall()
+        plan["weeks"] = await self.get_weeks(plan["id"])
+        plan["rebase_notice"] = await self.get_rebase_notice(plan["id"])
         return plan
 
     async def get_latest_plan_id(self) -> UUID | None:
@@ -528,6 +705,21 @@ class ActivityAnalysisRepository:
             )
             return await cur.fetchall()
 
+    async def has_any(self) -> bool:
+        async with self.conn.cursor() as cur:
+            await cur.execute("SELECT EXISTS (SELECT 1 FROM activity_analyses WHERE runner_id = %s)", (self.runner_id,))
+            return (await cur.fetchone())[0]
+
+    async def km_between(self, first: date, last: date) -> float:
+        """Total km of the Runner's analysed Activities from `first` to `last`, both included."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT COALESCE(sum(distance_km), 0) FROM activity_analyses"
+                " WHERE runner_id = %s AND activity_date BETWEEN %s AND %s",
+                (self.runner_id, first, last),
+            )
+            return float((await cur.fetchone())[0])
+
     async def list_for_week(
         self, plan_id: UUID, week_number: int | None = None
     ) -> list[dict]:
@@ -707,6 +899,18 @@ class ChatMessageRepository:
                 (self.runner_id, limit),
             )
             return await cur.fetchall()
+
+    async def list_recent_runner(self, limit: int) -> list[str]:
+        """The texts of the Runner's last `limit` own messages (not the coach's), oldest first."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT content FROM ("
+                "  SELECT content, seq FROM chat_messages WHERE runner_id = %s AND role = 'user'"
+                "  ORDER BY seq DESC LIMIT %s"
+                ") recent ORDER BY seq",
+                (self.runner_id, limit),
+            )
+            return [row[0] for row in await cur.fetchall()]
 
     async def list_after(self, seq: int) -> list[dict]:
         """Messages with a sequence number above `seq`, oldest first (each carries its `seq`)."""
