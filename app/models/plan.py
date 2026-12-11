@@ -35,6 +35,8 @@ class PlanWeek(BaseModel):
     workouts: list[WorkoutSession]
     # False for a skeleton-only week: planned volume, no workouts written yet.
     detailed: bool = True
+    # True when lazy detailing of this skeleton-only week failed; the SPA offers a retry.
+    detail_failed: bool = False
     weekly_volume_km: float | None = None
     long_run_limit_km: float | None = None
     kind: str | None = None

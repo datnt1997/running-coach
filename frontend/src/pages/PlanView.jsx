@@ -6,7 +6,7 @@ import { targetZoneText } from '../lib/zones.js'
 import ZoneHint from '../components/ZoneHint.jsx'
 import WorkoutDetail from '../components/WorkoutDetail.jsx'
 import SkeletonWeek from '../components/SkeletonWeek.jsx'
-import { weekState, kindLabelKey } from '../lib/planWeeks.js'
+import { weekState, kindLabelKey, retryWeekDetail } from '../lib/planWeeks.js'
 
 const POLL_MS = 3000
 
@@ -102,7 +102,10 @@ export default function PlanView() {
               <span className="week-volume">{t('plan.volume', { km: week.weeklyVolumeKm })}</span>
             )}
           </summary>
-          {!detailed ? <SkeletonWeek week={week} /> : (
+          {!detailed ? <SkeletonWeek week={week} onRetry={async () => {
+            const updated = await retryWeekDetail(plan.planId, week.weekNumber)
+            if (updated) setPlan(updated)
+          }} /> : (
           <table>
             <thead>
               <tr>

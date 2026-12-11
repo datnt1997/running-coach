@@ -13,6 +13,11 @@ from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import GoalRepository, PlanRepository, ProfileRepository
 from app.api.plans import build_plan_response
+from app.api.strava import get_strava_client
+from app.api.week_detailing import detail_due_weeks
+from app.strava.client import StravaClient
+from app.timezone import runner_today
+from datetime import date
 from app.hr_zones import profile_zones
 from app.models.goal import DayAvailability, GoalRequest, count_training_days
 from app.models.plan import PlanResponse, PlanWeek, WorkoutSession
@@ -131,6 +136,9 @@ async def get_goal_plan(
     goal_id: UUID,
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
+    ai_client: AIClient = Depends(get_ai_client_dep),
+    strava_client: StravaClient = Depends(get_strava_client),
+    today: date = Depends(runner_today),
 ) -> JSONResponse:
     goal_row = await GoalRepository(db, runner_id).get(goal_id)
     if goal_row is None:
@@ -161,6 +169,7 @@ async def get_goal_plan(
     plan = await PlanRepository(db, runner_id).get_plan_by_goal_id(goal_id)
     if plan is None:
         raise HTTPException(status_code=500, detail="Plan marked ready but not found in DB")
+    plan = await detail_due_weeks(db, runner_id, plan, ai_client, strava_client, today)
 
     zones = profile_zones(await ProfileRepository(db, runner_id).get())
     response_data = build_plan_response(plan, zones).model_dump(mode="json", by_alias=True)

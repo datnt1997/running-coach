@@ -78,9 +78,9 @@ def _build_fake_detail_arguments(volumes: dict[int, float]) -> dict:
     to that volume."""
     weeks = []
     for number, volume in volumes.items():
-        easy = round(volume * 0.2, 2)
+        easy = round(volume * 0.25, 2)
         tempo = number > 1
-        long_km = round(volume - 3 * easy, 2)
+        long_km = round(volume * 0.2, 2)  # under every week's Long run limit; the week totals 95% of its volume
         workouts = [
             {"day": "Mon", "type": "easy", "distance_km": easy, "pace_zone": "Z2", "notes": "Conversational pace",
              "segments": [{"intensity": "E", "km": easy}]},
