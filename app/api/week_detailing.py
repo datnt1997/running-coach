@@ -5,7 +5,10 @@ from uuid import UUID
 
 from psycopg import AsyncConnection
 
-from app.agent.week_detail import build_detail_messages, due_weeks, parse_week_details
+from app.agent.validation import long_run_limit_km, long_run_pace_sec_per_km
+from app.agent.week_detail import (
+    MAX_WEEKS_PER_CALL, build_detail_messages, due_weeks, parse_week_details, redo_eligible,
+)
 from app.ai.client import AIClient
 from app.ai.tools import TOOLS
 from app.api.recent_activities import recent_activities
@@ -13,11 +16,87 @@ from app.db.repositories import (
     ChatMessageRepository, GoalRepository, PlanRepository, ProfileFactRepository, ProfileRepository,
 )
 from app.models.goal import goal_request_from_row
+from app.models.plan import WorkoutSession
 from app.strava.client import StravaClient
 
 logger = logging.getLogger(__name__)
 
 RUNNER_MESSAGES = 10  # latest runner chat messages the prompt shows, for reported pain or fatigue
+
+
+async def _write(
+    db: AsyncConnection, runner_id: UUID, plan: dict, weeks: list[dict], ai_client: AIClient,
+    strava_client: StravaClient, today: date,
+) -> dict[int, list[WorkoutSession]]:
+    """One AI call for the workouts of `weeks`. Raises on an AI error or malformed output."""
+    goal_row = await GoalRepository(db, runner_id).get(plan["goal_id"])
+    goal = goal_request_from_row(goal_row)
+    profile = await ProfileRepository(db, runner_id).get()
+    activities = await recent_activities(db, runner_id, strava_client)
+    messages = await ChatMessageRepository(db, runner_id).list_recent_runner(RUNNER_MESSAGES)
+    facts = await ProfileFactRepository(db, runner_id).list_all()
+    for w in weeks:  # a backfilled week has no stored Long run limit: the formula on its volume holds
+        if w["long_run_limit_km"] is None:
+            w["long_run_limit_km"] = long_run_limit_km(w["weekly_volume_km"], long_run_pace_sec_per_km(goal.vdot))
+
+    response = await ai_client.generate(
+        build_detail_messages(goal, weeks, plan["start_date"], today, profile, activities, messages, facts),
+        tools=TOOLS,
+    )
+    if not response.tool_calls:
+        raise ValueError("AI did not return a detail_plan_weeks tool call")
+    return parse_week_details(response.tool_calls[0].arguments, weeks, goal.vdot)
+
+
+async def _insert(repo: PlanRepository, plan_id: UUID, week: dict, runs: list[WorkoutSession]) -> None:
+    for run in runs:
+        await repo.insert_workout(
+            plan_id=plan_id, week_number=week["week_number"], phase=week["phase"], day=run.day,
+            workout_type=run.type, distance_km=run.distance_km, pace_zone=run.pace_zone, notes=run.notes,
+            segments=[s.model_dump() for s in run.segments] if run.segments else None, strides=run.strides,
+        )
+
+
+async def redo_weeks(
+    db: AsyncConnection, runner_id: UUID, plan: dict, ai_client: AIClient, strava_client: StravaClient, today: date,
+) -> dict:
+    """Rewrite the Detailed weeks a VDOT refresh asked to redo (#87), then return the Plan as it is now.
+
+    At most `MAX_WEEKS_PER_CALL` per read. A week that may no longer change drops its request. A failure is
+    logged and changes nothing: the old workouts stay and the next read tries again. Never raises.
+    """
+    asked = [w["week_number"] for w in plan["weeks"] if w["detailed"] and w["redo_requested"]]
+    if not asked:
+        return plan
+    repo = PlanRepository(db, runner_id)
+    plan_id = plan["id"]
+
+    async def eligible(numbers: list[int]) -> list[int]:
+        matched = {week for week, _ in await repo.matched_days(plan_id)}
+        return redo_eligible(numbers, plan["start_date"], today, await repo.edited_weeks(plan_id), matched)
+
+    try:
+        await db.rollback()  # end the read's transaction; the weeks are locked in a fresh one
+        locked = await repo.lock_redo_weeks(plan_id, asked)
+        allowed = await eligible([w["week_number"] for w in locked])
+        done = [w["week_number"] for w in locked if w["week_number"] not in allowed]
+        weeks = [w for w in locked if w["week_number"] in allowed][:MAX_WEEKS_PER_CALL]
+        if weeks:
+            details = await _write(db, runner_id, plan, weeks, ai_client, strava_client, today)
+            # An edit or a run may have landed while the model was writing: check again under the Plan's lock,
+            # which an edit confirm also takes.
+            await repo.lock_plan(plan_id)
+            still = await eligible([w["week_number"] for w in weeks])
+            for w in weeks:
+                if w["week_number"] in still and await repo.delete_week_workouts(plan_id, w["week_number"]):
+                    await _insert(repo, plan_id, w, details[w["week_number"]])
+                done.append(w["week_number"])
+        await repo.clear_redo(plan_id, done)
+        await db.commit()
+    except Exception:
+        logger.error("Redoing weeks %s of plan %s failed; their workouts are kept", asked, plan_id, exc_info=True)
+        await db.rollback()
+    return await repo.get_plan(plan_id)
 
 
 async def detail_weeks(
@@ -37,27 +116,9 @@ async def detail_weeks(
         if not weeks:
             await db.rollback()
             return True
-        goal_row = await GoalRepository(db, runner_id).get(plan["goal_id"])
-        goal = goal_request_from_row(goal_row)
-        profile = await ProfileRepository(db, runner_id).get()
-        activities = await recent_activities(db, runner_id, strava_client)
-        messages = await ChatMessageRepository(db, runner_id).list_recent_runner(RUNNER_MESSAGES)
-        facts = await ProfileFactRepository(db, runner_id).list_all()
-
-        response = await ai_client.generate(
-            build_detail_messages(goal, weeks, plan["start_date"], today, profile, activities, messages, facts),
-            tools=TOOLS,
-        )
-        if not response.tool_calls:
-            raise ValueError("AI did not return a detail_plan_weeks tool call")
-        details = parse_week_details(response.tool_calls[0].arguments, weeks, goal.vdot)
+        details = await _write(db, runner_id, plan, weeks, ai_client, strava_client, today)
         for w in weeks:
-            for run in details[w["week_number"]]:
-                await repo.insert_workout(
-                    plan_id=plan_id, week_number=w["week_number"], phase=w["phase"], day=run.day,
-                    workout_type=run.type, distance_km=run.distance_km, pace_zone=run.pace_zone, notes=run.notes,
-                    segments=[s.model_dump() for s in run.segments] if run.segments else None, strides=run.strides,
-                )
+            await _insert(repo, plan_id, w, details[w["week_number"]])
             await repo.mark_detailed(plan_id, w["week_number"])
         await db.commit()
         return True

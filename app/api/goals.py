@@ -17,8 +17,8 @@ from app.db.connection import get_db
 from app.db.repositories import GoalRepository, PlanRepository, ProfileRepository
 from app.api.plans import build_plan_response
 from app.api.strava import get_strava_client
-from app.api.rebase import rebase_if_diverged
-from app.api.week_detailing import detail_due_weeks
+from app.api.rebase import VDOT_EPSILON, rebase_if_diverged
+from app.api.week_detailing import detail_due_weeks, redo_weeks
 from app.strava.client import StravaClient
 from app.timezone import runner_today
 from app.hr_zones import profile_zones
@@ -174,6 +174,7 @@ async def get_goal_plan(
         raise HTTPException(status_code=500, detail="Plan marked ready but not found in DB")
     plan = await rebase_if_diverged(db, runner_id, plan, today)
     plan = await detail_due_weeks(db, runner_id, plan, ai_client, strava_client, today)
+    plan = await redo_weeks(db, runner_id, plan, ai_client, strava_client, today)
 
     zones = profile_zones(await ProfileRepository(db, runner_id).get())
     response_data = build_plan_response(plan, zones).model_dump(mode="json", by_alias=True)
@@ -205,11 +206,17 @@ async def refresh_goal_vdot(
     today: date = Depends(runner_today),
 ) -> dict:
     """Runner-initiated VDOT refresh (the fitness chat's result): update the Goal's VDOT and current load, then
-    rebase the Plan's skeleton-only weeks. The Goal's race, distance and time never change."""
-    if not await GoalRepository(db, runner_id).update_fitness(goal_id, body.vdot, body.weekly_km, body.longest_run_km):
+    rebase the Plan's skeleton-only weeks. A new VDOT also asks for the Detailed weeks that have not started to
+    be redone on the next read of the Plan. The Goal's race, distance and time never change."""
+    goals = GoalRepository(db, runner_id)
+    before = await goals.get(goal_id)
+    if not await goals.update_fitness(goal_id, body.vdot, body.weekly_km, body.longest_run_km):
         raise HTTPException(status_code=404, detail={"error": "goal_not_found", "message": "Goal not found"})
+    plans = PlanRepository(db, runner_id)
+    plan = await plans.get_plan_by_goal_id(goal_id)
+    if plan is not None and (before["vdot"] is None or abs(body.vdot - before["vdot"]) > VDOT_EPSILON):
+        await plans.request_redo(plan["id"], today)
     await db.commit()
-    plan = await PlanRepository(db, runner_id).get_plan_by_goal_id(goal_id)
     rebased = False
     if plan is not None:
         known = (plan["rebase_notice"] or {}).get("id")

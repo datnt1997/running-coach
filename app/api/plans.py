@@ -9,7 +9,7 @@ from app.ai.client import AIClient
 from app.ai.factory import get_ai_client_dep
 from app.api.strava import get_strava_client
 from app.api.rebase import rebase_if_diverged
-from app.api.week_detailing import detail_due_weeks, detail_weeks
+from app.api.week_detailing import detail_due_weeks, detail_weeks, redo_weeks
 from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import PlanRepository, ProfileRepository
@@ -94,6 +94,7 @@ async def get_plan(
         )
     plan = await rebase_if_diverged(db, runner_id, plan, today)
     plan = await detail_due_weeks(db, runner_id, plan, ai_client, strava_client, today)
+    plan = await redo_weeks(db, runner_id, plan, ai_client, strava_client, today)
     zones = profile_zones(await ProfileRepository(db, runner_id).get())
     return build_plan_response(plan, zones)
 

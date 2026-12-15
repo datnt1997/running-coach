@@ -37,3 +37,18 @@ export async function dismissRebaseNotice(planId) {
     return false
   }
 }
+
+// Send the fitness chat's result the runner confirmed (#87); true when it was saved. Only the three numbers
+// the route takes: it cannot change the Goal's race, distance or time.
+export async function saveFitness(goalId, { vdot, weeklyKm, longestRunKm }) {
+  try {
+    const res = await fetch(`/goal/${goalId}/vdot`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vdot, weeklyKm, longestRunKm }),
+    })
+    return res.ok
+  } catch {
+    return false
+  }
+}

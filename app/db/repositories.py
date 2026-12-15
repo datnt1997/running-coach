@@ -235,7 +235,8 @@ class PlanRepository:
         """Mark a week's workouts as written. Idempotent; False when the week is not this runner's."""
         async with self.conn.cursor() as cur:
             await cur.execute(
-                "UPDATE plan_weeks SET detailed_at = COALESCE(detailed_at, now()), detail_failed_at = NULL"
+                "UPDATE plan_weeks SET detailed_at = COALESCE(detailed_at, now()), detail_failed_at = NULL,"
+                " redo_requested_at = NULL"
                 " WHERE plan_id = %s AND week_number = %s AND runner_id = %s",
                 (plan_id, week_number, self.runner_id),
             )
@@ -268,6 +269,69 @@ class PlanRepository:
                 " WHERE plan_id = %s AND runner_id = %s AND week_number = ANY(%s) AND detailed_at IS NULL",
                 (plan_id, self.runner_id, week_numbers),
             )
+
+    async def request_redo(self, plan_id: UUID, today: date) -> None:
+        """Ask for every week that starts after `today` to be rewritten once it is Detailed. A skeleton-only
+        week is included so that one being detailed right now, on the old VDOT, is redone too; `mark_detailed`
+        clears the request of a week detailed afterwards."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE plan_weeks pw SET redo_requested_at = now() FROM training_plans tp"
+                " WHERE tp.id = pw.plan_id AND tp.id = %s AND tp.runner_id = %s"
+                " AND tp.start_date + (pw.week_number - 1) * 7 > %s",
+                (plan_id, self.runner_id, today),
+            )
+
+    async def lock_redo_weeks(self, plan_id: UUID, week_numbers: list[int]) -> list[dict]:
+        """Lock the Detailed weeks among `week_numbers` still waiting to be redone and return them in order.
+        A concurrent caller waits here and then finds the request cleared."""
+        async with self.conn.cursor(row_factory=dict_row) as cur:
+            await cur.execute(
+                "SELECT week_number, phase, weekly_volume_km, long_run_limit_km, kind FROM plan_weeks"
+                " WHERE plan_id = %s AND runner_id = %s AND week_number = ANY(%s)"
+                " AND detailed_at IS NOT NULL AND redo_requested_at IS NOT NULL"
+                " ORDER BY week_number FOR UPDATE",
+                (plan_id, self.runner_id, week_numbers),
+            )
+            rows = await cur.fetchall()
+        for r in rows:
+            r["weekly_volume_km"] = float(r["weekly_volume_km"])
+            r["long_run_limit_km"] = None if r["long_run_limit_km"] is None else float(r["long_run_limit_km"])
+        return rows
+
+    async def clear_redo(self, plan_id: UUID, week_numbers: list[int]) -> None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE plan_weeks SET redo_requested_at = NULL"
+                " WHERE plan_id = %s AND runner_id = %s AND week_number = ANY(%s)",
+                (plan_id, self.runner_id, week_numbers),
+            )
+
+    async def edited_weeks(self, plan_id: UUID) -> set[int]:
+        """Weeks an applied Plan chat edit changed."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT DISTINCT (c->>'week')::int FROM plan_edits, jsonb_array_elements(changes) c"
+                " WHERE plan_id = %s AND runner_id = %s AND status = 'applied'",
+                (plan_id, self.runner_id),
+            )
+            return {row[0] for row in await cur.fetchall()}
+
+    async def delete_week_workouts(self, plan_id: UUID, week: int) -> bool:
+        """Remove a week's Planned workouts to write them again. The rows are locked first, as in `replace_day`;
+        False, changing nothing, when one has a matched Activity."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT ws.id FROM workout_sessions ws JOIN training_plans tp ON tp.id = ws.plan_id"
+                " WHERE tp.id = %s AND tp.runner_id = %s AND ws.week_number = %s FOR UPDATE OF ws",
+                (plan_id, self.runner_id, week),
+            )
+            ids = [row[0] for row in await cur.fetchall()]
+            await cur.execute("SELECT 1 FROM activity_analyses WHERE matched_workout_id = ANY(%s) LIMIT 1", (ids,))
+            if await cur.fetchone() is not None:
+                return False
+            await cur.execute("DELETE FROM workout_sessions WHERE id = ANY(%s)", (ids,))
+        return True
 
     async def lock_plan(self, plan_id: UUID) -> bool:
         """Lock the Plan row until commit, so two rebases of one Plan run one after the other."""
@@ -353,10 +417,11 @@ class PlanRepository:
                 """
                 SELECT week_number, phase, weekly_volume_km, long_run_limit_km, kind,
                        detailed_at IS NOT NULL AS detailed, detailed_at,
-                       detail_failed_at IS NOT NULL AS detail_failed
+                       detail_failed_at IS NOT NULL AS detail_failed,
+                       redo_requested_at IS NOT NULL AS redo_requested
                 FROM plan_weeks WHERE plan_id = %s AND runner_id = %s
                 UNION ALL
-                SELECT ws.week_number, min(ws.phase), NULL, NULL, NULL, true, NULL, false
+                SELECT ws.week_number, min(ws.phase), NULL, NULL, NULL, true, NULL, false, false
                 FROM workout_sessions ws JOIN training_plans tp ON tp.id = ws.plan_id
                 WHERE ws.plan_id = %s AND tp.runner_id = %s
                   AND NOT EXISTS (SELECT 1 FROM plan_weeks pw

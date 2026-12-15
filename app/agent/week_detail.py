@@ -29,6 +29,14 @@ def due_weeks(weeks: list[dict], plan_start: date, today: date) -> list[int]:
     return due[:MAX_WEEKS_PER_CALL]
 
 
+def redo_eligible(
+    weeks: list[int], plan_start: date, today: date, edited: set[int], matched: set[int],
+) -> list[int]:
+    """Which of these Detailed weeks a VDOT refresh may still rewrite (#87): not started on `today` (so never
+    the current week), no applied chat edit, no matched Activity."""
+    return [n for n in weeks if week_start(plan_start, n) > today and n not in edited and n not in matched]
+
+
 def _line(week: dict, plan_start: date) -> str:
     return (
         f"- Week {week['week_number']} (starts {week_start(plan_start, week['week_number']).isoformat()}, "
