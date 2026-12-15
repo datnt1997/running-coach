@@ -37,8 +37,9 @@ async def create_goal(
     runner_id: UUID = Depends(require_runner),
     ai_client: AIClient = Depends(get_ai_client_dep),
 ) -> dict:
+    today = date.today()  # one date for the lead-time check and the skeleton, even across midnight
     try:
-        validate_goal(goal)
+        validate_goal(goal, today=today)
     except GoalOutOfScopeError as exc:
         raise HTTPException(
             status_code=422,
@@ -48,12 +49,12 @@ async def create_goal(
     goal_id = await GoalRepository(db, runner_id).insert(goal)
     await db.commit()
 
-    background_tasks.add_task(_generate_plan_background, goal_id, goal, ai_client, runner_id)
+    background_tasks.add_task(_generate_plan_background, goal_id, goal, ai_client, runner_id, today)
     return {"goalId": str(goal_id), "status": "generating"}
 
 
 async def _generate_plan_background(
-    goal_id: UUID, goal: GoalRequest, ai_client: AIClient, runner_id: UUID
+    goal_id: UUID, goal: GoalRequest, ai_client: AIClient, runner_id: UUID, today: date | None = None
 ) -> None:
     from app.db.connection import get_pool
 
@@ -61,7 +62,7 @@ async def _generate_plan_background(
     async with pool.connection() as conn:
         try:
             profile = await ProfileRepository(conn, runner_id).get()
-            plan = await generate_plan(goal, client=ai_client, profile=profile)
+            plan = await generate_plan(goal, client=ai_client, profile=profile, today=today)
             plan_repo = PlanRepository(conn, runner_id)
             plan_id = await plan_repo.insert_plan(
                 goal_id=goal_id,

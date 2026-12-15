@@ -1,4 +1,6 @@
 """Rebase of the remaining skeleton weeks (#83, ADR 0003), run when the Plan is read and after a VDOT refresh."""
+import hashlib
+import json
 import logging
 from datetime import date, timedelta
 from uuid import UUID
@@ -38,6 +40,20 @@ async def _trigger(db: AsyncConnection, runner_id: UUID, plan: dict, goal: dict,
                         "planned_km": round(sum(w["weekly_volume_km"] for w in done), 1), "ratio": round(ratio, 3)}}
 
 
+def _fingerprint(plan: dict, goal: dict, fired: dict) -> str:
+    """Everything that decides a Rebase's verdict: what fired and the Goal and weeks it is built from. A refused
+    Rebase stores it, so a read on the same inputs can skip the lock and the rebuild (the verdict is the same)."""
+    inputs = {
+        "trigger": fired["trigger"], "through_week": fired["through_week"], "weekly_km": round(fired["weekly_km"], 3),
+        "goal": [goal["distance"], str(goal["race_date"]), goal["vdot"], goal["longest_run_km"],
+                 goal["weekly_availability"]],
+        "weeks": [[w["week_number"], w["kind"], w["detailed"], w["weekly_volume_km"], w["long_run_limit_km"]]
+                  for w in plan["weeks"]],
+        "start": str(plan["start_date"]),
+    }
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True, default=str).encode()).hexdigest()
+
+
 async def rebase_if_diverged(db: AsyncConnection, runner_id: UUID, plan: dict, today: date) -> dict:
     """Rebase the Plan's skeleton-only weeks when the Goal's VDOT was refreshed or the recent actual km drifted
     from the Weekly volume, then return the Plan as it is now. Never fails the read; a failure is logged."""
@@ -46,8 +62,12 @@ async def rebase_if_diverged(db: AsyncConnection, runner_id: UUID, plan: dict, t
     plans = PlanRepository(db, runner_id)
     try:
         goal = await GoalRepository(db, runner_id).get(plan["goal_id"])
-        if goal is None or await _trigger(db, runner_id, plan, goal, today) is None:
+        fired = await _trigger(db, runner_id, plan, goal, today) if goal is not None else None
+        if fired is None:
             return plan
+        last = await plans.last_rebase(plan["id"])
+        if last and last["status"] == "refused" and last["details"].get("fingerprint") == _fingerprint(plan, goal, fired):
+            return plan  # refused on these very inputs: the verdict cannot differ, so no lock and no rebuild
         await db.rollback()  # end the read's transaction; decide again under the Plan's lock
         await plans.lock_plan(plan["id"])
         plan = await plans.get_plan(plan["id"])
@@ -87,9 +107,11 @@ async def _apply(plans: PlanRepository, plan: dict, goal: dict, fired: dict) -> 
         if last and (last["status"], last["trigger"], last["through_week"], last["details"].get("reasons")) == (
             "refused", fired["trigger"], fired["through_week"], reasons,
         ):
+            await plans.refresh_last_rebase_fingerprint(plan["id"], _fingerprint(plan, goal, fired))
             return
         logger.warning("Rebase of plan %s refused: %s", plan["id"], reasons)
-        await plans.log_rebase(plan["id"], fired["trigger"], "refused", fired["through_week"], {**details, "reasons": reasons})
+        await plans.log_rebase(plan["id"], fired["trigger"], "refused", fired["through_week"],
+                               {**details, "reasons": reasons, "fingerprint": _fingerprint(plan, goal, fired)})
         return
     await plans.apply_rebase(plan["id"], goal["vdot"], [(w.week_number, w.weekly_volume_km, w.long_run_limit_km) for w in changed])
     if changed:

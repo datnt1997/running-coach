@@ -692,3 +692,38 @@ async def test_the_edit_log_lists_edits_on_a_plan_with_detailed_and_skeleton_wee
     assert refused["planEdit"]["status"] == "rejected"
     log = (await client.get("/plan-edits")).json()["edits"]
     assert [(e["status"], e["changes"][0]["week"]) for e in log] == [("applied", 3)]
+
+
+def _replay_case(inputs: dict, tmp_path):
+    from evals.plan_edit.grade import load_case
+
+    path = tmp_path / "replay.json"
+    path.write_text(json.dumps({"name": "replay", "source": "real", "category": "replay", "input": inputs,
+                                "expect": {"reasons": []}}))
+    return load_case(path)
+
+
+async def test_the_snapshot_records_the_long_run_limits_so_a_replay_shows_the_same_ones(
+    client, chat_ai, plan_edit_ai, plan, anchored_week_3, tmp_path,
+):
+    from evals.plan_edit.grade import messages_for
+
+    await _ask_for_edit(client, chat_ai, plan_edit_ai, _edit(3, Sat=("easy", 11.0)))
+    inputs = await _stored_inputs()
+    assert inputs["long_run_limits"] == {"3": 14.0}  # the stored limit, not the formula's
+    case = _replay_case(inputs, tmp_path)
+    assert case["state"]["long_run_limits"] == {3: 14.0}
+    replayed = messages_for(case)
+    assert replayed == plan_edit_ai.calls[-1][0]
+    assert "Long run limit about 14.0 km" in "\n".join(m["content"] for m in replayed)
+
+
+async def test_stored_inputs_without_long_run_limits_still_load(client, chat_ai, plan_edit_ai, plan, tmp_path):
+    from evals.plan_edit.grade import messages_for
+
+    await _ask_for_edit(client, chat_ai, plan_edit_ai, SHORTER_THURSDAY)
+    inputs = await _stored_inputs()
+    del inputs["long_run_limits"]  # an edit stored before the key existed
+    case = _replay_case(inputs, tmp_path)
+    assert case["state"]["long_run_limits"] == {}
+    assert messages_for(case)

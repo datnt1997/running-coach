@@ -11,6 +11,11 @@ Keep `gemini:gemini-4-hydrogen` for `PLAN_EDIT_AI_PROVIDER`, or switch to a cand
 Only the edit model's call. A case holds the runner's state at the request; the prompt
 (`build_edit_messages`), parsing (`parse_proposal`) and rules (`check_plan_edit`) are the app's code.
 
+A case's `input` carries, besides the Plan, goal, request and runner message, `weekly_volumes` (week to Weekly volume) and
+optionally `long_run_limits` (week to the stored Long run limit, in km; `edit_snapshot()` records it). A week with
+no entry takes the formula on its Weekly volume, so cases without the key keep working; a replayed real edit shows
+the model, and is checked against, the same limits as in the app.
+
 The edit model must propose the change it was asked for (the edit prompt says "never replace it
 with a different change", #62) and follow the rules only where the request leaves something open.
 

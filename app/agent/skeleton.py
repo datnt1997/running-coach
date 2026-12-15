@@ -58,9 +58,10 @@ def build_skeleton(
     today: date,
     kinds: list[str] | None = None,
 ) -> list[SkeletonWeek]:
-    """`kinds` fixes the weeks' kinds (a Rebase keeps the layout it was given); volumes follow them."""
+    """One row per week up to the race week, never more (a short lead drops taper weeks, the race week stays last).
+    `kinds` fixes the weeks' kinds (a Rebase keeps the layout it was given); volumes follow them."""
     total = len(kinds) if kinds else max((race_date - today).days // 7, 0) + 1  # the last week holds the race date
-    taper = TAPER_SHARES[distance]
+    taper = TAPER_SHARES[distance][: max(total - 1, 0)]  # with very few weeks left, fewer taper weeks: never past the race
     n_build = max(total - len(taper) - 1, 0)
 
     capacity = weekly_capacity_km(weekly_availability)
