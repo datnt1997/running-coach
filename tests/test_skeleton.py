@@ -91,3 +91,14 @@ def test_long_run_limit_uses_the_shared_rule_and_phases_advance():
 def test_a_runner_at_zero_km_gets_a_small_positive_start():
     rows = skeleton(12, weekly_km=0, longest=0)
     assert 0 < rows[0].weekly_volume_km <= 11
+
+
+@pytest.mark.parametrize("distance,weeks_to_race", [
+    ("full_marathon", 0), ("full_marathon", 1), ("full_marathon", 2), ("full_marathon", 3),
+    ("half_marathon", 0), ("half_marathon", 1), ("half_marathon", 2),
+])
+def test_never_more_rows_than_weeks_to_the_race(distance, weeks_to_race):
+    rows = skeleton(weeks_to_race, distance=distance)
+    assert len(rows) == weeks_to_race + 1  # the last week holds the race date
+    assert [r.week_number for r in rows] == list(range(1, weeks_to_race + 2))
+    assert rows[-1].kind == "race" and [r.kind for r in rows].count("race") == 1

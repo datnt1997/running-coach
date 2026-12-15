@@ -42,6 +42,7 @@ def load_case(path: Path) -> dict:
         "goal": goal,
         "locked_days": {(int(week), day) for week, day in raw["locked_days"]},
         "weekly_volumes": {int(week): float(km) for week, km in raw["weekly_volumes"].items()},
+        "long_run_limits": {int(week): float(km) for week, km in raw.get("long_run_limits", {}).items()},
         "override_weeks_used": {int(week) for week in raw["override_weeks_used"]},
         "long_run_pace_sec_per_km": raw["long_run_pace_sec_per_km"],
     }
@@ -61,7 +62,7 @@ def messages_for(case: dict) -> list[dict]:
         request=case["input"]["request"], runner_message=case["input"]["runner_message"], goal=s["goal"],
         plan={"start_date": s["start_date"], "total_weeks": s["total_weeks"]}, days=s["current"],
         today=case["today"], locked_days=s["locked_days"], weekly_volumes=s["weekly_volumes"],
-        long_run_pace_sec_per_km=s["long_run_pace_sec_per_km"],
+        long_run_pace_sec_per_km=s["long_run_pace_sec_per_km"], long_run_limits=s["long_run_limits"],
     )
 
 

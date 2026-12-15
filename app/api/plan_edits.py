@@ -101,6 +101,7 @@ def edit_snapshot(inputs: dict, today: date, request: str, runner_message: str) 
         "skeleton_weeks": inputs.get("skeleton_weeks", []),
         "locked_days": sorted([week, day] for week, day in inputs["locked_days"]),
         "weekly_volumes": {str(week): km for week, km in inputs["weekly_volumes"].items()},
+        "long_run_limits": {str(week): km for week, km in inputs["long_run_limits"].items()},
         "override_weeks_used": sorted(inputs["override_weeks_used"]),
         "long_run_pace_sec_per_km": inputs["long_run_pace_sec_per_km"],
         "runner_message": runner_message,

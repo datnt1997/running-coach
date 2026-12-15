@@ -317,3 +317,23 @@ def test_plan_prompt_gives_current_load_and_starting_point_rule():
     assert "- Current running: 32.5 km per week, longest recent run 14 km" in prompt
     assert "STARTING POINT" in SYSTEM_PROMPT
     assert "current load is low" in SYSTEM_PROMPT
+
+
+@pytest.mark.asyncio
+async def test_the_lead_time_check_and_the_skeleton_use_the_same_date(client, monkeypatch):
+    import app.api.goals as goals
+    seen = {}
+    real_validate, real_generate = goals.validate_goal, goals.generate_plan
+
+    def validate(goal, today=None):
+        seen["validated"] = today
+        return real_validate(goal, today=today)
+
+    async def generate(goal, **kw):
+        seen["built"] = kw.get("today")
+        return await real_generate(goal, **kw)
+
+    monkeypatch.setattr(goals, "validate_goal", validate)
+    monkeypatch.setattr(goals, "generate_plan", generate)
+    await _submit_and_fetch_plan(client, _goal_payload())
+    assert seen["validated"] is not None and seen["validated"] == seen["built"]
