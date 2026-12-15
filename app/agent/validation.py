@@ -358,7 +358,9 @@ def check_plan_edit(
         if quality_after > quality_before:
             reasons.append(_r("quality_added", week=week))
         total_after = round(_total(after_days), 2)
-        if total_after > volume + KM_TOLERANCE:
+        # A week may be written up to 10% over its volume (only logged), so an edit is refused only when it adds
+        # load above the volume: the total after must exceed both the volume and the total before.
+        if total_after > volume + KM_TOLERANCE and total_after > round(_total(before_days), 2) + KM_TOLERANCE:
             reasons.append(_r("load_cap", week=week, km=total_after, volume=volume))
         long_after, long_before = _longest(after_days), _longest(before_days)
         limit = (long_run_limits or {}).get(week)  # the week's stored limit, else the formula; the edit prompt shows it

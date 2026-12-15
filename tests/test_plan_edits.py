@@ -411,6 +411,24 @@ def test_a_missed_quality_workout_kept_on_its_day_and_added_again_is_refused():
     assert {r["code"] for r in _check_missed_week(doubled)} == {"load_cap", "quality_added"}
 
 
+def test_an_edit_that_adds_no_distance_to_a_week_written_over_its_volume_passes():
+    # The week was written 3.5 km over its 30 km volume (only logged, up to 10%); moving a run is no new load.
+    from app.agent.validation import check_plan_edit
+    over = {"Wed": _run("easy", 10.0), "Sat": _run("easy", 10.0), "Sun": _run("long", 13.5)}
+
+    def check(proposed):
+        return check_plan_edit(
+            start_date=MISSED_WEEK_START, total_weeks=4, current={1: over}, proposed={1: proposed},
+            goal={"distance": "half_marathon", "target_time": "1:50:00", "race_date": date(2027, 3, 1),
+                  "weekly_availability": OPEN_DAYS},
+            today=MISSED_WEEK_START, weekly_volumes={1: 30.0},
+        )["reasons"]
+    moved = {"Thu": _run("easy", 10.0), "Sat": _run("easy", 10.0), "Sun": _run("long", 13.5)}
+    assert check(moved) == []
+    grown = {**moved, "Thu": _run("easy", 11.0)}
+    assert [r["code"] for r in check(grown)] == ["load_cap"]
+
+
 def test_the_edit_prompt_marks_a_missed_day_as_changeable():
     from app.agent.plan_edits import build_edit_messages
     system, user = build_edit_messages(

@@ -2,7 +2,7 @@
 
 The tool, its parsing (`parse_detailed_weeks`) and the system prompt are the ones the Goal call uses (#79).
 """
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from app.agent.plan_chat import _activities_block
 from app.agent.planner import log_intensity_breaches, log_volume_breaches, parse_detailed_weeks
@@ -19,14 +19,30 @@ DETAIL_AHEAD_DAYS = 7  # the current week and the next one: a week is due once i
 MAX_WEEKS_PER_CALL = 2  # a catch-up never asks for more: one bad call can fail at most this many weeks
 
 
-def due_weeks(weeks: list[dict], plan_start: date, today: date) -> list[int]:
-    """Skeleton-only weeks that are the current week, the next one, or already past: the earliest
-    `MAX_WEEKS_PER_CALL` of them; the rest stay due for the next read."""
-    due = sorted(
-        w["week_number"] for w in weeks
-        if not w["detailed"] and week_start(plan_start, w["week_number"]) <= today + timedelta(days=DETAIL_AHEAD_DAYS)
+RETRY_BACKOFF = timedelta(minutes=5)  # a failed week is not asked for again sooner than this (a read, not the runner's retry)
+
+
+def is_due(week: dict, plan_start: date, today: date) -> bool:
+    return not week["detailed"] and week_start(plan_start, week["week_number"]) <= today + timedelta(days=DETAIL_AHEAD_DAYS)
+
+
+def due_weeks(weeks: list[dict], plan_start: date, today: date, now: datetime | None = None) -> list[int]:
+    """Skeleton-only weeks that are the current week, the next one, or already past.
+
+    Weeks that have not failed go first, the earliest `MAX_WEEKS_PER_CALL` of them; the rest stay due for the next
+    read. Only when none is left is a failed week retried, one at a time and once its last failure is
+    `RETRY_BACKOFF` old, so a week that always fails cannot keep a good one from being written.
+    """
+    now = now or datetime.now(timezone.utc)
+    due = [w for w in weeks if is_due(w, plan_start, today)]
+    fresh = sorted(w["week_number"] for w in due if not w.get("detail_failed"))
+    if fresh:
+        return fresh[:MAX_WEEKS_PER_CALL]
+    retry = sorted(
+        w["week_number"] for w in due
+        if w.get("detail_failed_at") is None or now - w["detail_failed_at"] >= RETRY_BACKOFF
     )
-    return due[:MAX_WEEKS_PER_CALL]
+    return retry[:1]
 
 
 def _line(week: dict, plan_start: date) -> str:
