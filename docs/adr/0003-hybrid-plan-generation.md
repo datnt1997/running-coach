@@ -30,7 +30,7 @@ A **Rebase** recomputes only skeleton-only weeks, in Python, from the current we
 - **VDOT:** the runner refreshes the Goal's VDOT and it differs from the VDOT the skeleton was built on (any change: the runner chose to refresh).
 - **Adherence:** over the last two completed Detailed weeks, the actual km are below 75% or above 115% of those weeks' Weekly volume. Missed workouts for illness or injury count; a single bad week does not trigger.
 
-These thresholds are the starting values; tune them from real Plans. The rebase is logged and shown to the runner, and a Rebase that would break a limit is refused in the same way as an edit.
+These thresholds are the starting values; tune them from real Plans. The rebase is logged and shown to the runner, and a Rebase that would break a limit is refused in the same way as an edit. A refusal keeps `skeleton_vdot`, but it records a fingerprint of the inputs it was decided on; a read on the same inputs does not lock or rebuild again, and a changed input (Weekly availability, a new completed week, a new refresh) re-evaluates.
 
 ## Consequences
 

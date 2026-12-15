@@ -317,6 +317,16 @@ class PlanRepository:
             )
             return await cur.fetchone()
 
+    async def refresh_last_rebase_fingerprint(self, plan_id: UUID, fingerprint: str) -> None:
+        """Point the Plan's latest rebase log row at the inputs just evaluated (a repeated refusal is not logged again)."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE plan_rebases SET details = details || jsonb_build_object('fingerprint', %s::text)"
+                " WHERE id = (SELECT id FROM plan_rebases WHERE plan_id = %s AND runner_id = %s"
+                " ORDER BY created_at DESC, id DESC LIMIT 1)",
+                (fingerprint, plan_id, self.runner_id),
+            )
+
     async def last_adherence_week(self, plan_id: UUID) -> int:
         """The latest completed week an adherence rebase (applied or refused) already looked at; 0 if none."""
         async with self.conn.cursor() as cur:

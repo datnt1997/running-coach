@@ -2,10 +2,12 @@
 from datetime import timedelta
 
 import pytest
+from psycopg.types.json import Jsonb
 
 from app.ai.factory import get_ai_client_dep
 from app.db.connection import get_pool
 from app.main import app
+from tests.availability import week_with_days
 from tests.conftest import FakeAIClient
 from tests.test_goal_endpoint import _goal_payload, _submit_and_fetch_plan
 
@@ -154,7 +156,7 @@ async def _skeleton_vdot():
         return (await cur.fetchone())[0]
 
 
-async def test_a_refused_rebase_is_retried_on_each_read_but_logged_once_per_cause(client, ai, monkeypatch):
+async def test_a_refused_rebase_is_logged_once_per_cause_and_retried_when_an_input_changes(client, ai, monkeypatch):
     import app.api.rebase as rebase_api
     reasons = [{"code": "ramp", "params": {}}]
     monkeypatch.setattr(rebase_api, "rebase_reasons", lambda *a, **k: list(reasons))
@@ -163,19 +165,67 @@ async def test_a_refused_rebase_is_retried_on_each_read_but_logged_once_per_caus
     await client.put(f"/goal/{goal_id}/vdot", json=REFRESH)
     for _ in range(3):
         await _read(client, goal_id)
-    assert await _skeleton_vdot() == built_on  # not advanced: the next read tries again
+    assert await _skeleton_vdot() == built_on  # not advanced: a changed input tries again
     assert await _rebase_rows() == [("vdot", "refused", None)]  # one log row, not one per read
 
     reasons[:] = [{"code": "over_capacity", "params": {}}]  # a different cause is logged again
-    await _read(client, goal_id)
+    await client.put(f"/goal/{goal_id}/vdot", json={**REFRESH, "vdot": 51.0})  # a new refresh: new inputs
     await _read(client, goal_id)
     assert await _rebase_rows() == [("vdot", "refused", None)] * 2
 
-    reasons[:] = []  # the cause is gone: the retry applies
+    reasons[:] = []  # the cause is gone and an input changed: the retry applies
+    await client.put(f"/goal/{goal_id}/vdot", json={**REFRESH, "vdot": 52.0})
     after = await _read(client, goal_id)
-    assert await _skeleton_vdot() == pytest.approx(50.0)
+    assert await _skeleton_vdot() == pytest.approx(52.0)
     assert after["rebase"]["trigger"] == "vdot"
     assert await _rebase_rows() == [("vdot", "refused", None)] * 2 + [("vdot", "applied", None)]
+
+
+@pytest.fixture
+def locks(monkeypatch):
+    """Counts how often a read takes the Plan's row lock (the cost of a re-evaluation)."""
+    from app.db.repositories import PlanRepository
+    calls = []
+    real = PlanRepository.lock_plan
+
+    async def counting(self, plan_id):
+        calls.append(plan_id)
+        return await real(self, plan_id)
+
+    monkeypatch.setattr(PlanRepository, "lock_plan", counting)
+    return calls
+
+
+async def test_a_refused_rebase_on_the_same_inputs_is_not_rebuilt_or_locked_again(client, ai, monkeypatch, locks):
+    import app.api.rebase as rebase_api
+    monkeypatch.setattr(rebase_api, "rebase_reasons", lambda *a, **k: [{"code": "ramp", "params": {}}])
+    goal_id, _ = await _create(client)
+    await client.put(f"/goal/{goal_id}/vdot", json=REFRESH)
+    await _read(client, goal_id)
+    locked = len(locks)
+    builds = []
+    real = rebase_api.rebase_weeks
+    monkeypatch.setattr(rebase_api, "rebase_weeks", lambda *a, **k: builds.append(1) or real(*a, **k))
+    for _ in range(3):
+        await _read(client, goal_id)
+    assert len(locks) == locked and builds == []
+
+
+async def test_a_changed_weekly_availability_evaluates_a_refused_rebase_again(client, ai, monkeypatch, locks):
+    import app.api.rebase as rebase_api
+    monkeypatch.setattr(rebase_api, "rebase_reasons", lambda *a, **k: [{"code": "over_capacity", "params": {}}])
+    goal_id, _ = await _create(client)
+    await client.put(f"/goal/{goal_id}/vdot", json=REFRESH)
+    await _read(client, goal_id)
+    locked = len(locks)
+    async with get_pool().connection() as conn:
+        await conn.execute("UPDATE user_goals SET weekly_availability = %s", (Jsonb(week_with_days(5)),))
+        await conn.commit()
+    await _read(client, goal_id)
+    assert len(locks) > locked
+    locked = len(locks)
+    await _read(client, goal_id)  # and the new verdict is cached in turn
+    assert len(locks) == locked
 
 
 async def _run_in_week(plan_id, week_number, km, n):
