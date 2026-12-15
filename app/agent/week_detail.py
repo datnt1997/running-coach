@@ -37,6 +37,15 @@ def redo_eligible(
     return [n for n in weeks if week_start(plan_start, n) > today and n not in edited and n not in matched]
 
 
+def redo_batch(weeks: list[dict]) -> list[dict]:
+    """The weeks of one redo call. Weeks not yet tried go first, `MAX_WEEKS_PER_CALL` at a time; then the one that
+    failed longest ago, alone, so a week that keeps failing cannot take another down with it."""
+    fresh = [w for w in weeks if w["redo_failed_at"] is None]
+    if fresh:
+        return fresh[:MAX_WEEKS_PER_CALL]
+    return sorted(weeks, key=lambda w: w["redo_failed_at"])[:1]
+
+
 def _line(week: dict, plan_start: date) -> str:
     return (
         f"- Week {week['week_number']} (starts {week_start(plan_start, week['week_number']).isoformat()}, "

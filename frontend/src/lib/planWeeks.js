@@ -52,3 +52,34 @@ export async function saveFitness(goalId, { vdot, weeklyKm, longestRunKm }) {
     return false
   }
 }
+
+// How many weeks a VDOT refresh is still waiting to redo (#87): `pending` can be redone now, `failed` only
+// after the server's wait.
+export function redoCounts(weeks) {
+  return {
+    pending: weeks.filter(w => w.redoPending).length,
+    failed: weeks.filter(w => w.redoFailed).length,
+  }
+}
+
+const REDO_MS = 3000
+const REDO_SLOW_MS = 60000
+
+// How long to wait before asking the server to redo more weeks; null when none is left. `lastPending` is the
+// pending count before the previous call (null before the first): a call that redid nothing is not repeated
+// quickly, so the page never loops on a failing server.
+export function redoDelay(weeks, lastPending) {
+  const { pending, failed } = redoCounts(weeks)
+  if (!pending && !failed) return null
+  return pending && (lastPending == null || pending < lastPending) ? REDO_MS : REDO_SLOW_MS
+}
+
+// Redo the next weeks; resolves to the updated Plan, or null when the call did not go through.
+export async function redoWeeks(planId) {
+  try {
+    const res = await fetch(`/plan/${planId}/redo`, { method: 'POST' })
+    return res.ok ? await res.json() : null
+  } catch {
+    return null
+  }
+}

@@ -18,7 +18,7 @@ from app.db.repositories import GoalRepository, PlanRepository, ProfileRepositor
 from app.api.plans import build_plan_response
 from app.api.strava import get_strava_client
 from app.api.rebase import VDOT_EPSILON, rebase_if_diverged
-from app.api.week_detailing import detail_due_weeks, redo_weeks
+from app.api.week_detailing import bring_up_to_date
 from app.strava.client import StravaClient
 from app.timezone import runner_today
 from app.hr_zones import profile_zones
@@ -172,9 +172,7 @@ async def get_goal_plan(
     plan = await PlanRepository(db, runner_id).get_plan_by_goal_id(goal_id)
     if plan is None:
         raise HTTPException(status_code=500, detail="Plan marked ready but not found in DB")
-    plan = await rebase_if_diverged(db, runner_id, plan, today)
-    plan = await detail_due_weeks(db, runner_id, plan, ai_client, strava_client, today)
-    plan = await redo_weeks(db, runner_id, plan, ai_client, strava_client, today)
+    plan = await bring_up_to_date(db, runner_id, plan, ai_client, strava_client, today)
 
     zones = profile_zones(await ProfileRepository(db, runner_id).get())
     response_data = build_plan_response(plan, zones).model_dump(mode="json", by_alias=True)

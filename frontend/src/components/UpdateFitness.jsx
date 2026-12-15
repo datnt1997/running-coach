@@ -1,7 +1,7 @@
 import { useState } from 'react'
+import AssessmentResult from './AssessmentResult.jsx'
 import FitnessChat from './FitnessChat.jsx'
 import { t } from '../i18n/index.js'
-import { distanceLabel } from '../lib/labels.js'
 import { saveFitness } from '../lib/planWeeks.js'
 
 // "Cập nhật thể lực" on the Plan page (#87): the fitness chat again, then the runner confirms or cancels its
@@ -48,25 +48,9 @@ export default function UpdateFitness({ goalId, onSaved }) {
           <FitnessChat onResult={setResult} />
         </div>
       ) : (
-        <div className="assessment-result">
-          <div className="assessment-result__meta">
-            <span className="vdot-pill">VDOT {result.vdot}</span>
-            <span className="meta-chip">{result.weeklyKm} {t('goal.weeklyKmUnit')}</span>
-            <span className="meta-chip">{result.longestRunKm} {t('goal.longRunKmUnit')}</span>
-          </div>
-          {result.predictions && (
-            <div className="assessment-result__predictions">
-              <span className="field__label">{t('goal.predictions')}</span>
-              <ul>
-                {Object.entries(result.predictions).map(([key, time]) => (
-                  <li key={key}>{distanceLabel(key)}: <strong>{time}</strong></li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {result.reasoning && <p className="assessment-result__reasoning">{result.reasoning}</p>}
+        <AssessmentResult result={result}>
           <p className="hint">{t('plan.fitness.confirmHint')}</p>
-        </div>
+        </AssessmentResult>
       )}
       {failed && <p className="api-error">{t('plan.fitness.error')}</p>}
       <div className="update-fitness__actions">

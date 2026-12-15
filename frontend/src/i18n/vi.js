@@ -243,6 +243,8 @@ export default {
   'plan.fitness.saving': 'Đang lưu…',
   'plan.fitness.cancel': 'Hủy',
   'plan.fitness.saved': 'Đã lưu thể lực mới (VDOT {vdot}).',
+  'plan.fitness.redoing': 'Đang viết lại các tuần chưa bắt đầu theo thể lực mới…',
+  'plan.fitness.redoFailed': 'Một số tuần chưa viết lại được nên vẫn giữ lịch cũ. Hệ thống sẽ thử lại sau ít phút.',
   'plan.fitness.error': 'Chưa lưu được thể lực mới. Hãy thử lại.',
   'plan.backToHistory': '← Quay lại lịch sử',
 

@@ -307,3 +307,4 @@ async def test_plan_rebases_are_invisible_to_another_runner(friend_client, seede
         await conn.rollback()
     assert await _count("plan_rebases", friend) == 0
     assert (await friend_client.post(f"/plan/{plan_id}/rebase/dismiss")).status_code == 404
+    assert (await friend_client.post(f"/plan/{plan_id}/redo")).status_code == 404

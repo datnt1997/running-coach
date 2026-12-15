@@ -7,10 +7,11 @@ from psycopg import AsyncConnection
 
 from app.agent.validation import long_run_limit_km, long_run_pace_sec_per_km
 from app.agent.week_detail import (
-    MAX_WEEKS_PER_CALL, build_detail_messages, due_weeks, parse_week_details, redo_eligible,
+    build_detail_messages, due_weeks, parse_week_details, redo_batch, redo_eligible,
 )
 from app.ai.client import AIClient
 from app.ai.tools import TOOLS
+from app.api.rebase import rebase_if_diverged
 from app.api.recent_activities import recent_activities
 from app.db.repositories import (
     ChatMessageRepository, GoalRepository, PlanRepository, ProfileFactRepository, ProfileRepository,
@@ -24,7 +25,7 @@ logger = logging.getLogger(__name__)
 RUNNER_MESSAGES = 10  # latest runner chat messages the prompt shows, for reported pain or fatigue
 
 
-async def _write(
+async def _generate_details(
     db: AsyncConnection, runner_id: UUID, plan: dict, weeks: list[dict], ai_client: AIClient,
     strava_client: StravaClient, today: date,
 ) -> dict[int, list[WorkoutSession]]:
@@ -60,13 +61,14 @@ async def _insert(repo: PlanRepository, plan_id: UUID, week: dict, runs: list[Wo
 async def redo_weeks(
     db: AsyncConnection, runner_id: UUID, plan: dict, ai_client: AIClient, strava_client: StravaClient, today: date,
 ) -> dict:
-    """Rewrite the Detailed weeks a VDOT refresh asked to redo (#87), then return the Plan as it is now.
+    """Rewrite one batch of the Detailed weeks a VDOT refresh asked to redo (#87), then return the Plan as it
+    is now.
 
-    At most `MAX_WEEKS_PER_CALL` per read. A week that may no longer change drops its request. A failure is
-    logged and changes nothing: the old workouts stay and the next read tries again. Never raises.
+    One AI call per request (`redo_batch`); the weeks left are still `redo_pending`. A week that may no longer
+    change drops its request. A failure is logged, keeps the old workouts and puts the batch aside for
+    `REDO_RETRY_AFTER_SECONDS`. Never raises.
     """
-    asked = [w["week_number"] for w in plan["weeks"] if w["detailed"] and w["redo_requested"]]
-    if not asked:
+    if not any(w["redo_pending"] for w in plan["weeks"]):
         return plan
     repo = PlanRepository(db, runner_id)
     plan_id = plan["id"]
@@ -77,24 +79,32 @@ async def redo_weeks(
 
     try:
         await db.rollback()  # end the read's transaction; the weeks are locked in a fresh one
-        locked = await repo.lock_redo_weeks(plan_id, asked)
+        locked = await repo.lock_redo_weeks(plan_id)
         allowed = await eligible([w["week_number"] for w in locked])
-        done = [w["week_number"] for w in locked if w["week_number"] not in allowed]
-        weeks = [w for w in locked if w["week_number"] in allowed][:MAX_WEEKS_PER_CALL]
+        to_clear = [w["week_number"] for w in locked if w["week_number"] not in allowed]
+        weeks = redo_batch([w for w in locked if w["week_number"] in allowed])
         if weeks:
-            details = await _write(db, runner_id, plan, weeks, ai_client, strava_client, today)
-            # An edit or a run may have landed while the model was writing: check again under the Plan's lock,
-            # which an edit confirm also takes.
-            await repo.lock_plan(plan_id)
-            still = await eligible([w["week_number"] for w in weeks])
-            for w in weeks:
-                if w["week_number"] in still and await repo.delete_week_workouts(plan_id, w["week_number"]):
-                    await _insert(repo, plan_id, w, details[w["week_number"]])
-                done.append(w["week_number"])
-        await repo.clear_redo(plan_id, done)
+            numbers = [w["week_number"] for w in weeks]
+            try:
+                async with db.transaction():  # a savepoint: a failure is recorded with the weeks still locked
+                    details = await _generate_details(db, runner_id, plan, weeks, ai_client, strava_client, today)
+                    # An edit or a run may have landed while the model was writing: check again under the
+                    # Plan's lock, which an edit confirm also takes.
+                    await repo.lock_plan(plan_id)
+                    still = await eligible(numbers)
+                    for w in weeks:
+                        if w["week_number"] in still and await repo.delete_week_workouts(plan_id, w["week_number"]):
+                            await _insert(repo, plan_id, w, details[w["week_number"]])
+                to_clear += numbers
+            except Exception:
+                logger.error(
+                    "Redoing weeks %s of plan %s failed; their workouts are kept", numbers, plan_id, exc_info=True
+                )
+                await repo.mark_redo_failed(plan_id, numbers)
+        await repo.clear_redo(plan_id, to_clear)
         await db.commit()
     except Exception:
-        logger.error("Redoing weeks %s of plan %s failed; their workouts are kept", asked, plan_id, exc_info=True)
+        logger.error("Redoing weeks of plan %s failed; their workouts are kept", plan_id, exc_info=True)
         await db.rollback()
     return await repo.get_plan(plan_id)
 
@@ -116,7 +126,7 @@ async def detail_weeks(
         if not weeks:
             await db.rollback()
             return True
-        details = await _write(db, runner_id, plan, weeks, ai_client, strava_client, today)
+        details = await _generate_details(db, runner_id, plan, weeks, ai_client, strava_client, today)
         for w in weeks:
             await _insert(repo, plan_id, w, details[w["week_number"]])
             await repo.mark_detailed(plan_id, w["week_number"])
@@ -145,3 +155,13 @@ async def detail_due_weeks(
     await db.rollback()  # end the read's transaction; the weeks are locked in a fresh one
     await detail_weeks(db, runner_id, plan, wanted, ai_client, strava_client, today)
     return await PlanRepository(db, runner_id).get_plan(plan["id"])
+
+
+async def bring_up_to_date(
+    db: AsyncConnection, runner_id: UUID, plan: dict, ai_client: AIClient, strava_client: StravaClient, today: date,
+) -> dict:
+    """What a read of the Plan does before showing it: rebase, detail the due weeks, redo the weeks a VDOT
+    refresh asked for. Returns the Plan as it is now."""
+    plan = await rebase_if_diverged(db, runner_id, plan, today)
+    plan = await detail_due_weeks(db, runner_id, plan, ai_client, strava_client, today)
+    return await redo_weeks(db, runner_id, plan, ai_client, strava_client, today)

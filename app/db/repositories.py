@@ -139,6 +139,21 @@ class MatchedDayError(Exception):
         self.week, self.day = week, day
 
 
+REDO_RETRY_AFTER_SECONDS = 300  # a week whose redo failed waits this long before it is tried again
+
+# A Detailed week a VDOT refresh still has to redo (#87), and whether it may be tried now.
+_REDO_WAITING = "redo_requested_at IS NOT NULL AND detailed_at IS NOT NULL"
+_REDO_DUE = f"(redo_failed_at IS NULL OR redo_failed_at <= now() - interval '{REDO_RETRY_AFTER_SECONDS} seconds')"
+
+
+def _float_week_rows(rows: list[dict]) -> list[dict]:
+    """Turn the NUMERIC Weekly volume and Long run limit of `plan_weeks` rows into floats."""
+    for r in rows:
+        for k in ("weekly_volume_km", "long_run_limit_km"):
+            r[k] = None if r[k] is None else float(r[k])
+    return rows
+
+
 class PlanRepository:
     def __init__(self, conn: AsyncConnection, runner_id: UUID):
         self.conn = conn
@@ -257,10 +272,7 @@ class PlanRepository:
                 (plan_id, self.runner_id, week_numbers),
             )
             rows = await cur.fetchall()
-        for r in rows:
-            r["weekly_volume_km"] = float(r["weekly_volume_km"])
-            r["long_run_limit_km"] = None if r["long_run_limit_km"] is None else float(r["long_run_limit_km"])
-        return rows
+        return _float_week_rows(rows)
 
     async def mark_detail_failed(self, plan_id: UUID, week_numbers: list[int]) -> None:
         async with self.conn.cursor() as cur:
@@ -276,28 +288,32 @@ class PlanRepository:
         clears the request of a week detailed afterwards."""
         async with self.conn.cursor() as cur:
             await cur.execute(
-                "UPDATE plan_weeks pw SET redo_requested_at = now() FROM training_plans tp"
+                "UPDATE plan_weeks pw SET redo_requested_at = now(), redo_failed_at = NULL FROM training_plans tp"
                 " WHERE tp.id = pw.plan_id AND tp.id = %s AND tp.runner_id = %s"
                 " AND tp.start_date + (pw.week_number - 1) * 7 > %s",
                 (plan_id, self.runner_id, today),
             )
 
-    async def lock_redo_weeks(self, plan_id: UUID, week_numbers: list[int]) -> list[dict]:
-        """Lock the Detailed weeks among `week_numbers` still waiting to be redone and return them in order.
-        A concurrent caller waits here and then finds the request cleared."""
+    async def lock_redo_weeks(self, plan_id: UUID) -> list[dict]:
+        """Lock the Detailed weeks waiting to be redone that may be tried now and return them in order.
+        A concurrent caller waits here and then finds them redone, or failed and waiting."""
         async with self.conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
-                "SELECT week_number, phase, weekly_volume_km, long_run_limit_km, kind FROM plan_weeks"
-                " WHERE plan_id = %s AND runner_id = %s AND week_number = ANY(%s)"
-                " AND detailed_at IS NOT NULL AND redo_requested_at IS NOT NULL"
+                "SELECT week_number, phase, weekly_volume_km, long_run_limit_km, kind, redo_failed_at FROM plan_weeks"
+                f" WHERE plan_id = %s AND runner_id = %s AND {_REDO_WAITING} AND {_REDO_DUE}"
                 " ORDER BY week_number FOR UPDATE",
-                (plan_id, self.runner_id, week_numbers),
+                (plan_id, self.runner_id),
             )
             rows = await cur.fetchall()
-        for r in rows:
-            r["weekly_volume_km"] = float(r["weekly_volume_km"])
-            r["long_run_limit_km"] = None if r["long_run_limit_km"] is None else float(r["long_run_limit_km"])
-        return rows
+        return _float_week_rows(rows)
+
+    async def mark_redo_failed(self, plan_id: UUID, week_numbers: list[int]) -> None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE plan_weeks SET redo_failed_at = clock_timestamp()"
+                " WHERE plan_id = %s AND runner_id = %s AND week_number = ANY(%s)",
+                (plan_id, self.runner_id, week_numbers),
+            )
 
     async def clear_redo(self, plan_id: UUID, week_numbers: list[int]) -> None:
         async with self.conn.cursor() as cur:
@@ -317,20 +333,40 @@ class PlanRepository:
             )
             return {row[0] for row in await cur.fetchall()}
 
+    async def _lock_unmatched_workouts(
+        self, cur, plan_id: UUID, week: int, day: str | None = None
+    ) -> list[UUID] | None:
+        """Lock the workout rows of a week, or of one `day` of it, and return their ids; None when one has a
+        matched Activity. A run being matched to one of them waits (its foreign key needs the row) or has
+        already landed."""
+        query = (
+            "SELECT ws.id FROM workout_sessions ws JOIN training_plans tp ON tp.id = ws.plan_id"
+            " WHERE tp.id = %s AND tp.runner_id = %s AND ws.week_number = %s"
+        )
+        params = [plan_id, self.runner_id, week]
+        if day is not None:
+            query += " AND ws.day_of_week = %s"
+            params.append(day)
+        await cur.execute(query + " FOR UPDATE OF ws", params)
+        ids = [row[0] for row in await cur.fetchall()]
+        await cur.execute(
+            "SELECT 1 FROM activity_analyses WHERE matched_workout_id = ANY(%s) AND runner_id = %s LIMIT 1",
+            (ids, self.runner_id),
+        )
+        return None if await cur.fetchone() is not None else ids
+
     async def delete_week_workouts(self, plan_id: UUID, week: int) -> bool:
-        """Remove a week's Planned workouts to write them again. The rows are locked first, as in `replace_day`;
-        False, changing nothing, when one has a matched Activity."""
+        """Remove a week's Planned workouts to write them again. False, changing nothing, when one has a
+        matched Activity."""
         async with self.conn.cursor() as cur:
-            await cur.execute(
-                "SELECT ws.id FROM workout_sessions ws JOIN training_plans tp ON tp.id = ws.plan_id"
-                " WHERE tp.id = %s AND tp.runner_id = %s AND ws.week_number = %s FOR UPDATE OF ws",
-                (plan_id, self.runner_id, week),
-            )
-            ids = [row[0] for row in await cur.fetchall()]
-            await cur.execute("SELECT 1 FROM activity_analyses WHERE matched_workout_id = ANY(%s) LIMIT 1", (ids,))
-            if await cur.fetchone() is not None:
+            ids = await self._lock_unmatched_workouts(cur, plan_id, week)
+            if ids is None:
                 return False
-            await cur.execute("DELETE FROM workout_sessions WHERE id = ANY(%s)", (ids,))
+            await cur.execute(
+                "DELETE FROM workout_sessions ws USING training_plans tp"
+                " WHERE ws.plan_id = tp.id AND tp.runner_id = %s AND ws.id = ANY(%s)",
+                (self.runner_id, ids),
+            )
         return True
 
     async def lock_plan(self, plan_id: UUID) -> bool:
@@ -414,14 +450,15 @@ class PlanRepository:
         (a Plan stored before plan_weeks) is reported detailed, with no volume."""
         async with self.conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
-                """
+                f"""
                 SELECT week_number, phase, weekly_volume_km, long_run_limit_km, kind,
                        detailed_at IS NOT NULL AS detailed, detailed_at,
                        detail_failed_at IS NOT NULL AS detail_failed,
-                       redo_requested_at IS NOT NULL AS redo_requested
+                       {_REDO_WAITING} AND {_REDO_DUE} AS redo_pending,
+                       {_REDO_WAITING} AND NOT {_REDO_DUE} AS redo_failed
                 FROM plan_weeks WHERE plan_id = %s AND runner_id = %s
                 UNION ALL
-                SELECT ws.week_number, min(ws.phase), NULL, NULL, NULL, true, NULL, false, false
+                SELECT ws.week_number, min(ws.phase), NULL, NULL, NULL, true, NULL, false, false, false
                 FROM workout_sessions ws JOIN training_plans tp ON tp.id = ws.plan_id
                 WHERE ws.plan_id = %s AND tp.runner_id = %s
                   AND NOT EXISTS (SELECT 1 FROM plan_weeks pw
@@ -432,10 +469,7 @@ class PlanRepository:
                 (plan_id, self.runner_id, plan_id, self.runner_id),
             )
             rows = await cur.fetchall()
-        for r in rows:
-            for k in ("weekly_volume_km", "long_run_limit_km"):
-                r[k] = None if r[k] is None else float(r[k])
-        return rows
+        return _float_week_rows(rows)
 
     async def get_plan(self, plan_id: UUID) -> dict | None:
         async with self.conn.cursor(row_factory=dict_row) as cur:
@@ -589,19 +623,8 @@ class PlanRepository:
         for matched runs again. Raises MatchedDayError if one has, changing nothing.
         """
         async with self.conn.cursor() as cur:
-            await cur.execute(
-                "SELECT ws.id FROM workout_sessions ws JOIN training_plans tp ON tp.id = ws.plan_id"
-                " WHERE tp.id = %s AND tp.runner_id = %s AND ws.week_number = %s AND ws.day_of_week = %s"
-                " FOR UPDATE OF ws",
-                (plan_id, self.runner_id, week, day),
-            )
-            ids = [row[0] for row in await cur.fetchall()]
-            if ids:
-                await cur.execute(
-                    "SELECT 1 FROM activity_analyses WHERE matched_workout_id = ANY(%s) LIMIT 1", (ids,)
-                )
-                if await cur.fetchone() is not None:
-                    raise MatchedDayError(week, day)
+            if await self._lock_unmatched_workouts(cur, plan_id, week, day) is None:
+                raise MatchedDayError(week, day)
             await cur.execute(
                 "SELECT ws.phase FROM workout_sessions ws JOIN training_plans tp ON tp.id = ws.plan_id"
                 " WHERE tp.id = %s AND tp.runner_id = %s AND ws.week_number = %s LIMIT 1",

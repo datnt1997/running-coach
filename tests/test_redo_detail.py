@@ -58,6 +58,15 @@ async def _shift_start(plan_id, days):
         await conn.commit()
 
 
+async def _cool_down(plan_id):
+    """As if the wait after a failed redo had passed."""
+    async with get_pool().connection() as conn:
+        await conn.execute(
+            "UPDATE plan_weeks SET redo_failed_at = redo_failed_at - interval '1 hour' WHERE plan_id = %s", (plan_id,)
+        )
+        await conn.commit()
+
+
 async def _create(client):
     goal_id, plan = await _submit_and_fetch_plan(client, _goal_payload())
     await _shift_start(plan["planId"], 1)  # week 1 has started whatever the server's timezone is
@@ -149,13 +158,20 @@ async def test_an_edited_or_matched_week_is_unchanged(client, ai, touch):
     assert ai.call_count == 1
 
 
-async def test_a_failed_redo_keeps_the_old_workouts_and_the_next_read_retries(client, ai):
-    goal_id, _, before = await _create(client)
+async def test_a_failed_redo_keeps_the_old_workouts_and_is_retried_later(client, ai):
+    goal_id, plan_id, before = await _create(client)
     await _refresh(client, goal_id)
     ai.fail = True
     after = await _read(client, goal_id)
-    assert _week(after, 2) == _week(before, 2)  # still Detailed, no retry state
+    assert _week(after, 2)["workouts"] == _week(before, 2)["workouts"]
+    assert _week(after, 2)["detailFailed"] is False
+    assert (_week(after, 2)["redoPending"], _week(after, 2)["redoFailed"]) == (False, True)
     ai.fail = False
+    calls = ai.call_count
+    await _read(client, goal_id)
+    await _redo(client, plan_id)
+    assert ai.call_count == calls  # too soon: no tight retry loop
+    await _cool_down(plan_id)
     assert _notes(await _read(client, goal_id), 2) == {"vdot 50"}
 
 
@@ -165,11 +181,12 @@ async def test_a_failed_redo_keeps_the_old_workouts_and_the_next_read_retries(cl
     lambda a: a["weeks"][0]["workouts"][3].update(distance_km=99, segments=[{"intensity": "E", "km": 99}]),
 ])
 async def test_a_malformed_redo_keeps_the_old_workouts(client, ai, spoil):
-    goal_id, _, before = await _create(client)
+    goal_id, plan_id, before = await _create(client)
     await _refresh(client, goal_id)
     ai.spoil = spoil
-    assert _week(await _read(client, goal_id), 2) == _week(before, 2)
+    assert _week(await _read(client, goal_id), 2)["workouts"] == _week(before, 2)["workouts"]
     ai.spoil = None
+    await _cool_down(plan_id)
     assert _notes(await _read(client, goal_id), 2) == {"vdot 50"}
 
 
@@ -180,8 +197,10 @@ async def test_a_week_that_starts_before_the_redo_succeeds_keeps_its_workouts(cl
     await _read(client, goal_id)
     ai.fail = False
     await _shift_start(plan_id, 7)  # week 2 is now the current week
+    await _cool_down(plan_id)
     after = await _read(client, goal_id)
-    assert _week(after, 2) == _week(before, 2)
+    assert _week(after, 2)["workouts"] == _week(before, 2)["workouts"]
+    assert (_week(after, 2)["redoPending"], _week(after, 2)["redoFailed"]) == (False, False)
 
 
 async def test_an_edit_applied_after_the_refresh_keeps_the_week(client, ai):
@@ -245,3 +264,77 @@ async def test_an_adherence_rebase_redoes_no_detailed_week(client, ai):
     assert after["rebase"]["trigger"] == "adherence"
     assert ai.call_count == calls
     assert [w["workouts"] for w in after["weeks"][:6]] == [w["workouts"] for w in before["weeks"][:6]]
+
+
+async def _six_detailed_weeks(client):
+    """A Plan in its first week with weeks 1-6 Detailed, so weeks 2-6 can be redone."""
+    goal_id, plan_id, _ = await _create(client)
+    await _shift_start(plan_id, 28)
+    await _read(client, goal_id)
+    await _read(client, goal_id)
+    await _shift_start(plan_id, -28)
+    plan = await _read(client, goal_id)
+    assert [w["detailed"] for w in plan["weeks"][:7]] == [True] * 6 + [False]
+    return goal_id, plan_id, plan
+
+
+def _pending(plan):
+    return [w["weekNumber"] for w in plan["weeks"] if w["redoPending"]]
+
+
+async def _redo(client, plan_id):
+    resp = await client.post(f"/plan/{plan_id}/redo")
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+async def test_one_refresh_redoes_every_eligible_week(client, ai):
+    goal_id, plan_id, _ = await _six_detailed_weeks(client)
+    await _refresh(client, goal_id)
+    plan = await _read(client, goal_id)
+    assert _pending(plan) == [4, 5, 6]  # two per call: the SPA asks again while weeks are pending
+    plan = await _redo(client, plan_id)
+    assert _pending(plan) == [6]
+    plan = await _redo(client, plan_id)
+    assert _pending(plan) == []
+    assert [_notes(plan, n) for n in range(2, 7)] == [{"vdot 50"}] * 5
+
+
+async def test_redoing_an_unknown_plan_is_404(client, ai):
+    resp = await client.post("/plan/00000000-0000-0000-0000-000000000000/redo")
+    assert resp.status_code == 404
+
+
+async def test_a_week_that_keeps_failing_does_not_starve_the_others(client, ai):
+    goal_id, plan_id, before = await _six_detailed_weeks(client)
+    await _refresh(client, goal_id)
+
+    def spoil_week_2(arguments):
+        for week in arguments["weeks"]:
+            if week["week_number"] == 2:
+                week["workouts"][0].pop("distance_km")
+
+    ai.spoil = spoil_week_2
+    plan = await _read(client, goal_id)  # weeks 2 and 3 fail together
+    while _pending(plan):
+        plan = await _redo(client, plan_id)
+    assert [w["weekNumber"] for w in plan["weeks"] if w["redoFailed"]] == [2, 3]
+    assert [_notes(plan, n) for n in (4, 5, 6)] == [{"vdot 50"}] * 3
+
+    await _cool_down(plan_id)  # retried one at a time, so week 3 gets through
+    plan = await _read(client, goal_id)
+    while _pending(plan):
+        plan = await _redo(client, plan_id)
+    assert _notes(plan, 3) == {"vdot 50"}
+    assert _week(plan, 2)["workouts"] == _week(before, 2)["workouts"]
+    assert _week(plan, 2)["redoFailed"] is True
+
+
+async def test_redoing_does_not_retry_failed_detailing(client, ai):
+    goal_id, plan_id, _ = await _create(client)
+    await _shift_start(plan_id, 14)  # weeks 3 and 4 are due
+    ai.fail = True
+    assert _week(await _read(client, goal_id), 3)["detailFailed"] is True
+    calls = ai.call_count
+    await _redo(client, plan_id)
+    assert ai.call_count == calls
