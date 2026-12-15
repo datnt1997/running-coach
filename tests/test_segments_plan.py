@@ -40,7 +40,7 @@ async def test_a_newly_generated_plan_stores_segments_and_strides(client):
     }
     _, plan_body = await _submit_and_fetch_plan(client, payload)
 
-    week = next(w for w in plan_body["weeks"] if w["phase"] == "build")
+    week = plan_body["weeks"][1]  # weeks 1 and 2 are detailed; week 2 has the tempo
     by_day = {w["day"]: w for w in week["workouts"]}
     tempo = by_day["Tue"]
     assert [s["intensity"] for s in tempo["segments"]] == ["E", "T", "E"]

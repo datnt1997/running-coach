@@ -79,3 +79,18 @@ class GoalValidationError(BaseModel):
 
     error: str
     message: str
+
+
+def goal_request_from_row(row: dict) -> GoalRequest:
+    """The GoalRequest a stored `user_goals` row stands for."""
+    secs = int(row["target_time"].total_seconds())
+    return GoalRequest.model_validate({
+        "distance": row["distance"],
+        "targetTime": f"{secs // 3600}:{secs % 3600 // 60:02d}:{secs % 60:02d}",
+        "raceDate": row["race_date"],
+        "weeklyAvailability": row["weekly_availability"],
+        "injuryHistory": row["injury_history"],
+        "vdot": row["vdot"],
+        "weeklyKm": row["weekly_km"],
+        "longestRunKm": row["longest_run_km"],
+    })

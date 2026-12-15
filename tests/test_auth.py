@@ -104,7 +104,7 @@ def _protected_routes():
 
 @pytest.mark.parametrize("method,path", sorted(_protected_routes()))
 async def test_every_other_endpoint_requires_a_session(anon_client, method, path):
-    url = path.replace("{goal_id}", "1").replace("{plan_id}", "1")
+    url = path.replace("{goal_id}", "1").replace("{plan_id}", "1").replace("{week_number}", "1")
     resp = await anon_client.request(method, url, json={} if method in ("POST", "PUT", "PATCH") else None)
     assert resp.status_code == 401, f"{method} {path} answered {resp.status_code} without a session"
 

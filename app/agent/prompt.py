@@ -1,5 +1,6 @@
 from datetime import date
 
+from app.agent.skeleton import PHASE_NAMES
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_range_text
 from app.i18n import language_instruction
 from app.models.goal import GoalRequest
@@ -21,10 +22,12 @@ race demands; volume is high but quality is prioritized.
 - taper: Reduce volume by 20-30% over the final 2 weeks while keeping some \
 intensity to stay sharp. Arrive at the race fresh and rested.
 
-PROGRESSION RULES
-- No single week may increase total mileage by more than 10% versus the \
-previous week. Respect this cap strictly, including the first week after a \
-phase transition.
+WEEKLY VOLUME
+- The plan's skeleton fixes every week's phase, Weekly volume (total km) and Long run \
+limit. Python built it with the progression, cutback and taper rules, so do not \
+re-plan the arc.
+- The runs of a week you write must add up to its Weekly volume (within about 10%) \
+and no run may be longer than that week's Long run limit.
 - Include recovery/easy days between hard sessions.
 
 HEART-RATE / PACE ZONES
@@ -56,8 +59,6 @@ otherwise under 25% of the week or 150 minutes, whichever comes first.
   - Threshold (T): at most 10% of the week.
   - Interval (I): at most 8% of the week and never more than 10 km in a \
 session, and no more than two I sessions in any week.
-- Hold weekly distance steady for about 4 weeks before raising it again, and \
-never raise it by more than 10% from one week to the next.
 - The target time must be consistent with the VDOT. If it is much faster than \
 the VDOT predicts for that distance, still build the best safe plan, but say so \
 plainly in the plan summary and do not raise volume or intensity beyond the \
@@ -65,18 +66,16 @@ limits above to chase it.
 
 STARTING POINT
 - The athlete's current weekly distance and longest recent run are where the \
-plan begins. Week 1 total distance must not be more than 10% above the current \
-weekly distance, and its long run not more than 10% above the longest recent \
-run. If the athlete runs 0 km a week, start with short easy runs only.
-- Reach the weekly volume the goal needs by the progression rules, not by a \
-jump in week 1.
+skeleton begins; its Weekly volume for each week already respects them. If the \
+athlete runs 0 km a week, write short easy runs only.
 - If the athlete's current load is low for the race distance, say so plainly \
 in the plan summary instead of hiding it.
 
 OUTPUT
-- Call the generate_training_plan tool exactly once with the complete plan.
-- total_weeks must equal the number of weeks you produce, and the phase \
-breakdown counts must sum to total_weeks.
+- Call the detail_plan_weeks tool exactly once. Write only the weeks the request \
+lists under "Weeks to detail now", each with its week_number; later weeks stay \
+skeleton-only and are written close to the day.
+- Also give a summary of the whole plan from the skeleton and the goal.
 - Each week must contain one workout entry per workout you prescribe, honoring \
 the athlete's weekly availability: the workouts per day, distance cap and Quality \
 workout permission given for each weekday. A day may hold two workouts when its \
@@ -129,8 +128,19 @@ def zones_line(profile: dict | None) -> str:
     )
 
 
+def _week_line(week) -> str:
+    return (
+        f"- Week {week.week_number} ({PHASE_NAMES[week.phase]}, {week.kind}): "
+        f"weekly volume {week.weekly_volume_km:g} km, long run limit {week.long_run_limit_km:g} km"
+    )
+
+
 def build_user_prompt(
-    goal: GoalRequest, today: date | None = None, profile: dict | None = None
+    goal: GoalRequest,
+    today: date | None = None,
+    profile: dict | None = None,
+    skeleton: list | None = None,
+    detail_weeks: int = 2,
 ) -> str:
     if today is None:
         today = date.today()
@@ -149,8 +159,19 @@ def build_user_prompt(
         f"longest recent run {goal.longest_run_km:g} km\n"
     )
 
+    skeleton = skeleton or []
+    arc = "\n".join(_week_line(w) for w in skeleton[detail_weeks:])
+    skeleton_text = (
+        "Weeks to detail now:\n"
+        + "\n".join(_week_line(w) for w in skeleton[:detail_weeks])
+        + "\n\nLater weeks (skeleton only, not for you to write):\n"
+        + arc
+        + "\n\n"
+        if skeleton
+        else ""
+    )
     return (
-        "Design a periodized training plan for the following athlete and goal:\n"
+        "Write the first weeks of a periodized training plan for the following athlete and goal:\n"
         f"- Distance: {distance_label}\n"
         f"- Target finish time: {goal.target_time}\n"
         f"- Race date: {goal.race_date.isoformat()}\n"
@@ -160,18 +181,28 @@ def build_user_prompt(
         "- Weekly availability (hard limits, per weekday):\n"
         f"{_availability_lines(goal)}\n"
         f"- Injury history: {injury}\n\n"
-        "Build the plan to span the full lead-up to the race. Apply the "
-        "periodization, progression, and zone guidelines from your instructions. "
-        "Never break the weekly availability limits, and respect injury history."
+        f"{skeleton_text}"
+        "Apply the periodization and zone guidelines from your instructions to the weeks "
+        "you write. Never break the weekly availability limits or a week's Long run "
+        "limit, and respect injury history."
     )
 
 
 def build_messages(
-    goal: GoalRequest, today: date | None = None, profile: dict | None = None
+    goal: GoalRequest,
+    today: date | None = None,
+    profile: dict | None = None,
+    skeleton: list | None = None,
+    detail_weeks: int = 2,
 ) -> list[dict]:
     return [
         {"role": "system", "content": f"{SYSTEM_PROMPT}\n{language_instruction()}"},
-        {"role": "user", "content": build_user_prompt(goal, today=today, profile=profile)},
+        {
+            "role": "user",
+            "content": build_user_prompt(
+                goal, today=today, profile=profile, skeleton=skeleton, detail_weeks=detail_weeks
+            ),
+        },
     ]
 
 

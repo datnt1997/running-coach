@@ -988,3 +988,9 @@ tr:hover td { background: #f8f9fa; }
 .strava-runs > button { margin-bottom: .75rem; border: 0; cursor: pointer; }
 .strava-runs__table a { color: #fc4c02; text-decoration: none; font-weight: 500; }
 .strava-runs__table a:hover { text-decoration: underline; }
+
+/* ── Skeleton (not yet planned) weeks ── */
+details.week-skeleton { border-style: dashed; background: #f8f9fa; opacity: .85; }
+.week-volume { margin-left: auto; color: #6c757d; font-size: .85rem; }
+.skeleton-week { padding: .75rem 1rem; color: #6c757d; }
+summary .badge { font-size: .75rem; padding: .1rem .45rem; border-radius: .25rem; background: #e9ecef; color: #495057; }

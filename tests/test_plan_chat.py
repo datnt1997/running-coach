@@ -428,3 +428,20 @@ def test_the_prompts_carry_the_return_after_a_break_rule():
     assert "Quality workout falling in those days becomes an Easy run" in SYSTEM_PROMPT
     assert "propose the change" in SYSTEM_PROMPT
     assert "Quality workout becomes an Easy run" in EDIT_SYSTEM_PROMPT
+
+
+async def test_the_prompt_outlines_skeleton_weeks_and_states_the_rule(client, chat_ai, runner_id, seeded_plan):
+    from app.db.connection import get_pool
+    from app.db.repositories import PlanRepository
+    async with get_pool().connection() as conn:
+        repo = PlanRepository(conn, runner_id)
+        await repo.insert_week(seeded_plan["plan_id"], 1, "base", 30, 9, "build")
+        await repo.mark_detailed(seeded_plan["plan_id"], 1)
+        await repo.insert_week(seeded_plan["plan_id"], 2, "build", 33, 10, "build")
+        await conn.commit()
+    await _say(client, "xin chào")
+    system = _prompt_text(chat_ai.calls[-1], "system")
+    plan_part = system[system.index("PLAN (current"):]
+    assert "Week 2 (build): not detailed yet, Weekly volume 33.0 km, Long run limit about 10.0 km" in plan_part
+    assert "Week 1 (" in plan_part and "Week 1 (base): not detailed" not in plan_part
+    assert "not detailed yet" in system[:system.index("PLAN (current")]  # the rule is in the fixed prompt

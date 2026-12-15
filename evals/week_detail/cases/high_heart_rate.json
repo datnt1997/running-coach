@@ -1,0 +1,98 @@
+{
+  "name": "high_heart_rate",
+  "source": "edge",
+  "category": "high_heart_rate",
+  "about": "Last week's easy runs ran 12-18 bpm above the target zone: a sign of fatigue. The new week keeps at most one Quality workout and every easy run stays easy; volume stays within 80-100% of the skeleton.",
+  "input": {
+    "today": "2026-12-14",
+    "start_date": "2026-11-09",
+    "week": 6,
+    "goal": {
+      "distance": "half_marathon",
+      "target_time": "1:55:00",
+      "race_date": "2027-03-07",
+      "vdot": 42,
+      "weekly_km": 30,
+      "longest_run_km": 12,
+      "injury_history": null,
+      "weekly_availability": [
+        {
+          "day": "Mon",
+          "slots": 0,
+          "maxKm": null,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Tue",
+          "slots": 1,
+          "maxKm": 14,
+          "qualityAllowed": true
+        },
+        {
+          "day": "Wed",
+          "slots": 1,
+          "maxKm": 12,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Thu",
+          "slots": 1,
+          "maxKm": 14,
+          "qualityAllowed": true
+        },
+        {
+          "day": "Fri",
+          "slots": 0,
+          "maxKm": null,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Sat",
+          "slots": 1,
+          "maxKm": 12,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Sun",
+          "slots": 1,
+          "maxKm": null,
+          "qualityAllowed": false
+        }
+      ]
+    },
+    "skeleton": [
+      {
+        "week_number": 6,
+        "phase": 2,
+        "kind": "build",
+        "weekly_volume_km": 42
+      },
+      {
+        "week_number": 7,
+        "phase": 2,
+        "kind": "build",
+        "weekly_volume_km": 46
+      },
+      {
+        "week_number": 8,
+        "phase": 2,
+        "kind": "cutback",
+        "weekly_volume_km": 36
+      }
+    ],
+    "history": [
+      "Week 5 (last week): all 5 planned runs done as written.",
+      "Average heart rate against the target zone (Z2 130-145 bpm): Tue easy 8 km 158 bpm, Wed easy 8 km 160 bpm, Sat easy 8 km 157 bpm, Sun long 14 km 163 bpm (all above); Thu intervals 9 km as expected.",
+      "Runner says: 'Mình thấy nặng chân, ngủ không ngon.'"
+    ]
+  },
+  "expect": {
+    "reasons": [],
+    "volume_share": [
+      0.8,
+      1.0
+    ],
+    "max_quality": 1,
+    "on_fail": "prompt_never_told_it"
+  }
+}

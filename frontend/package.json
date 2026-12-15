@@ -11,7 +11,8 @@
     "check:vdot": "node scripts/check-vdot.mjs",
     "check:availability": "node scripts/check-availability.mjs",
     "check:readiness": "node scripts/check-readiness.mjs",
-    "check:strides": "node scripts/check-strides.mjs"
+    "check:strides": "node scripts/check-strides.mjs",
+    "check:planweeks": "node scripts/check-planweeks.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

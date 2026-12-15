@@ -64,16 +64,12 @@ _WEEK_SCHEMA = {
     "type": "object",
     "properties": {
         "week_number": {"type": "integer"},
-        "phase": {
-            "type": "string",
-            "enum": ["base", "build", "peak", "taper"],
-        },
         "workouts": {
             "type": "array",
             "items": _WORKOUT_SCHEMA,
         },
     },
-    "required": ["week_number", "phase", "workouts"],
+    "required": ["week_number", "workouts"],
 }
 
 ANALYZE_ACTIVITY_TOOL = {
@@ -106,37 +102,30 @@ ANALYZE_ACTIVITY_TOOL = {
     },
 }
 
-TOOLS = [
-    {
-        "name": "generate_training_plan",
-        "description": "Generate a periodized running training plan",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "summary": {
-                    "type": "string",
-                    "description": "One-paragraph summary of the plan and its target",
-                },
-                "total_weeks": {"type": "integer"},
-                "phase_breakdown": {
-                    "type": "object",
-                    "properties": {
-                        "base": {"type": "integer"},
-                        "build": {"type": "integer"},
-                        "peak": {"type": "integer"},
-                        "taper": {"type": "integer"},
-                    },
-                    "required": ["base", "build", "peak", "taper"],
-                },
-                "weeks": {
-                    "type": "array",
-                    "items": _WEEK_SCHEMA,
-                },
+DETAIL_PLAN_WEEKS_TOOL = {
+    "name": "detail_plan_weeks",
+    "description": (
+        "Write the workouts of the requested Plan weeks. Each week's phase, Weekly volume and Long run limit "
+        "come from the skeleton and are not yours to change."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "summary": {
+                "type": "string",
+                "description": "One-paragraph summary of the whole plan and its target",
             },
-            "required": ["summary", "total_weeks", "phase_breakdown", "weeks"],
+            "weeks": {
+                "type": "array",
+                "description": "Exactly the weeks asked for, no others",
+                "items": _WEEK_SCHEMA,
+            },
         },
-    }
-]
+        "required": ["summary", "weeks"],
+    },
+}
+
+TOOLS = [DETAIL_PLAN_WEEKS_TOOL]
 
 _DAY_ENUM = {"type": "string", "enum": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]}
 

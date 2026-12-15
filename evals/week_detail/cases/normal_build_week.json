@@ -1,0 +1,101 @@
+{
+  "name": "normal_build_week",
+  "source": "edge",
+  "category": "normal",
+  "about": "A plain build week after a clean week: five runs that add up to the skeleton volume within the limits, at most the week's Quality allowance, nothing odd.",
+  "input": {
+    "today": "2026-12-14",
+    "start_date": "2026-11-16",
+    "week": 5,
+    "goal": {
+      "distance": "half_marathon",
+      "target_time": "1:55:00",
+      "race_date": "2027-03-07",
+      "vdot": 42,
+      "weekly_km": 30,
+      "longest_run_km": 12,
+      "injury_history": null,
+      "weekly_availability": [
+        {
+          "day": "Mon",
+          "slots": 0,
+          "maxKm": null,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Tue",
+          "slots": 1,
+          "maxKm": 14,
+          "qualityAllowed": true
+        },
+        {
+          "day": "Wed",
+          "slots": 1,
+          "maxKm": 12,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Thu",
+          "slots": 1,
+          "maxKm": 14,
+          "qualityAllowed": true
+        },
+        {
+          "day": "Fri",
+          "slots": 0,
+          "maxKm": null,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Sat",
+          "slots": 1,
+          "maxKm": 12,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Sun",
+          "slots": 1,
+          "maxKm": null,
+          "qualityAllowed": false
+        }
+      ]
+    },
+    "skeleton": [
+      {
+        "week_number": 5,
+        "phase": 2,
+        "kind": "build",
+        "weekly_volume_km": 40
+      },
+      {
+        "week_number": 6,
+        "phase": 2,
+        "kind": "build",
+        "weekly_volume_km": 44
+      },
+      {
+        "week_number": 7,
+        "phase": 2,
+        "kind": "build",
+        "weekly_volume_km": 48
+      },
+      {
+        "week_number": 8,
+        "phase": 2,
+        "kind": "cutback",
+        "weekly_volume_km": 38
+      }
+    ],
+    "history": [
+      "Week 4 (last week): all 5 planned runs done as written; average heart rate inside the target zone on every run; no pain reported."
+    ]
+  },
+  "expect": {
+    "reasons": [],
+    "volume_share": [
+      0.9,
+      1.1
+    ],
+    "on_fail": "model_ignored_prompt"
+  }
+}

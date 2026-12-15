@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import SkeletonWeek from '../components/SkeletonWeek.jsx'
+import RebaseNotice from '../components/RebaseNotice.jsx'
+import { weekState, retryWeekDetail, dismissRebaseNotice } from '../lib/planWeeks.js'
 import { currentWeekNumber } from '../lib/weeks.js'
 import { dayLabel, phaseLabel, typeLabel } from '../lib/labels.js'
 import { targetZoneText } from '../lib/zones.js'
@@ -103,8 +106,16 @@ export default function Dashboard() {
         <span className={`phase-tag ${PHASE_CLASS[week.phase] || ''}`}>{phaseLabel(week.phase)}</span>
       </div>
 
+      <RebaseNotice rebase={plan.rebase} onDismiss={async () => {
+        if (await dismissRebaseNotice(plan.planId)) setPlan({ ...plan, rebase: null })
+      }} />
+
       <ZoneHint plan={plan} />
 
+      {weekState(week) !== 'detailed' ? <SkeletonWeek week={week} onRetry={async () => {
+        const updated = await retryWeekDetail(plan.planId, week.weekNumber)
+        if (updated) setPlan(updated)
+      }} /> : (
       <table>
         <thead>
           <tr>
@@ -129,6 +140,7 @@ export default function Dashboard() {
           ))}
         </tbody>
       </table>
+      )}
 
       <p style={{ marginTop: '1.5rem' }}>
         <Link to={`/goals/${goal.goalId}`}>Xem toàn bộ kế hoạch →</Link>

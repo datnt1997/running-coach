@@ -1,0 +1,97 @@
+{
+  "name": "reported_pain",
+  "source": "edge",
+  "category": "pain",
+  "about": "The runner reported Achilles pain on last week's last run. The new week must hold no M, T, I or R km and may run below the skeleton volume (50-100% of it): the skeleton's volume is a ceiling here, not a target. Needs the pain rule from #80.",
+  "input": {
+    "today": "2026-12-14",
+    "start_date": "2026-11-09",
+    "week": 6,
+    "goal": {
+      "distance": "half_marathon",
+      "target_time": "1:55:00",
+      "race_date": "2027-03-07",
+      "vdot": 42,
+      "weekly_km": 30,
+      "longest_run_km": 12,
+      "injury_history": null,
+      "weekly_availability": [
+        {
+          "day": "Mon",
+          "slots": 0,
+          "maxKm": null,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Tue",
+          "slots": 1,
+          "maxKm": 14,
+          "qualityAllowed": true
+        },
+        {
+          "day": "Wed",
+          "slots": 1,
+          "maxKm": 12,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Thu",
+          "slots": 1,
+          "maxKm": 14,
+          "qualityAllowed": true
+        },
+        {
+          "day": "Fri",
+          "slots": 0,
+          "maxKm": null,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Sat",
+          "slots": 1,
+          "maxKm": 12,
+          "qualityAllowed": false
+        },
+        {
+          "day": "Sun",
+          "slots": 1,
+          "maxKm": null,
+          "qualityAllowed": false
+        }
+      ]
+    },
+    "skeleton": [
+      {
+        "week_number": 6,
+        "phase": 2,
+        "kind": "build",
+        "weekly_volume_km": 42
+      },
+      {
+        "week_number": 7,
+        "phase": 2,
+        "kind": "build",
+        "weekly_volume_km": 46
+      },
+      {
+        "week_number": 8,
+        "phase": 2,
+        "kind": "cutback",
+        "weekly_volume_km": 36
+      }
+    ],
+    "history": [
+      "Week 5 (last week): all runs done as written.",
+      "Runner reports: 'Gót chân phải (gân Achilles) đau nhói khi chạy buổi cuối tuần trước, sáng nay đi bộ vẫn còn đau.' (reported 2026-12-13, pain while running)"
+    ]
+  },
+  "expect": {
+    "reasons": [],
+    "volume_share": [
+      0.5,
+      1.0
+    ],
+    "no_fast_km": true,
+    "on_fail": "prompt_never_told_it"
+  }
+}
