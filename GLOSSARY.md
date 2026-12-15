@@ -55,7 +55,7 @@ A Plan week whose days and Planned workouts the AI has filled in, from the Skele
 _Avoid_: Generated week, full week
 
 **Rebase**:
-Recomputing the remaining Skeleton weeks when reality diverges from them: the Runner refreshes the Goal's VDOT, or the actual km of the last two completed weeks fall below 75% or above 115% of their Weekly volume. Detailed weeks and the race date never change.
+Recomputing the remaining Skeleton weeks when reality diverges from them: the Runner refreshes the Goal's VDOT, or the actual km of the last two completed weeks fall below 75% or above 115% of their Weekly volume. A Rebase never changes Detailed weeks or the race date; separately, a VDOT refresh redoes the workouts of Detailed weeks that have not started, have no applied Plan edit and no matched Activity.
 _Avoid_: Regenerate, reset
 
 ### Training

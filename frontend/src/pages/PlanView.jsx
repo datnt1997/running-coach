@@ -7,7 +7,10 @@ import ZoneHint from '../components/ZoneHint.jsx'
 import WorkoutDetail from '../components/WorkoutDetail.jsx'
 import SkeletonWeek from '../components/SkeletonWeek.jsx'
 import RebaseNotice from '../components/RebaseNotice.jsx'
-import { weekState, kindLabelKey, retryWeekDetail, dismissRebaseNotice } from '../lib/planWeeks.js'
+import UpdateFitness from '../components/UpdateFitness.jsx'
+import {
+  weekState, kindLabelKey, retryWeekDetail, dismissRebaseNotice, redoCounts, redoDelay, redoWeeks,
+} from '../lib/planWeeks.js'
 
 const POLL_MS = 3000
 
@@ -25,6 +28,7 @@ export default function PlanView() {
   const [status, setStatus] = useState('generating')
   const [error, setError] = useState(null)
   const timer = useRef(null)
+  const lastPending = useRef(null) // pending weeks before the previous redo call
 
   async function poll() {
     try {
@@ -55,6 +59,22 @@ export default function PlanView() {
     return () => clearInterval(timer.current)
   }, [goalId])
 
+  // One redo call at a time: the next is scheduled only once this one has changed `plan`.
+  useEffect(() => {
+    const delay = plan && redoDelay(plan.weeks, lastPending.current)
+    if (delay == null) return
+    let stale = false
+    const id = setTimeout(async () => {
+      lastPending.current = redoCounts(plan.weeks).pending
+      const updated = await redoWeeks(plan.planId)
+      if (!stale) setPlan(updated ?? { ...plan })
+    }, delay)
+    return () => {
+      stale = true
+      clearTimeout(id)
+    }
+  }, [plan])
+
   if (error) return (
     <div>
       <p className="api-error" style={{ marginBottom: '1rem' }}>{error}</p>
@@ -69,6 +89,8 @@ export default function PlanView() {
       <p className="hint">{t('plan.generatingHint')}</p>
     </div>
   )
+
+  const redo = redoCounts(plan.weeks)
 
   return (
     <div className="plan-page">
@@ -88,6 +110,11 @@ export default function PlanView() {
       <RebaseNotice rebase={plan.rebase} onDismiss={async () => {
         if (await dismissRebaseNotice(plan.planId)) setPlan({ ...plan, rebase: null })
       }} />
+
+      <UpdateFitness goalId={goalId} onSaved={() => { lastPending.current = null; return poll() }} />
+      {(redo.pending > 0 || redo.failed > 0) && (
+        <p className="hint" role="status">{t(redo.pending ? 'plan.fitness.redoing' : 'plan.fitness.redoFailed')}</p>
+      )}
 
       <ZoneHint plan={plan} />
 

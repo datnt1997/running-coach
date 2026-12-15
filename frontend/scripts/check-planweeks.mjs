@@ -1,5 +1,5 @@
 // Pins how a Plan week is shown: detailed (days), skeleton (not yet planned) or failed (retry).
-import { weekState, kindLabelKey, rebaseNoticeKey } from '../src/lib/planWeeks.js'
+import { weekState, kindLabelKey, rebaseNoticeKey, redoCounts, redoDelay } from '../src/lib/planWeeks.js'
 
 let failed = false
 const fail = msg => { console.error('FAIL', msg); failed = true }
@@ -21,6 +21,14 @@ if (kindLabelKey(null) !== null) fail('missing kind has no badge')
 if (rebaseNoticeKey(null) !== null) fail('no rebase, no notice')
 if (rebaseNoticeKey({ trigger: 'vdot' }) !== 'plan.rebase.vdot') fail('vdot notice key')
 if (rebaseNoticeKey({ trigger: 'adherence' }) !== 'plan.rebase.adherence') fail('adherence notice key')
+
+const P = { redoPending: true }, F = { redoFailed: true }
+if (JSON.stringify(redoCounts([P, P, F, {}])) !== '{"pending":2,"failed":1}') fail('redo counts')
+if (redoDelay([{}], null) !== null) fail('nothing to redo, no more calls')
+if (redoDelay([P, P], null) !== 3000) fail('weeks pending: ask again soon')
+if (redoDelay([P], 3) !== 3000) fail('progress: ask again soon')
+if (redoDelay([P, P], 2) !== 60000) fail('no progress: slow down')
+if (redoDelay([F], 2) !== 60000) fail('only failed weeks: slow')
 
 if (failed) process.exit(1)
 console.log('planweeks ok')

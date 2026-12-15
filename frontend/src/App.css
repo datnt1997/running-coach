@@ -994,3 +994,6 @@ details.week-skeleton { border-style: dashed; background: #f8f9fa; opacity: .85;
 .week-volume { margin-left: auto; color: #6c757d; font-size: .85rem; }
 .skeleton-week { padding: .75rem 1rem; color: #6c757d; }
 summary .badge { font-size: .75rem; padding: .1rem .45rem; border-radius: .25rem; background: #e9ecef; color: #495057; }
+
+.update-fitness { margin: 1rem 0; }
+.update-fitness__actions { display: flex; gap: 1rem; align-items: center; margin-top: .75rem; }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import AssessmentResult from '../components/AssessmentResult.jsx'
 import FitnessChat from '../components/FitnessChat.jsx'
 import WeeklyAvailability from '../components/WeeklyAvailability.jsx'
 import { t } from '../i18n/index.js'
@@ -359,44 +360,11 @@ export default function GoalForm() {
 
             {/* State C: assessed — show result card */}
             {assessed && assessmentData && (
-              <div className="assessment-result">
-                <div className="assessment-result__meta">
-                  <span className="vdot-pill">VDOT {assessmentData.vdot}</span>
-                  <label className="meta-chip meta-chip--edit">
-                    <input
-                      type="number"
-                      min={0}
-                      max={MAX_WEEKLY_KM}
-                      aria-label={t('goal.manualWeeklyKm')}
-                      value={assessmentData.weeklyKm}
-                      onChange={e => setLoad('weeklyKm', e.target.value)}
-                    />
-                    {t('goal.weeklyKmUnit')}
-                  </label>
-                  <label className="meta-chip meta-chip--edit">
-                    <input
-                      type="number"
-                      min={0}
-                      max={MAX_LONGEST_RUN_KM}
-                      aria-label={t('goal.manualLongestRun')}
-                      value={assessmentData.longestRunKm}
-                      onChange={e => setLoad('longestRunKm', e.target.value)}
-                    />
-                    {t('goal.longRunKmUnit')}
-                  </label>
-                </div>
-                {resultLoadError && <span className="field__error">{t(resultLoadError)}</span>}
-                {assessmentData.predictions && (
-                  <div className="assessment-result__predictions">
-                    <span className="field__label">{t('goal.predictions')}</span>
-                    <ul>
-                      {Object.entries(assessmentData.predictions).map(([key, time]) => (
-                        <li key={key}>{distanceLabel(key)}: <strong>{time}</strong></li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {lowLoad && (
+              <AssessmentResult
+                result={assessmentData}
+                onLoadChange={setLoad}
+                loadNote={resultLoadError && <span className="field__error">{t(resultLoadError)}</span>}
+                advice={lowLoad && (
                   <p className="load-advice" role="note">
                     {t('goal.loadLowAdvice', {
                       race: distanceLabel(form.distance),
@@ -405,13 +373,11 @@ export default function GoalForm() {
                     })}
                   </p>
                 )}
-                {assessmentData.reasoning && (
-                  <p className="assessment-result__reasoning">{assessmentData.reasoning}</p>
-                )}
+              >
                 <button type="button" className="link-subtle" onClick={handleReassess}>
                   {t('goal.reassess')}
                 </button>
-              </div>
+              </AssessmentResult>
             )}
           </div>
 
