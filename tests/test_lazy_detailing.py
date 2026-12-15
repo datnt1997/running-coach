@@ -129,10 +129,14 @@ async def test_a_failed_detailing_leaves_the_week_skeleton_and_the_next_read_ret
     assert week3["detailed"] is False and week3["detailFailed"] is True and week3["workouts"] == []
     assert week3["weeklyVolumeKm"]
     ai.fail = False
-    plan = await _read(client, goal_id)
-    assert _detailed(plan) == [1, 2, 3, 4]
+    await _fail_age(plan["planId"], 3, 6)
+    await _fail_age(plan["planId"], 4, 6)
+    plan = await _read(client, goal_id)  # weeks that have not failed first (5-6)
+    assert _detailed(plan) == [1, 2, 5, 6]
+    plan = await _read(client, goal_id)  # then the failed ones, one at a time
+    assert _detailed(plan) == [1, 2, 3, 5, 6]
     assert plan["weeks"][2]["detailFailed"] is False
-    assert ai.call_count == 3  # goal, failed, retry
+    assert ai.call_count == 4  # goal, failed, weeks 5-6, week 3
 
 
 @pytest.mark.parametrize("tamper", [
@@ -166,6 +170,7 @@ async def test_retry_endpoint_details_a_failed_week(client, ai):
 
 async def test_retry_endpoint_answers_502_and_keeps_the_week_failed_when_the_model_fails(client, ai):
     goal_id, plan = await _create(client, ai)
+    await _shift_start(plan["planId"], 30)
     ai.fail = True
     resp = await client.post(f"/plan/{plan['planId']}/weeks/3/detail")
     assert resp.status_code == 502
@@ -217,3 +222,58 @@ async def test_the_prompt_has_actuals_the_current_vdot_and_reported_pain(client,
     section = user.split("Weeks to detail now:", 1)[1].split("\n\n", 1)[0]
     assert section.count("- Week ") == 2  # weeks 3 and 4, the two earliest due
     assert "detail_plan_weeks" in [t["name"] for t in ai.last_tools]
+
+
+async def _fail_age(plan_id, week, minutes):
+    async with get_pool().connection() as conn:
+        await conn.execute(
+            "UPDATE plan_weeks SET detail_failed_at = now() - %s * interval '1 minute'"
+            " WHERE plan_id = %s AND week_number = %s", (minutes, plan_id, week),
+        )
+        await conn.commit()
+
+
+async def test_a_week_that_always_fails_does_not_keep_later_weeks_from_being_detailed(client, ai):
+    goal_id, plan = await _create(client, ai)
+    await _shift_start(plan["planId"], 30)  # weeks 3 to 6 due
+    ai._tamper = lambda a: a["weeks"][0]["workouts"][0].update(distance_km=60.0, segments=[{"intensity": "E", "km": 60.0}])
+    plan = await _read(client, goal_id)
+    assert _detailed(plan) == [1, 2]  # weeks 3-4 failed
+    ai._tamper = None
+    plan = await _read(client, goal_id)  # inside the backoff: weeks 5-6 go, 3-4 wait
+    assert _detailed(plan) == [1, 2, 5, 6]
+    assert [w["weekNumber"] for w in plan["weeks"] if w["detailFailed"]] == [3, 4]
+
+
+async def test_failed_weeks_are_retried_one_at_a_time_after_five_minutes(client, ai):
+    goal_id, plan = await _create(client, ai)
+    await _shift_start(plan["planId"], 30)
+    ai.fail = True
+    await _read(client, goal_id)  # weeks 3-4 failed
+    ai.fail = False
+    calls = ai.call_count
+    await _fail_age(plan["planId"], 3, 4)
+    await _fail_age(plan["planId"], 4, 4)
+    plan = await _read(client, goal_id)  # 3-4 inside the backoff; weeks 5-6 are detailed
+    assert _detailed(plan) == [1, 2, 5, 6] and ai.call_count == calls + 1
+    await _fail_age(plan["planId"], 3, 6)
+    await _fail_age(plan["planId"], 4, 6)
+    plan = await _read(client, goal_id)  # backoff over: one failed week per read
+    assert _detailed(plan) == [1, 2, 3, 5, 6] and ai.call_count == calls + 2
+
+
+async def test_the_manual_retry_ignores_the_backoff(client, ai):
+    goal_id, plan = await _create(client, ai)
+    await _shift_start(plan["planId"], 30)
+    ai.fail = True
+    await _read(client, goal_id)
+    ai.fail = False
+    resp = await client.post(f"/plan/{plan['planId']}/weeks/3/detail")  # failed a moment ago
+    assert resp.status_code == 200 and resp.json()["weeks"][2]["detailed"] is True
+
+
+async def test_retry_endpoint_refuses_a_week_that_is_neither_due_nor_failed(client, ai):
+    _, plan = await _create(client, ai)
+    resp = await client.post(f"/plan/{plan['planId']}/weeks/9/detail")
+    assert resp.status_code == 409
+    assert ai.call_count == 1

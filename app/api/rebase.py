@@ -95,3 +95,6 @@ async def _apply(plans: PlanRepository, plan: dict, goal: dict, fired: dict) -> 
     if changed:
         logger.info("Rebased plan %s (%s): weeks %s", plan["id"], fired["trigger"], [w.week_number for w in changed])
         await plans.log_rebase(plan["id"], fired["trigger"], "applied", fired["through_week"], details)
+    elif fired["through_week"] is not None:
+        # Evaluated, nothing to change: record the week so it is not evaluated on every read, and tell nobody.
+        await plans.log_rebase(plan["id"], fired["trigger"], "applied", fired["through_week"], details, seen=True)

@@ -244,3 +244,18 @@ async def test_the_adherence_rebase_does_not_repeat_until_a_newer_week_completes
     await _read(client, goal_id)
     await _read(client, goal_id)
     assert len(await _rebase_rows()) == 1
+
+
+async def test_an_adherence_trigger_that_changes_no_week_is_recorded_without_a_notice(client, ai, monkeypatch):
+    from types import SimpleNamespace
+    import app.api.rebase as rebase_api
+    goal_id, plan, _ = await _week_four_weeks_in(client, ai, 0.70)
+    monkeypatch.setattr(rebase_api, "rebase_weeks", lambda **kw: [
+        SimpleNamespace(week_number=w["week_number"], weekly_volume_km=w["weekly_volume_km"],
+                        long_run_limit_km=w["long_run_limit_km"]) for w in kw["weeks"]])
+    monkeypatch.setattr(rebase_api, "rebase_reasons", lambda *a, **kw: [])
+    after = await _read(client, goal_id)
+    assert after["rebase"] is None
+    assert await _rebase_rows() == [("adherence", "applied", 4)]
+    await _read(client, goal_id)
+    assert len(await _rebase_rows()) == 1  # not evaluated again until a newer week completes

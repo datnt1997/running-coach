@@ -5,6 +5,7 @@ from psycopg import AsyncConnection
 
 from datetime import date
 
+from app.agent.week_detail import is_due
 from app.ai.client import AIClient
 from app.ai.factory import get_ai_client_dep
 from app.api.strava import get_strava_client
@@ -117,6 +118,11 @@ async def retry_week_detail(
             detail={"error": "week_not_found", "message": "Plan week not found"},
         )
     if not week["detailed"]:
+        if not week["detail_failed"] and not is_due(week, plan["start_date"], today):
+            raise HTTPException(
+                status_code=409,
+                detail={"error": "week_not_due", "message": "This week is not due to be detailed yet."},
+            )
         await db.rollback()
         if not await detail_weeks(db, runner_id, plan, [week_number], ai_client, strava_client, today):
             raise HTTPException(

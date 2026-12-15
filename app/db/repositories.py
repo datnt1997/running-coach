@@ -393,14 +393,16 @@ class PlanRepository:
                 )
 
     async def log_rebase(
-        self, plan_id: UUID, trigger: str, status: str, through_week: int | None, details: dict
+        self, plan_id: UUID, trigger: str, status: str, through_week: int | None, details: dict,
+        seen: bool = False,
     ) -> None:
+        """Log a rebase; `seen` records it as already told (no notice), e.g. an evaluation that changed nothing."""
         async with self.conn.cursor() as cur:
             await cur.execute(
-                "INSERT INTO plan_rebases (plan_id, runner_id, trigger, status, through_week, details)"
-                " SELECT tp.id, tp.runner_id, %s, %s, %s, %s FROM training_plans tp"
+                "INSERT INTO plan_rebases (plan_id, runner_id, trigger, status, through_week, details, seen_at)"
+                " SELECT tp.id, tp.runner_id, %s, %s, %s, %s, CASE WHEN %s THEN now() END FROM training_plans tp"
                 " WHERE tp.id = %s AND tp.runner_id = %s",
-                (trigger, status, through_week, Jsonb(details), plan_id, self.runner_id),
+                (trigger, status, through_week, Jsonb(details), seen, plan_id, self.runner_id),
             )
             if cur.rowcount != 1:
                 raise LookupError("Plan not found for this runner")
@@ -453,12 +455,12 @@ class PlanRepository:
                 f"""
                 SELECT week_number, phase, weekly_volume_km, long_run_limit_km, kind,
                        detailed_at IS NOT NULL AS detailed, detailed_at,
-                       detail_failed_at IS NOT NULL AS detail_failed,
+                       detail_failed_at IS NOT NULL AS detail_failed, detail_failed_at,
                        {_REDO_WAITING} AND {_REDO_DUE} AS redo_pending,
                        {_REDO_WAITING} AND NOT {_REDO_DUE} AS redo_failed
                 FROM plan_weeks WHERE plan_id = %s AND runner_id = %s
                 UNION ALL
-                SELECT ws.week_number, min(ws.phase), NULL, NULL, NULL, true, NULL, false, false, false
+                SELECT ws.week_number, min(ws.phase), NULL, NULL, NULL, true, NULL, false, NULL, false, false
                 FROM workout_sessions ws JOIN training_plans tp ON tp.id = ws.plan_id
                 WHERE ws.plan_id = %s AND tp.runner_id = %s
                   AND NOT EXISTS (SELECT 1 FROM plan_weeks pw
