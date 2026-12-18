@@ -7,13 +7,12 @@ from datetime import date, datetime, timedelta, timezone
 from app.agent.plan_chat import _activities_block
 from app.agent.planner import log_intensity_breaches, log_volume_breaches, parse_detailed_weeks
 from app.agent.skeleton import week_start
-from app.agent.prompt import SYSTEM_PROMPT, _availability_lines, zones_line
+from app.agent.prompt import SYSTEM_PROMPT, _availability_lines, training_paces_line, zones_line
 from app.agent.validation import KM_TOLERANCE
 from app.hr_zones import profile_zones
 from app.i18n import get_language, language_instruction
 from app.models.goal import GoalRequest
 from app.models.plan import PlanResponse, PlanWeek, WorkoutSession
-from app.vdot import format_pace, training_paces
 
 DETAIL_AHEAD_DAYS = 7  # the current week and the next one: a week is due once it starts within this many days
 MAX_WEEKS_PER_CALL = 2  # a catch-up never asks for more: one bad call can fail at most this many weeks
@@ -80,7 +79,6 @@ def build_detail_messages(
     runner_messages: list[str],
     facts: list[dict],
 ) -> list[dict]:
-    paces = training_paces(goal.vdot)
     zones = profile_zones(profile)
     reported = "\n".join(f"- {m}" for m in runner_messages) or "- Nothing."
     remembered = "\n".join(f"- {f['text']}" for f in facts) or "- Nothing yet."
@@ -92,11 +90,7 @@ def build_detail_messages(
         f"- Target finish time: {goal.target_time}\n"
         f"- Race date: {goal.race_date.isoformat()}\n"
         f"- Current VDOT (Daniels): {goal.vdot:g}. Calibrate everything from it, not from earlier weeks\n"
-        "- Training paces per km: "
-        f"easy {format_pace(paces['easy_fast'])}-{format_pace(paces['easy_slow'])}, "
-        f"marathon {format_pace(paces['marathon'])}, "
-        f"threshold {format_pace(paces['threshold'])}, "
-        f"interval {format_pace(paces['interval'])}\n"
+        f"{training_paces_line(goal.vdot)}"
         f"{zones_line(profile)}"
         "- Weekly availability (hard limits, per weekday):\n"
         f"{_availability_lines(goal)}\n"

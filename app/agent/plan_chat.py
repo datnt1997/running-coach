@@ -12,7 +12,7 @@ from app.agent.validation import (
 )
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_for_bpm, zone_range_text
 from app.i18n import language_instruction
-from app.segments import strides_text
+from app.segments import extras_text
 from app.vdot import format_pace, training_paces
 
 HISTORY_LIMIT = 20  # messages sent verbatim each turn
@@ -53,6 +53,9 @@ METHOD
 - When asked what to run, give the workout type, distance, pace zone, HR target and target paces exactly \
 as the PLAN lists them. Quote paces only from the PLAN and its TRAINING PACES; never derive a pace from a \
 heart-rate zone.
+- In the PLAN, 'pace zone' is the heart-rate zone label saved with the workout in the Plan, not a pace; \
+'HR target' is the heart-rate zone for that workout type, the one the app judges Adherence against. Give both \
+as listed; when the two differ, tell the runner to follow the HR target.
 - Show training plans and weekly schedules as tables.
 - The Goal's race, target time and date can only change by starting a new Goal; say so if asked.
 
@@ -222,25 +225,20 @@ def _paces_lines(vdot: float | None, paces: dict[str, str]) -> list[str]:
         f"- TRAINING PACES for the Goal's current VDOT {float(vdot):g}, computed by the app: "
         + "; ".join(f"{intensity} {pace}" for intensity, pace in paces.items()),
         "  E, M, T, I and R are intensities (the letters on segments); Z1-Z5 are heart-rate zones, not paces. "
-        "If a note or pace zone below shows a different pace, the paces here are the current ones.",
+        "A different training pace in a note or pace zone below is out of date: the paces here are the current ones.",
+        "  A goal pace or race pace written in a note is deliberate, not out of date: it is the target for the part "
+        "of the run the note describes, and the computed pace applies to the rest of the run. When a session shows "
+        "both, say which pace is for which part.",
     ]
 
 
-def _run_text(w: dict, paces: dict[str, str]) -> str:
-    """What follows a workout's distance: its segments or own target pace, and its strides."""
-    out, segments = "", w.get("segments")
-    if segments:
-        parts = (
-            f"{s['intensity']} {s['km']:g} km" + (f" @ {paces[s['intensity']]}" if s["intensity"] in paces else "")
-            for s in segments
-        )
-        out = f" [{', '.join(parts)}]"
-    if w.get("strides"):
-        out += f" + strides ({strides_text()})"
+def _paces_and_extras(w: dict, paces: dict[str, str]) -> str:
+    """What follows a workout's distance: its own target pace (only without segments, which carry theirs),
+    then its segments and strides. The pace comes before strides so it is not read as the strides pace."""
+    segments = w.get("segments")
     intensity = _TYPE_INTENSITY.get(w["workout_type"].strip().lower())
-    if not segments and intensity in paces:
-        out += f", target pace {intensity} {paces[intensity]}"
-    return out
+    own = f", target pace {intensity} {paces[intensity]}" if not segments and intensity in paces else ""
+    return own + extras_text(segments, w.get("strides"), paces)
 
 
 def _plan_block(
@@ -287,7 +285,7 @@ def _plan_block(
         d = _workout_date(plan, w)
         when = f"{w['day_of_week']} {d.isoformat()}" if d else w["day_of_week"]
         lines.append(
-            f"  {when}: {w['workout_type']} {km:.1f} km{_run_text(w, paces)}, {zone}{note}"
+            f"  {when}: {w['workout_type']} {km:.1f} km{_paces_and_extras(w, paces)}, {zone}{note}"
         )
     outline_until(float("inf"))
     return "\n".join(lines)

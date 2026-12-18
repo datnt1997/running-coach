@@ -509,6 +509,35 @@ async def test_the_prompt_states_the_paces_of_the_goals_current_vdot(client, cha
     assert "T 4:38/km" in plan and T_PACE not in plan
 
 
+async def test_the_prompt_says_which_of_the_two_heart_rate_zones_to_follow(client, chat_ai, seeded_plan):
+    await client.put("/profile", json={"maxHr": 190, "restingHr": 50})
+    await _sql("UPDATE workout_sessions SET pace_zone = 'Z3' WHERE plan_id = %s", seeded_plan["plan_id"])
+    await _say(client, "Hôm nay chạy gì?")
+    system = _prompt_text(chat_ai.calls[-1], "system")
+    line = _workout_line(system, "easy")
+    assert "pace zone Z3" in line and "HR target Z2 (138-153 bpm)" in line
+    assert "'pace zone' is the heart-rate zone label saved with the workout in the Plan, not a pace" in system
+    assert "'HR target' is the heart-rate zone for that workout type, the one the app judges Adherence against" in system
+    assert "when the two differ, tell the runner to follow the HR target" in system
+
+
+async def test_a_goal_or_race_pace_in_a_note_is_not_called_out_of_date(client, chat_ai, seeded_plan):
+    await _sql(
+        "UPDATE workout_sessions SET notes = '4 km at goal pace 5:20' WHERE plan_id = %s", seeded_plan["plan_id"],
+    )
+    plan = await _plan_prompt(client, chat_ai)
+    assert "5:20" in _workout_line(plan, "easy")
+    assert "A goal pace or race pace written in a note is deliberate, not out of date" in plan
+    assert "it is the target for the part of the run the note describes" in plan
+    assert "the computed pace applies to the rest of the run" in plan
+
+
+async def test_the_target_pace_of_a_run_comes_before_its_strides(client, chat_ai, seeded_plan):
+    await _sql("UPDATE workout_sessions SET strides = true WHERE plan_id = %s", seeded_plan["plan_id"])
+    line = _workout_line(await _plan_prompt(client, chat_ai), "easy")
+    assert f"8.0 km, target pace E {E_PACE} + strides (6 x 20 s strides, 50 s recovery), pace zone Z2" in line
+
+
 def test_a_goal_without_a_vdot_gets_no_invented_paces():
     # The column is NOT NULL today; the prompt still copes without one.
     today = date.today()
