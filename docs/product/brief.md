@@ -46,18 +46,18 @@ month on AI and hosting together, since only I use it.
 
 ## 2. Delegation plan
 
-One row per toolkit capability (names to be taken from the course).
+One row per toolkit capability.
 Mode: Automation (AI does, I check), Augmentation (we work together),
 Agency (AI acts inside boundaries I set).
 
-| Capability | Mode | What I keep for myself |
-|---|---|---|
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
+| Capability | Mode | What AI does | What I keep for myself |
+|---|---|---|---|
+| Empathy | Augmentation | Researches, asks questions, pushes back | Using the app for real, talking to runners |
+| Design | Augmentation | Proposes options and tests | How the coach behaves, e.g. warn or refuse |
+| Architecture | Augmentation | Compares options and trade-offs | The choice, above all one that is hard to reverse |
+| Implement | Automation | Writes code and tests from an issue | Reviewing the PR, trying it |
+| Judgement | Augmentation | Runs evals, reviews code, points out faults | Whether the coach's advice is right and safe for my body |
+| Shipping | Automation | Runs checks, drafts the PR and changelog | Merge, deploy, when it is good enough to use |
 
 ## 3. Acceptance tests (5 to 7)
 
