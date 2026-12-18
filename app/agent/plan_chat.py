@@ -12,7 +12,8 @@ from app.agent.validation import (
 )
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_for_bpm, zone_range_text
 from app.i18n import language_instruction
-from app.segments import extras_text
+from app.segments import strides_text
+from app.vdot import format_pace, training_paces
 
 HISTORY_LIMIT = 20  # messages sent verbatim each turn
 SUMMARY_BATCH = 10  # older messages wait until this many can be folded into the Rolling summary at once
@@ -49,6 +50,9 @@ TONE
 METHOD
 - For every session you prescribe, state the target heart-rate zone and the physiological purpose \
 (aerobic or anaerobic, and why the session exists).
+- When asked what to run, give the workout type, distance, pace zone, HR target and target paces exactly \
+as the PLAN lists them. Quote paces only from the PLAN and its TRAINING PACES; never derive a pace from a \
+heart-rate zone.
 - Show training plans and weekly schedules as tables.
 - The Goal's race, target time and date can only change by starting a new Goal; say so if asked.
 
@@ -187,6 +191,58 @@ def _week_limits(goal: dict, plan: dict, weekly_volumes: dict[int, float]) -> di
     return out
 
 
+# The intensity of a run without segments, by workout type.
+_TYPE_INTENSITY = {
+    "easy": "E", "long": "E", "recovery": "E", "shakeout": "E",
+    "marathon_pace": "M", "marathon": "M",
+    "tempo": "T", "threshold": "T",
+    "interval": "I", "intervals": "I",
+    "repetition": "R", "repetitions": "R", "reps": "R",
+}
+
+
+def _intensity_paces(vdot: float | None) -> dict[str, str]:
+    """{"E": "5:55-6:38/km", "M": ...} for the Goal's VDOT, empty without one."""
+    if not vdot:
+        return {}
+    p = training_paces(float(vdot))
+    return {
+        "E": f"{format_pace(p['easy_fast'])}-{format_pace(p['easy_slow'])}/km",
+        "M": f"{format_pace(p['marathon'])}/km",
+        "T": f"{format_pace(p['threshold'])}/km",
+        "I": f"{format_pace(p['interval'])}/km",
+        "R": f"{format_pace(p['repetition'])}/km",
+    }
+
+
+def _paces_lines(vdot: float | None, paces: dict[str, str]) -> list[str]:
+    if not paces:
+        return ["- TRAINING PACES: unavailable (the Goal has no VDOT); give no pace numbers."]
+    return [
+        f"- TRAINING PACES for the Goal's current VDOT {float(vdot):g}, computed by the app: "
+        + "; ".join(f"{intensity} {pace}" for intensity, pace in paces.items()),
+        "  E, M, T, I and R are intensities (the letters on segments); Z1-Z5 are heart-rate zones, not paces. "
+        "If a note or pace zone below shows a different pace, the paces here are the current ones.",
+    ]
+
+
+def _run_text(w: dict, paces: dict[str, str]) -> str:
+    """What follows a workout's distance: its segments or own target pace, and its strides."""
+    out, segments = "", w.get("segments")
+    if segments:
+        parts = (
+            f"{s['intensity']} {s['km']:g} km" + (f" @ {paces[s['intensity']]}" if s["intensity"] in paces else "")
+            for s in segments
+        )
+        out = f" [{', '.join(parts)}]"
+    if w.get("strides"):
+        out += f" + strides ({strides_text()})"
+    intensity = _TYPE_INTENSITY.get(w["workout_type"].strip().lower())
+    if not segments and intensity in paces:
+        out += f", target pace {intensity} {paces[intensity]}"
+    return out
+
+
 def _plan_block(
     goal: dict | None, plan: dict | None, zones: list[dict] | None, weekly_volumes: dict[int, float] | None = None,
 ) -> str:
@@ -197,6 +253,8 @@ def _plan_block(
         f"- Goal: {goal['distance']} in {goal['target_time']}, race date {goal['race_date']}",
         f"- Plan starts {plan['start_date']}, {plan['total_weeks']} weeks. {plan['summary']}",
     ]
+    paces = _intensity_paces(goal.get("vdot"))
+    lines += _paces_lines(goal.get("vdot"), paces)
     limits = _week_limits(goal, plan, weekly_volumes or {})
     outline = sorted(
         (w for w in plan.get("weeks") or [] if not w["detailed"]), key=lambda w: w["week_number"], reverse=True,
@@ -221,19 +279,15 @@ def _plan_block(
             lines.append(f"Week {week} ({w['phase']}): Weekly volume {volume} km, Long run limit about {long_run} km")
             lines.append(f"  Intensity limits per session: {intensity_limits_text(volume)}")
         target = target_zone(w["workout_type"], zones)
+        zone = f"pace zone {w['pace_zone']}" if w["pace_zone"] else "no pace zone"
         if target:
-            label = f"Z{target['minZone']}" if target["minZone"] == target["maxZone"] else (
-                f"Z{target['minZone']}-Z{target['maxZone']}"
-            )
-            zone = f"{label} ({target['min']}-{target['max']} bpm)"
-        else:
-            zone = w["pace_zone"] or "no HR target"
+            zone += f", HR target {_zone_label(target)}"
         km = float(w["distance_km"]) if w["distance_km"] is not None else 0.0
         note = f" - {w['notes']}" if w.get("notes") else ""
         d = _workout_date(plan, w)
         when = f"{w['day_of_week']} {d.isoformat()}" if d else w["day_of_week"]
         lines.append(
-            f"  {when}: {w['workout_type']} {km:.1f} km{extras_text(w.get('segments'), w.get('strides'))}, {zone}{note}"
+            f"  {when}: {w['workout_type']} {km:.1f} km{_run_text(w, paces)}, {zone}{note}"
         )
     outline_until(float("inf"))
     return "\n".join(lines)
