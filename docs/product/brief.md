@@ -91,5 +91,32 @@ Each one must be concrete enough that a stranger can judge pass or fail.
 - What goes wrong for them with a web plan plus a general AI chat? Not yet known.
 - Do their target times fall inside the supported range (HM 1:44:00 or slower,
   FM 3:59:00 or slower)? Experienced runners may be faster.
-- The mission says "a single user" and lists multi-user as out of scope, but the app
-  has sign-in with an email allowlist and data owned per runner. Who is it for now?
+- Decided (2026-12-18): me first, then many people if it works well for me. The
+  mission still says "a single user" and lists multi-user as out of scope.
+- Blocker to resolve: Strava's API Policy 5.3 (effective 2026-06-01) forbids using
+  Strava data in the operation of an AI application, including putting it in a
+  context window. No personal-use exception was found there; only Strava's own MCP
+  is excluded. The app sends Strava API data to an AI model. See
+  https://www.strava.com/legal/api_policy
+  These terms are the latest and override Strava's 2024 announcement that coaching
+  platforms were still allowed: plan on the app not using Strava API data with AI.
+- Replacement for my own use: Garmin's Personal API (own data, JSON and FIT, pull
+  only; https://developer.garmin.com/gc-developer-program/overview/). Its
+  Supplemental Terms (updated 2026-10-01) allow apps I develop or run for my own
+  use, forbid sharing the key, and say nothing about AI. They supplement the Garmin
+  Terms of Use. Many users would need Garmin's business programme.
+- My observation (2026-12-18): serious trainers around me use Garmin or COROS;
+  Suunto and Apple Watch are rare. So two connectors, Garmin first. COROS access
+  and terms are not verified.
+
+## Roadmap (decided 2026-12-18)
+
+1. Now: build for myself on Garmin's Personal API, and stop sending Strava API data
+   to AI. Meanwhile Gemini with Strava's official MCP stays allowed for me.
+2. After 1-2 months of real use: do I still open the app after each run? If not, it
+   stays a personal tool.
+3. If so: let a few runners I know try it by uploading FIT files.
+4. Only when someone puts up with that, or is willing to pay: set up a legal entity
+   and apply to Garmin (and COROS) for business access. No company or application
+   before then.
+
