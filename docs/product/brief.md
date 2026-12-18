@@ -31,7 +31,9 @@ consistently and injury-free."
 
 ### What does a great solution feel like to use?
 
-My answer:
+My answer: when I ask, it fetches my latest activity itself and analyses it, with
+no screenshots (what I like most today). It never gives me the wrong workout and never forgets what I
+told it before (what annoys me today).
 
 ### What are the real constraints?
 
@@ -39,7 +41,8 @@ Budget, running cost per runner, devices, Strava access, language, privacy.
 
 From the repo: Vietnamese first; activity data comes from Strava.
 
-My answer:
+My answer: I ask the coach from my computer. I will spend at most 500,000 VND a
+month on AI and hosting together, since only I use it.
 
 ## 2. Delegation plan
 
@@ -68,9 +71,13 @@ Each one must be concrete enough that a stranger can judge pass or fail.
    or R running. This is my preference; Daniels allows back-to-back Q days.
 2. Three Quality days in a row are always refused, even when I ask for them,
    including across two Plan weeks (e.g. Saturday, Sunday, Monday).
-3.
-4.
-5.
+3. After an interval session I ask the coach and get comments on each rep (pace
+   against the target) and on the session as a whole, with no screenshots or typed
+   numbers.
+4. I confirm a fact (an injury, a busy day), open the coach again 30 days later,
+   and its plan and answers still respect it without my repeating it.
+5. When I ask what to run today, the coach gives the same workout type, distance,
+   pace zone and heart rate zone as the saved Plan.
 
 ## Open questions
 
