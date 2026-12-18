@@ -553,3 +553,41 @@ def test_a_goal_without_a_vdot_gets_no_invented_paces():
     assert "TRAINING PACES: unavailable" in part
     assert "/km" not in part and "target pace" not in part
     assert "[E 2 km, T 6 km], pace zone Z4" in part
+
+
+async def _reply_text(client):
+    response = await _say(client, "Hôm nay chạy gì?")
+    return response.json()["messages"][-1]["content"]
+
+
+async def test_a_reply_with_listed_paces_is_stored_without_a_second_call(client, chat_ai, seeded_plan):
+    chat_ai.scripted = [f"Chạy E {E_PACE}. Pace mục tiêu 5:41/km."]
+    assert await _reply_text(client) == f"Chạy E {E_PACE}. Pace mục tiêu 5:41/km."
+    assert len(chat_ai.chat_calls) == 1
+
+
+async def test_a_wrong_pace_is_sent_back_to_the_model_to_correct(client, chat_ai, seeded_plan):
+    chat_ai.scripted = ["Chạy 4:00/km.", f"Chạy E {E_PACE}."]
+    assert await _reply_text(client) == f"Chạy E {E_PACE}."
+    previous, correction = chat_ai.chat_calls[-1][-2:]
+    assert previous == {"role": "assistant", "content": "Chạy 4:00/km."}
+    assert correction["role"] == "user" and "4:00" in correction["content"]
+
+
+async def test_a_pace_that_stays_wrong_is_flagged_to_the_runner(client, chat_ai, seeded_plan):
+    chat_ai.scripted = ["Chạy 4:00/km.", "Chạy 4:10/km."]
+    text = await _reply_text(client)
+    assert text.startswith("Chạy 4:10/km.\n\n⚠️") and "4:10/km" in text.split("⚠️")[1]
+    assert len(chat_ai.chat_calls) == 2
+
+
+async def test_a_failed_correction_keeps_the_first_reply_with_the_warning(client, chat_ai, seeded_plan):
+    chat_ai.scripted = ["Chạy 4:00/km.", ""]
+    text = await _reply_text(client)
+    assert text.startswith("Chạy 4:00/km.\n\n⚠️")
+
+
+async def test_an_earlier_wrong_reply_does_not_make_its_pace_allowed(client, chat_ai, seeded_plan):
+    chat_ai.scripted = ["Chạy 4:00/km.", "Chạy 4:00/km.", "Chạy 4:00/km.", "Chạy chậm thôi."]
+    await _reply_text(client)
+    assert await _reply_text(client) == "Chạy chậm thôi."

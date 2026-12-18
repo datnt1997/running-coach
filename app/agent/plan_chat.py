@@ -31,6 +31,17 @@ Drop greetings and small talk. Never invent anything. Keep the runner's language
 Plain text, at most 300 words; reply with the summary only."""
 
 
+def build_pace_correction(messages: list[dict], reply: str, paces: list[str]) -> list[dict]:
+    """The same turn plus the model's reply and a request to restate it without the paces it was not given."""
+    ask = (
+        "APP CHECK (not from the runner): your reply states pace(s) "
+        + ", ".join(f"{p}/km" for p in paces)
+        + " that appear nowhere in the data you were given. Write the reply again, in the same language, "
+        "quoting only listed paces and keeping any [[...]] marker lines. Do not mention this check."
+    )
+    return messages + [{"role": "assistant", "content": reply}, {"role": "user", "content": ask}]
+
+
 def build_summary_messages(previous: str | None, messages: list[dict]) -> list[dict]:
     """Prompt asking the model to fold `messages` into the previous Rolling summary."""
     transcript = "\n".join(f"{m['role']}: {m['content']}" for m in messages)
@@ -52,7 +63,7 @@ METHOD
 (aerobic or anaerobic, and why the session exists).
 - When asked what to run, give the workout type, distance, pace zone, HR target and target paces exactly \
 as the PLAN lists them. Quote paces only from the PLAN and its TRAINING PACES; never derive a pace from a \
-heart-rate zone.
+heart-rate zone. Write every pace as m:ss/km.
 - In the PLAN, 'pace zone' is the heart-rate zone label saved with the workout in the Plan, not a pace; \
 'HR target' is the heart-rate zone for that workout type, the one the app judges Adherence against. Give both \
 as listed; when the two differ, tell the runner to follow the HR target.
