@@ -111,8 +111,9 @@ Each one must be concrete enough that a stranger can judge pass or fail.
 
 ## Roadmap (decided 2026-12-18)
 
-1. Now: build for myself on Garmin's Personal API, and stop sending Strava API data
-   to AI. Meanwhile Gemini with Strava's official MCP stays allowed for me.
+1. Now: build for myself, keeping the Strava API for its webhook. I know this is
+   against Strava API Policy 5.3 even with one user and no money, and that Strava
+   can cut my access or claim against me. Only my own data goes through it.
 2. After 1-2 months of real use: do I still open the app after each run? If not, it
    stays a personal tool.
 3. If so: let a few runners I know try it by uploading FIT files.
