@@ -45,6 +45,8 @@ def race_time_for_vdot(vdot: float, distance_m: float) -> float:
 # pace rises from 78% at VDOT 30 to 82.5% at VDOT 60, so it is interpolated.
 _EASY_SLOW, _EASY_FAST = 0.63, 0.73
 _THRESHOLD, _INTERVAL = 0.88, 0.973
+# Repetition pace is the runner's current 1500 m (or mile) race pace (p. 140 and p. 355), not a share of VO2max.
+_REPETITION_RACE_M = 1500
 _MARATHON_SHARE = ((30, 0.778), (40, 0.802), (50, 0.817), (60, 0.825))
 
 
@@ -67,7 +69,7 @@ def _seconds_per_km(vdot: float, share: float) -> int:
 def training_paces(vdot: float) -> dict[str, int]:
     """Daniels training paces for a VDOT, in whole seconds per km.
 
-    Keys: easy_fast, easy_slow (the E range), marathon, threshold, interval.
+    Keys: easy_fast, easy_slow (the E range), marathon, threshold, interval, repetition.
     """
     if vdot <= 0:
         raise ValueError("vdot must be positive")
@@ -77,6 +79,7 @@ def training_paces(vdot: float) -> dict[str, int]:
         "marathon": _seconds_per_km(vdot, _marathon_share(vdot)),
         "threshold": _seconds_per_km(vdot, _THRESHOLD),
         "interval": _seconds_per_km(vdot, _INTERVAL),
+        "repetition": round(race_time_for_vdot(vdot, _REPETITION_RACE_M) / _REPETITION_RACE_M * 1000),
     }
 
 

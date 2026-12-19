@@ -135,6 +135,18 @@ def _week_line(week) -> str:
     )
 
 
+def training_paces_line(vdot: float) -> str:
+    """The paces line of the plan-generation and week-detail prompts."""
+    paces = training_paces(vdot)
+    return (
+        "- Training paces per km: "
+        f"easy {format_pace(paces['easy_fast'])}-{format_pace(paces['easy_slow'])}, "
+        f"marathon {format_pace(paces['marathon'])}, "
+        f"threshold {format_pace(paces['threshold'])}, "
+        f"interval {format_pace(paces['interval'])}\n"
+    )
+
+
 def build_user_prompt(
     goal: GoalRequest,
     today: date | None = None,
@@ -147,14 +159,9 @@ def build_user_prompt(
     weeks_until_race = _weeks_until_race(goal.race_date, today)
     distance_label = goal.distance.replace("_", " ").title()
     injury = goal.injury_history or "none reported"
-    paces = training_paces(goal.vdot)
     vdot_line = (
         f"- VDOT (Daniels): {goal.vdot:g}. Use it to calibrate weekly load\n"
-        "- Training paces per km: "
-        f"easy {format_pace(paces['easy_fast'])}-{format_pace(paces['easy_slow'])}, "
-        f"marathon {format_pace(paces['marathon'])}, "
-        f"threshold {format_pace(paces['threshold'])}, "
-        f"interval {format_pace(paces['interval'])}\n"
+        f"{training_paces_line(goal.vdot)}"
         f"- Current running: {goal.weekly_km:g} km per week, "
         f"longest recent run {goal.longest_run_km:g} km\n"
     )

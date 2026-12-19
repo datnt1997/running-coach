@@ -8,8 +8,10 @@ from psycopg import AsyncConnection
 from pydantic import BaseModel, field_validator
 
 from app.agent.plan_chat import (
-    HISTORY_LIMIT, MAX_FOLD_BATCH, MAX_FOLDS_PER_TURN, MAX_SUMMARY_CHARS, MAX_VERBATIM, SUMMARY_BATCH, build_messages, build_summary_messages, split_proposal,
+    HISTORY_LIMIT, MAX_FOLD_BATCH, MAX_FOLDS_PER_TURN, MAX_SUMMARY_CHARS, MAX_VERBATIM, SUMMARY_BATCH, build_messages, build_pace_correction,
+    build_summary_messages, split_proposal,
 )
+from app.agent.pace_check import goal_pace, unknown_paces
 from app.ai.client import AIClient
 from app.agent.plan_edits import recent_edits_block, split_edit_request
 from app.ai.factory import get_chat_ai_client_dep, get_plan_edit_ai_client_dep
@@ -18,6 +20,7 @@ from app.api.profile_facts import fact_out
 from app.api.recent_activities import recent_activities
 from app.api.strava import get_strava_client
 from app.auth import require_runner
+from app.i18n import pace_warning
 from app.timezone import runner_today
 from app.db.connection import get_db
 from app.db.repositories import (
@@ -126,6 +129,39 @@ async def _outs(db: AsyncConnection, runner_id: UUID, rows: list[dict]) -> list[
     return [_out(r, edits) for r in rows]
 
 
+async def _ask(ai_client: AIClient, prompt: list[dict]) -> tuple[str, str | None, str | None]:
+    """One model call: the visible reply, the fact it proposes to remember and the Plan edit it asks for."""
+    response = await ai_client.generate(prompt)
+    content, proposed_fact = split_proposal(response.content)
+    content, edit_request = split_edit_request(content)
+    if not content:
+        raise ValueError("empty reply")
+    return content, proposed_fact, edit_request
+
+
+async def _check_paces(
+    ai_client: AIClient, prompt: list[dict], summary: str | None, goal: dict | None,
+    answer: tuple[str, str | None, str | None],
+) -> tuple[str, str | None, str | None]:
+    """Ask once for a correction when the reply states a pace the model was not given; warn if one remains."""
+    # Only the app's data and the runner's words count: earlier replies and their summary are the model's own.
+    given = [m["content"].replace(summary, "") if summary else m["content"] for m in prompt if m["role"] != "assistant"]
+    given.append(goal_pace(goal) or "")
+    bad = unknown_paces(answer[0], given)
+    if not bad:
+        return answer
+    logger.warning("Plan chat reply states paces it was not given: %s", bad)
+    try:
+        answer = await _ask(ai_client, build_pace_correction(prompt, answer[0], bad))
+    except Exception:
+        logger.exception("Plan chat pace correction failed")
+    bad = unknown_paces(answer[0], given)
+    if not bad:
+        return answer
+    logger.warning("Plan chat reply still states paces it was not given: %s", bad)
+    return (f"{answer[0]}\n\n{pace_warning(bad)}", answer[1], answer[2])
+
+
 async def _reply(
     db: AsyncConnection, runner_id: UUID, ai_client: AIClient, answering: UUID, strava_client: StravaClient,
     edit_ai: AIClient, today: date,
@@ -150,16 +186,14 @@ async def _reply(
     await db.commit()
 
     try:
-        response = await ai_client.generate(
-            build_messages(
-                profile, goal, plan, history, facts=facts, declined=declined, summary=summary, activities=activities,
-                edits=edits_block, today=today, weekly_volumes=volumes,
-            )
+        prompt = build_messages(
+            profile, goal, plan, history, facts=facts, declined=declined, summary=summary, activities=activities,
+            edits=edits_block, today=today, weekly_volumes=volumes,
         )
-        content, proposed_fact = split_proposal(response.content)
-        content, edit_request = split_edit_request(content)
-        if not content:
-            raise ValueError("empty reply")
+        content, proposed_fact, edit_request = await _ask(ai_client, prompt)
+        content, proposed_fact, edit_request = await _check_paces(
+            ai_client, prompt, summary, goal, (content, proposed_fact, edit_request)
+        )
     except Exception:
         logger.exception("Plan chat AI call failed")
         raise HTTPException(status_code=502, detail="The coach could not answer. Try again.")

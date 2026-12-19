@@ -1,5 +1,6 @@
 """Plan chat: one persistent conversation per Runner, through the HTTP API."""
 import asyncio
+from datetime import date
 
 import pytest_asyncio
 
@@ -445,3 +446,148 @@ async def test_the_prompt_outlines_skeleton_weeks_and_states_the_rule(client, ch
     assert "Week 2 (build): not detailed yet, Weekly volume 33.0 km, Long run limit about 10.0 km" in plan_part
     assert "Week 1 (" in plan_part and "Week 1 (base): not detailed" not in plan_part
     assert "not detailed yet" in system[:system.index("PLAN (current")]  # the rule is in the fixed prompt
+
+
+# ---- Pace zone, heart-rate target and target paces (#92) ----
+
+# Paces of the seeded Goal (VDOT 40): E, M, T, I from Daniels Table 5.2 within 2 s, R the 1500 m race pace.
+E_PACE, M_PACE, T_PACE, I_PACE, R_PACE = "5:55-6:38/km", "5:29/km", "5:06/km", "4:42/km", "4:23/km"
+
+
+async def _sql(statement, *params):
+    from app.db.connection import get_pool
+
+    async with get_pool().connection() as conn:
+        await conn.execute(statement, params)
+
+
+async def _plan_prompt(client, chat_ai):
+    await _say(client, "Hôm nay chạy gì?")
+    system = _prompt_text(chat_ai.calls[-1], "system")
+    return system[system.index("PLAN (current"):system.index("RECENT ACTIVITIES")]
+
+
+def _workout_line(plan_part, workout_type):
+    return next(line for line in plan_part.splitlines() if f": {workout_type} " in line)
+
+
+async def test_a_workout_lists_its_pace_zone_and_heart_rate_target(client, chat_ai, seeded_plan):
+    await client.put("/profile", json={"maxHr": 190, "restingHr": 50})
+    line = _workout_line(await _plan_prompt(client, chat_ai), "easy")
+    assert "8.0 km" in line
+    assert "pace zone Z2" in line
+    assert "HR target Z2 (138-153 bpm)" in line
+
+
+async def test_each_segment_and_run_carries_its_target_pace(client, chat_ai, seeded_plan):
+    await _sql(
+        "INSERT INTO workout_sessions (plan_id, week_number, phase, day_of_week, workout_type, distance_km, pace_zone,"
+        " segments) VALUES (%s, 2, 'base', 'Tue', 'tempo', 8.0, 'Z4',"
+        ' \'[{"intensity": "E", "km": 2}, {"intensity": "T", "km": 4}, {"intensity": "R", "km": 2}]\')',
+        seeded_plan["plan_id"],
+    )
+    plan = await _plan_prompt(client, chat_ai)
+    tempo = _workout_line(plan, "tempo")
+    assert f"[E 2 km @ {E_PACE}, T 4 km @ {T_PACE}, R 2 km @ {R_PACE}]" in tempo
+    assert "pace zone Z4" in tempo
+    # A run without segments takes the pace of its type.
+    assert f"target pace E {E_PACE}" in _workout_line(plan, "easy")
+
+
+async def test_without_heart_rate_zones_the_pace_information_is_still_there(client, chat_ai, seeded_plan):
+    line = _workout_line(await _plan_prompt(client, chat_ai), "easy")
+    assert "HR target" not in line and "bpm" not in line
+    assert "pace zone Z2" in line and f"target pace E {E_PACE}" in line
+
+
+async def test_the_prompt_states_the_paces_of_the_goals_current_vdot(client, chat_ai, seeded_plan):
+    plan = await _plan_prompt(client, chat_ai)
+    assert f"E {E_PACE}; M {M_PACE}; T {T_PACE}; I {I_PACE}; R {R_PACE}" in plan
+
+    await _sql("UPDATE user_goals SET vdot = 45 WHERE id = %s", seeded_plan["goal_id"])
+    plan = await _plan_prompt(client, chat_ai)
+    assert "T 4:38/km" in plan and T_PACE not in plan
+
+
+async def test_the_prompt_says_which_of_the_two_heart_rate_zones_to_follow(client, chat_ai, seeded_plan):
+    await client.put("/profile", json={"maxHr": 190, "restingHr": 50})
+    await _sql("UPDATE workout_sessions SET pace_zone = 'Z3' WHERE plan_id = %s", seeded_plan["plan_id"])
+    await _say(client, "Hôm nay chạy gì?")
+    system = _prompt_text(chat_ai.calls[-1], "system")
+    line = _workout_line(system, "easy")
+    assert "pace zone Z3" in line and "HR target Z2 (138-153 bpm)" in line
+    assert "'pace zone' is the heart-rate zone label saved with the workout in the Plan, not a pace" in system
+    assert "'HR target' is the heart-rate zone for that workout type, the one the app judges Adherence against" in system
+    assert "when the two differ, tell the runner to follow the HR target" in system
+
+
+async def test_a_goal_or_race_pace_in_a_note_is_not_called_out_of_date(client, chat_ai, seeded_plan):
+    await _sql(
+        "UPDATE workout_sessions SET notes = '4 km at goal pace 5:20' WHERE plan_id = %s", seeded_plan["plan_id"],
+    )
+    plan = await _plan_prompt(client, chat_ai)
+    assert "5:20" in _workout_line(plan, "easy")
+    assert "A goal pace or race pace written in a note is deliberate, not out of date" in plan
+    assert "it is the target for the part of the run the note describes" in plan
+    assert "the computed pace applies to the rest of the run" in plan
+
+
+async def test_the_target_pace_of_a_run_comes_before_its_strides(client, chat_ai, seeded_plan):
+    await _sql("UPDATE workout_sessions SET strides = true WHERE plan_id = %s", seeded_plan["plan_id"])
+    line = _workout_line(await _plan_prompt(client, chat_ai), "easy")
+    assert f"8.0 km, target pace E {E_PACE} + strides (6 x 20 s strides, 50 s recovery), pace zone Z2" in line
+
+
+def test_a_goal_without_a_vdot_gets_no_invented_paces():
+    # The column is NOT NULL today; the prompt still copes without one.
+    today = date.today()
+    plan = {
+        "start_date": today, "total_weeks": 1, "summary": "Test plan",
+        "workouts": [{
+            "week_number": 1, "day_of_week": "Mon", "phase": "base", "workout_type": "tempo", "distance_km": 8.0,
+            "pace_zone": "Z4", "segments": [{"intensity": "E", "km": 2}, {"intensity": "T", "km": 6}],
+        }],
+    }
+    system = _system(_goal(60), plan)
+    part = system[system.index("PLAN (current"):system.index("RECENT ACTIVITIES")]
+    assert "TRAINING PACES: unavailable" in part
+    assert "/km" not in part and "target pace" not in part
+    assert "[E 2 km, T 6 km], pace zone Z4" in part
+
+
+async def _reply_text(client):
+    response = await _say(client, "Hôm nay chạy gì?")
+    return response.json()["messages"][-1]["content"]
+
+
+async def test_a_reply_with_listed_paces_is_stored_without_a_second_call(client, chat_ai, seeded_plan):
+    chat_ai.scripted = [f"Chạy E {E_PACE}. Pace mục tiêu 5:41/km."]
+    assert await _reply_text(client) == f"Chạy E {E_PACE}. Pace mục tiêu 5:41/km."
+    assert len(chat_ai.chat_calls) == 1
+
+
+async def test_a_wrong_pace_is_sent_back_to_the_model_to_correct(client, chat_ai, seeded_plan):
+    chat_ai.scripted = ["Chạy 4:00/km.", f"Chạy E {E_PACE}."]
+    assert await _reply_text(client) == f"Chạy E {E_PACE}."
+    previous, correction = chat_ai.chat_calls[-1][-2:]
+    assert previous == {"role": "assistant", "content": "Chạy 4:00/km."}
+    assert correction["role"] == "user" and "4:00" in correction["content"]
+
+
+async def test_a_pace_that_stays_wrong_is_flagged_to_the_runner(client, chat_ai, seeded_plan):
+    chat_ai.scripted = ["Chạy 4:00/km.", "Chạy 4:10/km."]
+    text = await _reply_text(client)
+    assert text.startswith("Chạy 4:10/km.\n\n⚠️") and "4:10/km" in text.split("⚠️")[1]
+    assert len(chat_ai.chat_calls) == 2
+
+
+async def test_a_failed_correction_keeps_the_first_reply_with_the_warning(client, chat_ai, seeded_plan):
+    chat_ai.scripted = ["Chạy 4:00/km.", ""]
+    text = await _reply_text(client)
+    assert text.startswith("Chạy 4:00/km.\n\n⚠️")
+
+
+async def test_an_earlier_wrong_reply_does_not_make_its_pace_allowed(client, chat_ai, seeded_plan):
+    chat_ai.scripted = ["Chạy 4:00/km.", "Chạy 4:00/km.", "Chạy 4:00/km.", "Chạy chậm thôi."]
+    await _reply_text(client)
+    assert await _reply_text(client) == "Chạy chậm thôi."
