@@ -54,12 +54,18 @@ def parse_strides(raw) -> bool | None:
     return raw
 
 
-def segments_text(segments: list[dict] | None) -> str:
-    """"E 2 km, T 6 km, E 2 km": the segments as a prompt shows them, empty when there are none."""
-    return ", ".join(f"{s['intensity']} {s['km']:g} km" for s in segments or ())
+def segments_text(segments: list[dict] | None, paces: dict[str, str] | None = None) -> str:
+    """"E 2 km, T 6 km, E 2 km": the segments as a prompt shows them, empty when there are none.
+
+    `paces` (intensity to pace text) adds "@ pace" to each segment whose intensity it has."""
+    paces = paces or {}
+    return ", ".join(
+        f"{s['intensity']} {s['km']:g} km" + (f" @ {paces[s['intensity']]}" if s["intensity"] in paces else "")
+        for s in segments or ()
+    )
 
 
-def extras_text(segments: list[dict] | None, strides: bool | None) -> str:
+def extras_text(segments: list[dict] | None, strides: bool | None, paces: dict[str, str] | None = None) -> str:
     """What follows a workout's type, distance and zone in a prompt: its segments and strides, if any."""
-    out = f" [{segments_text(segments)}]" if segments else ""
+    out = f" [{segments_text(segments, paces)}]" if segments else ""
     return out + (f" + strides ({strides_text()})" if strides else "")

@@ -1,4 +1,5 @@
 """Segments and strides through the whole app: generation, storage, the API, Plan edits, prompts (#66)."""
+import re
 from datetime import date, timedelta
 
 from psycopg.types.json import Jsonb
@@ -133,7 +134,8 @@ async def test_the_plan_chat_prompt_shows_segments_and_strides(client, chat_ai, 
     await _set(plan, 3, "Mon", strides=True)
     await client.post("/plan-chat/messages", json={"message": "chào"})
     system = chat_ai.chat_calls[-1][0]["content"]
-    assert "E 2 km, T 6 km, E 2 km" in system
+    # Each segment carries its target pace in the chat prompt.
+    assert re.search(r"\[E 2 km @ [^,]+/km, T 6 km @ [^,]+/km, E 2 km @ [^,\]]+/km\]", system)
     assert "6 x 20 s strides, 50 s recovery" in system
 
 

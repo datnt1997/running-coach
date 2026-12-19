@@ -36,6 +36,15 @@ CHAT_REASONING = {
 }
 
 
+# Added under a coach reply that still states a pace it was not given, after one correction.
+PACE_WARNING = {
+    "vi": (
+        "⚠️ Lưu ý: pace {paces} không có trong giáo án hay dữ liệu của bạn. "
+        "Hãy đối chiếu với giáo án trước khi chạy theo."
+    )
+}
+
+
 def get_language() -> str:
     """Return the configured app language code, raising if it is not registered."""
     code = config.APP_LANGUAGE
@@ -66,6 +75,10 @@ def chat_opener(language: str | None = None) -> str:
 def chat_missing(keys: list[str], language: str | None = None) -> str:
     texts = CHAT_MISSING[language or get_language()]
     return texts["prefix"] + ", ".join(texts[k] for k in keys) + texts["suffix"]
+
+
+def pace_warning(paces: list[str], language: str | None = None) -> str:
+    return PACE_WARNING[language or get_language()].format(paces=", ".join(f"{p}/km" for p in paces))
 
 
 def chat_reasoning(vdot: float, distance: str, time: str, language: str | None = None) -> str:

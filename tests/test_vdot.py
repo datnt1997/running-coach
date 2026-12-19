@@ -90,9 +90,19 @@ def test_training_paces_match_table_5_2(vdot, ef, es, m, t, i):
         assert got["interval"] == pytest.approx(_s(i), abs=2)
 
 
+# R is current 1500 m (or mile) race pace (Daniels, p. 140 and p. 355), so it sits a few seconds per km off
+# the R column of Table 5.2 (p. 138-139), given here as the printed 400 m times.
+R_400M = [(35, "1:57"), (40, "1:44"), (45, "1:34"), (55, "1:21")]
+
+
+@pytest.mark.parametrize("vdot,r400", R_400M)
+def test_repetition_pace_is_close_to_table_5_2(vdot, r400):
+    assert training_paces(vdot)["repetition"] == pytest.approx(_s(r400) * 2.5, abs=5)
+
+
 def test_training_paces_are_ordered_and_reject_bad_input():
     p = training_paces(38.2)
-    assert p["easy_slow"] > p["easy_fast"] > p["marathon"] > p["threshold"] > p["interval"]
+    assert p["easy_slow"] > p["easy_fast"] > p["marathon"] > p["threshold"] > p["interval"] > p["repetition"]
     with pytest.raises(ValueError):
         training_paces(0)
 
