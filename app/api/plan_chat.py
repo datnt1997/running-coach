@@ -9,7 +9,7 @@ from pydantic import BaseModel, field_validator
 
 from app.agent.plan_chat import (
     HISTORY_LIMIT, MAX_FOLD_BATCH, MAX_FOLDS_PER_TURN, MAX_SUMMARY_CHARS, MAX_VERBATIM, SUMMARY_BATCH, build_messages, build_pace_correction,
-    build_summary_messages, split_proposal,
+    build_summary_messages, laps_block, split_proposal, structured_runs,
 )
 from app.agent.pace_check import goal_pace, unknown_paces
 from app.ai.client import AIClient
@@ -28,7 +28,7 @@ from app.db.repositories import (
     ProfileRepository,
     RollingSummaryRepository,
 )
-from app.strava.client import StravaClient
+from app.strava.client import StravaClient, get_valid_access_token
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/plan-chat")
@@ -162,6 +162,23 @@ async def _check_paces(
     return (f"{answer[0]}\n\n{pace_warning(bad)}", answer[1], answer[2])
 
 
+async def _recent_laps(
+    db: AsyncConnection, runner_id: UUID, strava_client: StravaClient, activities: list[dict],
+    plan: dict | None, goal: dict | None, today: date,
+) -> str | None:
+    """The LAPS block of the prompt, read live. A failed read is said in the block and never fails the turn."""
+    runs = []
+    for activity, workout in structured_runs(activities, plan, today):
+        try:
+            token = await get_valid_access_token(db, runner_id, strava_client)
+            laps = await strava_client.get_activity_laps(activity["strava_id"], token)
+        except Exception:
+            logger.warning("Could not read the laps of activity %s", activity["strava_id"], exc_info=True)
+            laps = None
+        runs.append((activity, workout, laps))
+    return laps_block(runs, goal.get("vdot") if goal else None)
+
+
 async def _reply(
     db: AsyncConnection, runner_id: UUID, ai_client: AIClient, answering: UUID, strava_client: StravaClient,
     edit_ai: AIClient, today: date,
@@ -181,6 +198,7 @@ async def _reply(
     facts = await ProfileFactRepository(db, runner_id).list_all()
     declined = await ChatMessageRepository(db, runner_id).recent_declined_facts(DECLINED_LIMIT)
     activities = await recent_activities(db, runner_id, strava_client)
+    laps = await _recent_laps(db, runner_id, strava_client, activities, plan, goal, today)
     edits_block = recent_edits_block(await PlanEditRepository(db, runner_id).list_recent(RECENT_EDITS))
     volumes = (await PlanEditRepository(db, runner_id).plan_history(plan["id"]))[0] if plan else {}
     await db.commit()
@@ -188,7 +206,7 @@ async def _reply(
     try:
         prompt = build_messages(
             profile, goal, plan, history, facts=facts, declined=declined, summary=summary, activities=activities,
-            edits=edits_block, today=today, weekly_volumes=volumes,
+            edits=edits_block, today=today, weekly_volumes=volumes, laps=laps,
         )
         content, proposed_fact, edit_request = await _ask(ai_client, prompt)
         content, proposed_fact, edit_request = await _check_paces(
