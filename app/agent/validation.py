@@ -100,13 +100,17 @@ def _is_run(w: dict) -> bool:
 FAST_INTENSITIES = ("M", "T", "I", "R")
 
 
-def _has_fast_segment(w: dict) -> bool:
+def has_fast_segment(w: dict) -> bool:
     return any(s["intensity"] in FAST_INTENSITIES for s in w.get("segments") or ())
+
+
+def is_quality_type(workout_type: str) -> bool:
+    return workout_type.strip().lower() in QUALITY_TYPES
 
 
 def _is_quality(w: dict) -> bool:
     """A Quality type, or any run with an M, T, I or R segment whatever its `type` says (#67)."""
-    return w["type"].strip().lower() in QUALITY_TYPES or _has_fast_segment(w)
+    return is_quality_type(w["type"]) or has_fast_segment(w)
 
 
 # Per session, the distance run at one intensity (Daniels, Vietnamese edition: M p.88, T p.92, I p.100-101,

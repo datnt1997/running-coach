@@ -7,18 +7,25 @@ segments. Every figure the coach may quote is computed here, so the model never 
 from dataclasses import dataclass, replace
 
 from app.models.lap import Lap
-from app.vdot import format_pace
+from app.vdot import INTENSITY_PACE_KEYS, format_pace
 
-_TARGET_KEY = {"M": "marathon", "T": "threshold", "I": "interval", "R": "repetition"}
-
-MIN_WORK_M = 150  # shorter laps are a stray button press or a stride, never a rep
+MIN_WORK_M = 130  # shorter laps are a stray button press or a stride, never a rep
+GPS_SLACK_M = 60  # a short rep measured by GPS can be this far off its planned distance
 MERGE_SLACK = 1.15  # adjacent work laps join while they stay within the planned segment plus this
+FAR_TOO_LONG = 1.5  # a bout this many times the longest planned segment is not a rep
 REST_STOP_S = 15  # a lap with this much stopped time ends a bout
 GROUP_GAP = 1.15  # without planned paces, reps must be this much faster than the next running lap
+SPRINT_M = 500  # without a Plan, one lap shorter than this and far faster than the rest is a sprint, not the set
 WALK_PACE = 540  # s/km; walking laps say nothing about which running laps are the fast ones
 AUTO_LAP_M = (1000.0, 1609.34)  # the distances a watch laps at by itself
 AUTO_LAP_TOLERANCE_M = 15
+BOUNDARY_TOLERANCE_M = 50  # how far a planned segment's edge may sit from a distance lap's edge
 MAX_LAP_LINES = 40  # per run, so the prompt stays bounded
+# Reasons for status no_lap_per_rep, as the prompt states them
+NO_LAP_PER_REP = "the watch did not record a lap for each rep"
+EXTRA_BOUTS = "the laps show more fast bouts than the plan has reps, so which laps are the reps is unclear"
+UNFIT_BOUT = "a fast stretch in the middle of the laps is far longer than any planned rep"
+UNALIGNED = "the watch lapped by distance and those laps do not clearly line up with the reps"
 
 
 @dataclass(frozen=True)
@@ -56,6 +63,7 @@ class LapAnalysis:
     total: Part
     planned_reps: int = 0
     found_reps: int = 0
+    reason: str = ""  # why there is no per-rep data, for status no_lap_per_rep
 
     @property
     def reps(self) -> list[Part]:
@@ -84,81 +92,154 @@ def analyze_laps(
 ) -> LapAnalysis:
     """Label `laps` against the planned `segments` (may be None) and `training_paces` (may be None).
 
-    Status `no_lap_per_rep`: the watch's laps do not follow the reps, so there are no parts, only the total.
+    Status `no_lap_per_rep`: the laps do not clearly show the reps, so there are no parts, only the total
+    and the reason.
     Status `no_structure`: no lap stands out as work; the parts are the laps as recorded.
     """
     parts = [_part(lap) for lap in laps]
     total = _join(parts, "total")
     planned = [s for s in segments or () if s["intensity"] != "E"]
-    threshold = _work_threshold(parts, planned, paces)
-    fast = [
-        threshold is not None and p.distance_m >= MIN_WORK_M and p.pace <= threshold for p in parts
-    ]
-    auto_lap = _auto_lap(laps)
-    groups = _bouts(parts, fast, planned, auto_lap)
+    fastest, slowest = _work_paces(parts, planned, paces)
+    fast = [p.distance_m >= MIN_WORK_M and fastest <= p.pace <= slowest for p in parts]
+    unit = _auto_lap_unit(laps)
+    groups = _not_far_too_long(_bouts(parts, fast, planned), planned)
     bouts = [_join(group, "work") for work, group in groups if work]
 
-    def result(status: str, labeled: list[Part]) -> LapAnalysis:
-        return LapAnalysis(status, labeled, total, len(planned), sum(p.label == "work" for p in labeled))
+    def result(status: str, labeled: list[Part], reason: str = "") -> LapAnalysis:
+        return LapAnalysis(
+            status, labeled, total, len(planned), sum(p.label == "work" for p in labeled), reason,
+        )
 
-    if len(parts) < 2 or _laps_miss_the_reps(bouts, planned, auto_lap):
-        return result("no_lap_per_rep", [])
+    reason = NO_LAP_PER_REP if len(parts) < 2 else _why_no_reps(parts, bouts, segments or [], unit)
+    if reason:
+        return result("no_lap_per_rep", [], reason)
     if not bouts:
         return result("no_structure", parts)
     return result("ok", _label(groups, planned, paces))
 
 
-def _work_threshold(parts: list[Part], planned: list[dict], paces: dict[str, int] | None) -> float | None:
-    """The slowest pace that still counts as work, or None when nothing sets work apart.
+def _work_paces(parts: list[Part], planned: list[dict], paces: dict[str, int] | None) -> tuple[float, float]:
+    """The fastest and slowest pace that count as work; nothing does when nothing sets work apart.
 
-    With planned work and paces: half way between the fast end of easy and the slowest planned pace.
-    Otherwise the laps must fall into two clearly separated speed groups; the faster one is the work.
+    With planned work and paces: up to half way between the fast end of easy and the slowest planned pace.
+    Otherwise the laps must fall into clearly separated speed groups; the fastest one is the work, after
+    setting aside a lone short lap (a sprint) that stands above a group of several.
     """
     if planned and paces:
-        return (paces["easy_fast"] + max(paces[_TARGET_KEY[s["intensity"]]] for s in planned)) / 2
-    running = sorted(p.pace for p in parts if p.distance_m >= MIN_WORK_M and p.pace < WALK_PACE)
-    return next((a for a, b in zip(running, running[1:]) if b >= a * GROUP_GAP), None)
+        return 0, (paces["easy_fast"] + max(paces[INTENSITY_PACE_KEYS[s["intensity"]]] for s in planned)) / 2
+    running = sorted((p for p in parts if p.distance_m >= MIN_WORK_M and p.pace < WALK_PACE), key=lambda p: p.pace)
+    gaps = [i for i in range(1, len(running)) if running[i].pace >= running[i - 1].pace * GROUP_GAP]
+    if not gaps:
+        return 0, 0
+    first = gaps[0]
+    if (first == 1 and running[0].distance_m < SPRINT_M
+            and len(gaps) > 1 and gaps[1] - first > 1):
+        return running[first].pace, running[gaps[1] - 1].pace
+    return 0, running[first - 1].pace
 
 
-def _is_auto_length(distance_m: float) -> bool:
-    return any(abs(distance_m - m) <= AUTO_LAP_TOLERANCE_M for m in AUTO_LAP_M)
+def _is_length(distance_m: float, lap_m: float) -> bool:
+    return abs(distance_m - lap_m) <= AUTO_LAP_TOLERANCE_M
 
 
-def _auto_lap(laps: list[Lap]) -> bool:
-    """Whether the watch lapped by distance: every lap but the last is the same kilometre or mile."""
-    return len(laps) > 2 and any(
-        all(abs(lap.distance_m - m) <= AUTO_LAP_TOLERANCE_M for lap in laps[:-1])
-        and laps[-1].distance_m <= m + AUTO_LAP_TOLERANCE_M
-        for m in AUTO_LAP_M
+def _auto_lap_unit(laps: list[Lap]) -> float | None:
+    """The distance the watch lapped at by itself (every lap but the last is that kilometre or mile), or None."""
+    if len(laps) < 3:
+        return None
+    return next((
+        m for m in AUTO_LAP_M
+        if all(_is_length(lap.distance_m, m) for lap in laps[:-1]) and laps[-1].distance_m <= m + AUTO_LAP_TOLERANCE_M
+    ), None)
+
+
+def _on_lap_boundaries(segments: list[dict], unit: float) -> bool:
+    """Whether every planned non-E segment starts and ends where the watch lapped by itself."""
+    done = 0.0
+    for s in segments:
+        start, done = done, done + s["km"] * 1000
+        if s["intensity"] != "E" and any(
+            abs(at - round(at / unit) * unit) > BOUNDARY_TOLERANCE_M for at in (start, done)
+        ):
+            return False
+    return True
+
+
+def _not_far_too_long(groups: list[tuple[bool, list[Part]]], planned: list[dict]) -> list[tuple[bool, list[Part]]]:
+    """A fast first or last bout far longer than any planned segment is a warm-up or cool-down, not a rep,
+    provided other bouts are of a rep's length."""
+    if not planned:
+        return groups
+    far_m = max(s["km"] for s in planned) * 1000 * FAR_TOO_LONG
+    work_at = [i for i, (work, _) in enumerate(groups) if work]
+    long_at = {i for i in work_at if _join(groups[i][1], "work").distance_m > far_m}
+    if len(long_at) == len(work_at):
+        return groups
+    ends = {work_at[0], work_at[-1]}
+    return [(work and i not in (long_at & ends), parts) for i, (work, parts) in enumerate(groups)]
+
+
+def _one_block_holds_the_reps(parts: list[Part], bouts: list[Part], segments: list[dict]) -> bool:
+    """Whether one lap is about as long as everything from the first planned rep to the last."""
+    at = [i for i, s in enumerate(segments) if s["intensity"] != "E"]
+    if len(at) < 2 or len(bouts) > 1:
+        return False
+    span_m = sum(s["km"] for s in segments[at[0]:at[-1] + 1]) * 1000
+    return any(p.distance_m >= span_m / MERGE_SLACK for p in parts)
+
+
+def _why_no_reps(parts: list[Part], bouts: list[Part], segments: list[dict], unit: float | None) -> str:
+    """Why the laps' boundaries cannot be taken for the reps' boundaries, or "" when they can."""
+    planned = [s for s in segments if s["intensity"] != "E"]
+    if planned:
+        if unit:
+            lines_up = (
+                _on_lap_boundaries(segments, unit)
+                and len(bouts) == len(planned)
+                and all(_fits(b.distance_m, s) for b, s in zip(bouts, planned))
+            )
+            return "" if lines_up else UNALIGNED
+        if _one_block_holds_the_reps(parts, bouts, segments):
+            return NO_LAP_PER_REP
+        longest = max(s["km"] for s in planned) * 1000 * MERGE_SLACK
+        if bouts and all(b.distance_m > longest for b in bouts):
+            return NO_LAP_PER_REP
+        if len(bouts) > len(planned):
+            return EXTRA_BOUTS
+        far_m = max(s["km"] for s in planned) * 1000 * FAR_TOO_LONG
+        return UNFIT_BOUT if any(b.distance_m > far_m for b in bouts) else ""
+    # With no Plan to compare, per-km laps only show reps when they alternate with easy ones.
+    return UNALIGNED if unit and (len(bouts) < 2 or any(b.laps > 1 for b in bouts)) else ""
+
+
+def _slow_stretch_of_one_block(current: list[Part], slow: Part, after: Part, segment: dict) -> bool:
+    """Whether a slow distance lap between two fast ones is part of one continuous planned segment."""
+    together = sum(p.distance_m for p in current) + slow.distance_m + after.distance_m
+    return (
+        any(_is_length(slow.distance_m, m) for m in AUTO_LAP_M)
+        and together <= segment["km"] * 1000 * MERGE_SLACK
+        and slow.pace < WALK_PACE
+        and all(p.elapsed_s - p.moving_s < REST_STOP_S for p in (current[-1], slow))
     )
 
 
-def _laps_miss_the_reps(bouts: list[Part], planned: list[dict], auto_lap: bool) -> bool:
-    """Whether the laps' boundaries cannot be the reps' boundaries."""
-    if planned:
-        if auto_lap:
-            return not bouts or not all(any(_fits(b.distance_m, s) for s in planned) for b in bouts)
-        longest = max(s["km"] for s in planned) * 1000 * MERGE_SLACK
-        return bool(bouts) and all(b.distance_m > longest for b in bouts)
-    # With no Plan to compare, per-km laps only show reps when they alternate with easy ones.
-    return auto_lap and (len(bouts) < 2 or any(b.laps > 1 for b in bouts))
-
-
-def _bouts(
-    parts: list[Part], fast: list[bool], planned: list[dict], auto_lap: bool,
-) -> list[tuple[bool, list[Part]]]:
+def _bouts(parts: list[Part], fast: list[bool], planned: list[dict]) -> list[tuple[bool, list[Part]]]:
     """Group laps, adjacent work laps making one bout when they look like one effort cut in pieces:
     with a Plan, while they fit the planned segment; without one, after a lap of a kilometre or a mile."""
     groups: list[tuple[bool, list[Part]]] = []
     bouts = 0
-    for part, work in zip(parts, fast):
+    for i, (part, work) in enumerate(zip(parts, fast)):
+        if not work and groups and groups[-1][0] and planned and fast[i + 1:i + 2] == [True]:
+            current = groups[-1][1]
+            if _slow_stretch_of_one_block(current, part, parts[i + 1], planned[min(bouts - 1, len(planned) - 1)]):
+                current.append(part)
+                continue
         if work and groups and groups[-1][0]:
             current = groups[-1][1]
             if planned:
                 limit_m = planned[min(bouts - 1, len(planned) - 1)]["km"] * 1000 * MERGE_SLACK
                 joins = sum(p.distance_m for p in current) + part.distance_m <= limit_m
             else:
-                joins = _is_auto_length(current[-1].distance_m)
+                joins = any(_is_length(current[-1].distance_m, m) for m in AUTO_LAP_M)
             if joins and current[-1].elapsed_s - current[-1].moving_s < REST_STOP_S:
                 current.append(part)
                 continue
@@ -168,20 +249,20 @@ def _bouts(
 
 
 def _fits(distance_m: float, segment: dict) -> bool:
-    return abs(distance_m - segment["km"] * 1000) <= (MERGE_SLACK - 1) * segment["km"] * 1000
+    planned_m = segment["km"] * 1000
+    return abs(distance_m - planned_m) <= max((MERGE_SLACK - 1) * planned_m, GPS_SLACK_M)
 
 
 def _intensities(bouts: list[Part], planned: list[dict]) -> list[str | None]:
-    """The planned intensity each bout answers to: in order when the counts agree, otherwise the next
-    planned segment of about its length, so a missed or extra rep does not shift the later targets."""
-    if len(bouts) == len(planned):
+    """The planned intensity each bout answers to: in order when the counts agree and every bout fits,
+    otherwise the next planned segment of about its length, so a missed rep does not shift the later
+    targets. A bout that fits none gets none."""
+    if len(bouts) == len(planned) and all(_fits(b.distance_m, s) for b, s in zip(bouts, planned)):
         return [s["intensity"] for s in planned]
-    only = {s["intensity"] for s in planned}
-    fallback = only.pop() if len(only) == 1 else None
     out, start = [], 0
     for bout in bouts:
         j = next((j for j in range(start, len(planned)) if _fits(bout.distance_m, planned[j])), None)
-        out.append(fallback if j is None else planned[j]["intensity"])
+        out.append(None if j is None else planned[j]["intensity"])
         if j is not None:
             start = j + 1
     return out
@@ -196,7 +277,7 @@ def _label(groups: list[tuple[bool, list[Part]]], planned: list[dict], paces: di
             intensity = next(intensities)
             out.append(replace(
                 _join(parts, "work"), intensity=intensity,
-                target=paces[_TARGET_KEY[intensity]] if intensity and paces else None,
+                target=paces[INTENSITY_PACE_KEYS[intensity]] if intensity and paces else None,
             ))
             continue
         label = "warm-up" if i < work_at[0] else "cool-down" if i > work_at[-1] else "recovery"
@@ -283,7 +364,7 @@ def laps_text(analysis: LapAnalysis, max_lines: int = MAX_LAP_LINES) -> str:
     out = []
     if analysis.status == "no_lap_per_rep":
         out.append(
-            "Per-rep data is unavailable: the watch did not record a lap for each rep. Comment on the session "
+            f"Per-rep data is unavailable: {analysis.reason}. Comment on the session "
             "as a whole and never estimate rep figures. A structured workout on the watch, or the lap button "
             "at each rep, would record them next time."
         )
@@ -297,7 +378,8 @@ def laps_text(analysis: LapAnalysis, max_lines: int = MAX_LAP_LINES) -> str:
             + "A stored pace Adherence for this run came from its average pace: judge pace from the reps."
         )
     if analysis.planned_reps:
-        out.append(f"Work bouts: planned {analysis.planned_reps} reps, found {analysis.found_reps}.")
+        found = "" if analysis.status == "no_lap_per_rep" else f", found {analysis.found_reps}"
+        out.append(f"Work bouts: planned {analysis.planned_reps} reps{found}.")
     out += _part_lines(analysis, max_lines)
     out += _rep_stats(analysis.reps)
     out.append(f"Whole session: {_figures(analysis.total)}" + (

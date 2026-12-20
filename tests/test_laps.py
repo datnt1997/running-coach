@@ -202,3 +202,77 @@ def test_without_a_plan_the_text_offers_no_target():
 
     assert "There are no target paces" in text
     assert "target 4" not in text
+
+
+FOUR_KM_REPS = [seg("E", 2)] + [seg("I", 1), seg("E", 0.4)] * 4
+
+
+def test_km_auto_laps_that_cannot_line_up_with_the_planned_reps_give_no_reps():
+    # 400 m jogs shift every later kilometre off the reps, so these paces are blends of rep and jog.
+    run = [lap(1000, 350), lap(1000, 350), lap(1000, 255), lap(1000, 280), lap(1000, 282),
+           lap(1000, 284), lap(1000, 283), lap(600, 210)]
+    a = analyze_laps(run, FOUR_KM_REPS, PACES)
+
+    assert (a.status, a.reps) == ("no_lap_per_rep", [])
+    text = laps_text(a)
+    assert "Per-rep data is unavailable: the watch lapped by distance" in text
+    assert "found 0" not in text
+
+
+def test_a_warm_up_lap_far_longer_than_any_planned_rep_is_not_a_rep():
+    run = [lap(2000, 500), lap(400, 190)] + THREE_REPS_RUN[1:]  # the warm-up was run at 4:10
+    a = analyze_laps(run, THREE_REPS, PACES)
+
+    assert a.status == "ok"
+    assert labels(a)[:3] == ["warm-up", "recovery", "work"] or labels(a)[:3] == ["warm-up", "warm-up", "work"]
+    assert [r.pace for r in a.reps] == [250, 260, 255]
+
+
+def test_more_fast_bouts_than_planned_reps_gives_no_reps():
+    run = [lap(1000, 245), lap(400, 190)] + THREE_REPS_RUN[1:]  # a fast kilometre before rep 1
+    a = analyze_laps(run, THREE_REPS, PACES)
+
+    assert (a.status, a.reps) == ("no_lap_per_rep", [])
+    assert "more fast bouts than the plan has reps" in laps_text(a)
+
+
+def test_a_bout_that_fits_no_planned_segment_gets_no_target():
+    run = [lap(2000, 700), lap(1000, 250), lap(400, 180), lap(1000, 260), lap(400, 182), lap(600, 140), lap(1000, 390)]
+    a = analyze_laps(run, THREE_REPS, PACES)
+
+    assert [r.target for r in a.reps] == [255, 255, None]
+    assert "I reps: 2, average 4:15/km" in laps_text(a)
+
+
+def test_one_sprint_without_a_plan_does_not_hide_the_reps():
+    run = [lap(2000, 700), lap(200, 40), lap(400, 180), lap(1000, 250), lap(400, 180), lap(1000, 255),
+           lap(400, 182), lap(1000, 258), lap(1000, 390)]
+    a = analyze_laps(run)
+
+    assert a.status == "ok"
+    assert [r.pace for r in a.reps] == [250, 255, 258]
+
+
+def test_one_long_block_holding_all_the_reps_says_there_is_no_lap_per_rep():
+    run = [lap(2000, 700), lap(3800, 1140), lap(1000, 390)]  # recoveries inside bring the block to 5:00/km
+    a = analyze_laps(run, THREE_REPS, PACES)
+
+    assert (a.status, a.reps) == ("no_lap_per_rep", [])
+    assert "did not record a lap for each rep" in laps_text(a)
+
+
+def test_short_repetitions_measured_short_by_gps_still_count():
+    segments = [seg("E", 2), seg("R", 0.2), seg("E", 0.2), seg("R", 0.2), seg("E", 1)]
+    run = [lap(2000, 700), lap(148, 34), lap(200, 90), lap(148, 35), lap(1000, 390)]
+    a = analyze_laps(run, segments, PACES)
+
+    assert [(r.intensity, r.target) for r in a.reps] == [("R", 235), ("R", 235)]
+
+
+def test_a_slow_kilometre_does_not_cut_an_auto_lapped_marathon_pace_block():
+    run = [lap(1000, 350), lap(1000, 352)] + [lap(1000, s) for s in (290, 291, 289, 325, 290, 288, 292, 290)]
+    run += [lap(1000, 360)]
+    a = analyze_laps(run, [seg("E", 2), seg("M", 8), seg("E", 1)], PACES)
+
+    assert a.status == "ok"
+    assert [(r.km, r.laps, r.intensity) for r in a.reps] == [(8.0, 8, "M")]

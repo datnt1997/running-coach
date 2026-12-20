@@ -9,13 +9,13 @@ from datetime import date, timedelta
 
 from app.agent.laps import analyze_laps, laps_text
 from app.agent.validation import (
-    QUALITY_TYPES, intensity_limits_text, long_run_limit_km, long_run_pace_sec_per_km, week_anchors,
+    has_fast_segment, intensity_limits_text, is_quality_type, long_run_limit_km, long_run_pace_sec_per_km, week_anchors,
 )
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_for_bpm, zone_range_text
 from app.i18n import language_instruction
 from app.models.lap import Lap
 from app.segments import extras_text
-from app.vdot import format_pace, training_paces
+from app.vdot import INTENSITY_PACE_KEYS, format_pace, training_paces
 
 HISTORY_LIMIT = 20  # messages sent verbatim each turn
 SUMMARY_BATCH = 10  # older messages wait until this many can be folded into the Rolling summary at once
@@ -235,10 +235,7 @@ def _intensity_paces(vdot: float | None) -> dict[str, str]:
     p = training_paces(float(vdot))
     return {
         "E": f"{format_pace(p['easy_fast'])}-{format_pace(p['easy_slow'])}/km",
-        "M": f"{format_pace(p['marathon'])}/km",
-        "T": f"{format_pace(p['threshold'])}/km",
-        "I": f"{format_pace(p['interval'])}/km",
-        "R": f"{format_pace(p['repetition'])}/km",
+        **{intensity: f"{format_pace(p[key])}/km" for intensity, key in INTENSITY_PACE_KEYS.items()},
     }
 
 
@@ -380,23 +377,28 @@ def structured_runs(activities: list[dict], plan: dict | None, today: date) -> l
     """The latest runs whose laps are worth reading, each with the structured workout planned that day, if any.
 
     A run is structured when that day's planned workout has a non-E segment (or a Quality type and no
-    segments), or the runner tagged it a workout on Strava. Only the conversation's date and data decide,
-    so a follow-up turn picks the same runs.
+    segments), or the runner tagged it a workout on Strava. A planned workout answers to one run of its
+    date (a tagged one, else the fastest), so a warm-up or cool-down saved on its own is left out. Only the
+    conversation's date and data decide, so a follow-up turn picks the same runs.
     """
-    picked = []
+    by_date: dict[date, list[dict]] = {}
     for a in activities:  # newest first
-        if not a.get("strava_id") or (today - a["activity_date"]).days > LAP_WINDOW_DAYS:
-            continue
-        workout = next((w for w in _plan_workouts_on(plan, a["activity_date"]) if _is_structured(w)), None)
-        if workout or a.get("strava_tag") == STRAVA_WORKOUT_TAG:
-            picked.append((a, workout))
+        if a.get("strava_id") and (today - a["activity_date"]).days <= LAP_WINDOW_DAYS:
+            by_date.setdefault(a["activity_date"], []).append(a)
+    picked = []
+    for day, runs in by_date.items():
+        workout = next((w for w in _plan_workouts_on(plan, day) if _is_structured(w)), None)
+        tagged = [a for a in runs if a.get("strava_tag") == STRAVA_WORKOUT_TAG]
+        if workout:
+            main = min(tagged or runs, key=lambda a: a.get("pace_sec_per_km") or float("inf"))
+            picked.append((main, workout))
+        else:
+            picked += [(a, None) for a in tagged]
     return picked[:MAX_LAP_RUNS]
 
 
 def _is_structured(w: dict) -> bool:
-    if w.get("segments"):
-        return any(s["intensity"] != "E" for s in w["segments"])
-    return w["workout_type"].strip().lower() in QUALITY_TYPES
+    return has_fast_segment(w) if w.get("segments") else is_quality_type(w["workout_type"])
 
 
 def laps_block(runs: list[tuple[dict, dict | None, list[Lap] | None]], vdot: float | None) -> str | None:

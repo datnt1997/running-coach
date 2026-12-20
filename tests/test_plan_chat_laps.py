@@ -169,3 +169,25 @@ async def test_a_run_the_webhook_never_saw_is_covered_and_stays_on_the_next_turn
     assert len(chat_ai.chat_calls) == 2  # no correction call
     stored = (await client.get("/plan-chat/messages")).json()["messages"]
     assert [m["content"] for m in stored if m["role"] == "assistant"] == [first, follow_up]
+
+
+async def test_a_warm_up_and_cool_down_saved_as_their_own_runs_are_not_taken_for_the_session(
+    client, chat_ai, connected,
+):
+    await _plan_workout(connected)
+
+    class SplitSession(Strava):
+        async def list_activities(self, access_token, limit=10):
+            warm_up, main, cool_down = await super().list_activities(access_token, limit)
+            return [
+                cool_down.model_copy(update={"distance": 1500.0, "moving_time": 600}),
+                main.model_copy(update={"distance": 4800.0, "moving_time": 1400}),
+                warm_up.model_copy(update={"distance": 2000.0, "moving_time": 760}),
+            ]
+
+    strava = _use(SplitSession([(1, 0), (2, 0), (3, 0)], laps={2: LAPS}))
+
+    block = _lap_block(await _turn(client, chat_ai))
+
+    assert strava.lap_calls == [2]
+    assert block.count("planned that day") == 1
