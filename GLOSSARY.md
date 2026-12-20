@@ -28,7 +28,19 @@ _Avoid_: Intensity cap, intensity quota
 
 **I bout**:
 One continuous stretch of I (interval) running, adjacent I segments counting as one. It lasts at most 5 minutes at the Goal's I pace.
-_Avoid_: Interval rep, rep
+_Avoid_: Interval rep, rep (for a recorded effort see Work bout)
+
+**Lap**:
+One stretch of an Activity as the watch recorded it, ended by the watch at a set distance, by a structured workout's step or by the lap button.
+_Avoid_: Split
+
+**Work bout**:
+The lap or adjacent laps of an Activity that the app reads as one fast effort, compared with a planned non-E Intensity segment. The coach and runners may call it a rep. When the laps do not clearly show the Work bouts, the app says per-rep data is unavailable instead of comparing them.
+_Avoid_: Interval split
+
+**Structured run**:
+An Activity whose laps the Plan chat reads: its day's Planned workout has a non-E Intensity segment (or a Quality type and no segments), or the runner tagged it a workout on Strava.
+_Avoid_: Interval activity
 
 **Easy run**:
 A Planned workout at conversational effort, used for recovery and to build weekly volume. A day may hold one or two.
