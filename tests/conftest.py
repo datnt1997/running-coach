@@ -48,6 +48,7 @@ from app.auth import GoogleIdentity, InvalidGoogleToken, get_google_verifier
 from app.config import DATABASE_URL
 from app.db import connection as db_connection
 from app.main import app
+from app.models.lap import Lap
 from app.strava.models import ActivityDetail, AthleteProfile, RecentActivity, TokenSet
 
 MIGRATE_SCRIPT = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "migrate.sh"
@@ -236,6 +237,15 @@ class FakeAnalysisAIClient:
 # ---------------------------------------------------------------------------
 
 class FakeStravaClient:
+    def __init__(self, laps: dict[int, list[Lap]] | None = None, workout_types: dict[int, int] | None = None):
+        self.laps = laps or {}
+        self.workout_types = workout_types or {}
+        self.lap_calls: list[int] = []
+
+    async def get_activity_laps(self, activity_id: int, access_token: str) -> list[Lap]:
+        self.lap_calls.append(activity_id)
+        return self.laps.get(activity_id, [])
+
     async def exchange_code(self, code: str) -> TokenSet:
         return TokenSet(
             access_token="fake_access",
@@ -255,14 +265,15 @@ class FakeStravaClient:
         return AthleteProfile(name="An Nguyen", profile_url="https://example.com/a.jpg")
 
     async def list_activities(self, access_token: str, limit: int = 10) -> list[RecentActivity]:
-        return [
+        runs = [
             RecentActivity(id=777, name="Morning Run", start_date_local="2026-11-20T06:00:00Z",
                            distance=10000.0, moving_time=3000, average_heartrate=150.0, type="Run"),
             RecentActivity(id=778, name="Lunch Ride", start_date_local="2026-11-19T12:00:00Z",
                            distance=20000.0, moving_time=3600, average_heartrate=None, type="Ride"),
             RecentActivity(id=779, name="Easy jog", start_date_local="2026-11-18T06:00:00Z",
                            distance=5000.0, moving_time=1800, average_heartrate=None, type="Run"),
-        ][:limit]
+        ]
+        return [r.model_copy(update={"workout_type": self.workout_types.get(r.id)}) for r in runs][:limit]
 
     async def get_activity(self, activity_id: int, access_token: str) -> ActivityDetail:
         today = date.today()
