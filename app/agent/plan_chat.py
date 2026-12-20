@@ -7,11 +7,13 @@ rates, zones) and the Plan are passed in per turn from the database.
 import re
 from datetime import date, timedelta
 
+from app.agent.laps import analyze_laps, laps_text
 from app.agent.validation import (
-    intensity_limits_text, long_run_limit_km, long_run_pace_sec_per_km, week_anchors,
+    QUALITY_TYPES, intensity_limits_text, long_run_limit_km, long_run_pace_sec_per_km, week_anchors,
 )
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_for_bpm, zone_range_text
 from app.i18n import language_instruction
+from app.models.lap import Lap
 from app.segments import extras_text
 from app.vdot import format_pace, training_paces
 
@@ -21,6 +23,9 @@ MAX_FOLD_BATCH = 20  # most messages sent to one summary call, oldest first
 MAX_FOLDS_PER_TURN = 3  # summary calls in one turn, so a backlog catches up in bounded steps
 MAX_SUMMARY_CHARS = 4000
 MAX_VERBATIM = HISTORY_LIMIT + SUMMARY_BATCH  # most messages ever sent verbatim in one prompt
+MAX_LAP_RUNS = 2  # runs whose laps are read in one turn, to spare Strava's rate limit
+LAP_WINDOW_DAYS = 14
+STRAVA_WORKOUT_TAG = 3  # undocumented; reported to be the runner's "workout" tag on a run
 
 SUMMARY_SYSTEM_PROMPT = """\
 ROLLING SUMMARY TASK. You compress a running coach's conversation with a runner. \
@@ -118,6 +123,14 @@ with a question in the form "I'll remember: <fact>. OK?" (in the runner's langua
 its own, the machine-readable marker [[REMEMBER: <fact>]] with the same short fact. Propose at most one \
 fact per reply. The fact is saved only if the runner confirms, so never say it is already saved.
 - Do not propose anything listed under WHAT YOU REMEMBER, nor passing details (today's tiredness, one workout).
+
+REPS AND LAPS
+- When the runner asks about a run listed under LAPS, comment on each rep against its target and on the \
+session as a whole. Quote only the numbers listed there; never work out another average, difference or pace.
+- When LAPS says per-rep data or laps are unavailable, or the run they ask about has no laps listed, say so \
+and comment on the session as a whole; never estimate reps.
+- A run's stored pace Adherence comes from its average pace, recoveries included: judge an interval's pace \
+from the reps, not from that Adherence.
 
 PAIN AND MEDICAL RULE
 - Never diagnose an injury or illness.
@@ -363,6 +376,51 @@ def _activities_block(activities: list[dict], zones: list[dict] | None, plan: di
     return "\n".join(lines)
 
 
+def structured_runs(activities: list[dict], plan: dict | None, today: date) -> list[tuple[dict, dict | None]]:
+    """The latest runs whose laps are worth reading, each with the structured workout planned that day, if any.
+
+    A run is structured when that day's planned workout has a non-E segment (or a Quality type and no
+    segments), or the runner tagged it a workout on Strava. Only the conversation's date and data decide,
+    so a follow-up turn picks the same runs.
+    """
+    picked = []
+    for a in activities:  # newest first
+        if not a.get("strava_id") or (today - a["activity_date"]).days > LAP_WINDOW_DAYS:
+            continue
+        workout = next((w for w in _plan_workouts_on(plan, a["activity_date"]) if _is_structured(w)), None)
+        if workout or a.get("strava_tag") == STRAVA_WORKOUT_TAG:
+            picked.append((a, workout))
+    return picked[:MAX_LAP_RUNS]
+
+
+def _is_structured(w: dict) -> bool:
+    if w.get("segments"):
+        return any(s["intensity"] != "E" for s in w["segments"])
+    return w["workout_type"].strip().lower() in QUALITY_TYPES
+
+
+def laps_block(runs: list[tuple[dict, dict | None, list[Lap] | None]], vdot: float | None) -> str | None:
+    """Per-rep data of each run from `structured_runs`; laps None means they could not be read."""
+    if not runs:
+        return None
+    paces = training_paces(float(vdot)) if vdot else None
+    blocks = ["LAPS (read live from Strava for the latest structured runs; other runs have no laps listed)"]
+    for activity, workout, laps in runs:
+        head = f"Run {activity['activity_date'].isoformat()}: {float(activity['distance_km']):.2f} km"
+        if workout:
+            head += f"; planned that day: {workout['workout_type']}"
+            if workout.get("distance_km") is not None:
+                head += f" {float(workout['distance_km']):.1f} km"
+        if laps is None:
+            body = "- Laps unavailable: Strava did not return them this time."
+        elif not laps:
+            body = "- No laps recorded for this run."
+        else:
+            body = laps_text(analyze_laps(laps, workout.get("segments") if workout else None, paces))
+        blocks.append(f"{head}\n{body}")
+    return "\n".join(blocks)
+
+
 TAPER_WINDOW_DAYS = 21  # taper guidance appears this close to the race
 
 
@@ -401,6 +459,7 @@ def build_messages(
     activities: list[dict] | None = None,
     edits: str | None = None,
     weekly_volumes: dict[int, float] | None = None,
+    laps: str | None = None,
 ) -> list[dict]:
     """System prompt + this turn's profile, Plan, Activities, race countdown and Rolling summary + the last messages verbatim."""
     today = today or date.today()
@@ -410,6 +469,8 @@ def build_messages(
     zones = profile_zones(profile)
     blocks.append(_plan_block(goal, plan, zones, weekly_volumes))
     blocks.append(_activities_block(activities or [], zones, plan))
+    if laps:
+        blocks.append(laps)
     race = _race_block(goal, today)
     if race:
         blocks.append(race)
