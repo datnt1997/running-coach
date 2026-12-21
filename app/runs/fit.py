@@ -10,10 +10,12 @@ from datetime import date, datetime, timedelta, tzinfo
 import fitdecode
 
 from app.models.lap import Lap
+from app.models.record import RunRecord
 
 MAX_FILE_BYTES = 10 * 1024 * 1024  # of the upload, and of the FIT file inside a ZIP
 _MAX_DISTANCE_M = 999_000  # what an Activity analysis can hold
 MAX_LAPS = 1000  # a file with more keeps none: some of them would misrepresent the run
+MAX_RECORDS = 100_000  # likewise; more than a day at one record a second
 
 # Only these decompress within the size asked for; a bzip2 or LZMA entry can expand without bound.
 _ZIP_COMPRESSIONS = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
@@ -37,6 +39,7 @@ class ParsedRun:
     moving_s: int
     average_heartrate: float | None = None
     laps: list[Lap] = field(default_factory=list)
+    records: list[RunRecord] = field(default_factory=list)
 
 
 def _unzip(data: bytes) -> bytes:
@@ -59,12 +62,24 @@ def _unzip(data: bytes) -> bytes:
 
 
 def _messages(data: bytes) -> dict[str, list]:
-    found: dict[str, list] = {"session": [], "lap": [], "activity": []}
+    found: dict[str, list] = {"session": [], "lap": [], "activity": [], "record": [], "event": []}
     try:
         with fitdecode.FitReader(io.BytesIO(data), check_crc=fitdecode.CrcCheck.RAISE) as fit:
             for frame in fit:
                 if isinstance(frame, fitdecode.FitDataMessage) and frame.name in found:
                     if frame.name == "lap" and len(found["lap"]) > MAX_LAPS:
+                        continue
+                    if frame.name == "record":  # thousands of them: keep two values, not the frame
+                        point = (_value(frame, "timestamp"), _value(frame, "distance"))
+                        if isinstance(point[0], datetime) and point[1] is not None and len(found["record"]) <= MAX_RECORDS:
+                            found["record"].append(point)
+                        continue
+                    if frame.name == "event":
+                        kind = _value(frame, "event_type")
+                        moment = _value(frame, "timestamp")
+                        if (_value(frame, "event") == "timer" and isinstance(moment, datetime)
+                                and len(found["event"]) <= MAX_RECORDS):
+                            found["event"].append((moment, kind == "start"))
                         continue
                     found[frame.name].append(frame)
     except Exception as exc:
@@ -117,7 +132,34 @@ def parse_run_file(data: bytes, default_tz: tzinfo) -> ParsedRun:
         moving_s=round(moving),
         average_heartrate=_value(session, "avg_heart_rate"),
         laps=[lap for lap in map(_lap, laps) if lap is not None],
+        records=_records(session, started_at, messages["record"], messages["event"]),
     )
+
+
+def _records(session, started_at: datetime, points: list, timer: list) -> list[RunRecord]:
+    """The session's (moving time, distance so far). Time the watch's timer was stopped is left out."""
+    if len(points) > MAX_RECORDS:
+        return []
+    elapsed = _value(session, "total_elapsed_time")
+    ended_at = started_at + timedelta(seconds=elapsed) if elapsed else None
+    records, paused, stopped_at, next_event, before = [], timedelta(), None, 0, 0.0
+    timer = sorted((event for event in timer if event[0] >= started_at), key=lambda event: event[0])
+    for moment, metres in points:
+        if moment < started_at:  # another sport of a multisport file: its distance is not this run's
+            before = metres
+            continue
+        if ended_at is not None and moment > ended_at + timedelta(seconds=1):  # elapsed has fractions
+            break
+        while next_event < len(timer) and timer[next_event][0] <= moment:
+            at, restarted = timer[next_event]
+            next_event += 1
+            if not restarted:
+                stopped_at = stopped_at or at
+            elif stopped_at is not None:
+                paused, stopped_at = paused + (at - stopped_at), None
+        moving = (stopped_at or moment) - started_at - paused
+        records.append(RunRecord(time_s=round(moving.total_seconds()), distance_m=metres - before))
+    return records
 
 
 def _local_day(started_at: datetime, activities: list, default_tz: tzinfo) -> date:

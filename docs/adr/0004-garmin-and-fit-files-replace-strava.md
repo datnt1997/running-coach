@@ -22,21 +22,13 @@ supplement the Garmin Terms of Use and say:
 - Runs come from FIT files: uploaded by any Runner, or pulled from Garmin for the one Runner who owns the
   personal key. No key serves anyone else.
 - The Strava integration and its webhook are removed.
-- Stored Strava data is deleted (migration 028), not kept out of prompts by filtering: analyses, Weekly
-  summaries of weeks holding them, and for Runners who had Strava data the coach's chat replies, the Rolling
-  summary and the wording of their Plan edits. Their own messages, Profile facts, Plans and runs from FIT
-  files stay.
+- No Strava data is kept. Nothing had been deployed, so the migrations were rewritten to create no Strava
+  table or column, instead of adding one that deletes them.
 
 ## Consequences
 
-- Known exceptions: migration 028 leaves some text and figures that were derived from Strava data, and they
-  still reach prompts: the workout notes of weeks detailed with Strava runs in the prompt, the notes that
-  applied Plan edits wrote into the Plan, and Weekly volumes and Long run limits a Rebase computed from
-  Strava distances.
-- Known exception: a Runner counts as having had Strava data when they held a connection or an analysis of
-  a Strava activity. One who disconnected Strava and has no such analysis is not detected, so their chat
-  replies, Rolling summary and Plan edit wording stay.
-- The deletion cannot be undone. Run migration 028 only with the owner's go-ahead.
+- The one development database had its Strava data deleted once, on 2026-12-21. Workout notes and Weekly
+  volumes in its Plan that may derive from Strava data were left; a new Plan clears them.
 - A Runner without the key uploads files by hand. Serving many Runners from Garmin needs Garmin's business
   programme.
 - The absence of an AI clause is read from the Supplemental Terms only. Check them, and the Terms of Use,

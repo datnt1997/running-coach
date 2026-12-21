@@ -18,7 +18,7 @@ from app.agent.plan_edits import parse_proposal, plain
 from app.agent.planner import VOLUME_TOLERANCE
 from app.agent.prompt import build_messages
 from app.agent.skeleton import SkeletonWeek
-from app.agent.validation import FAST_INTENSITIES, _is_quality, _is_run, check_plan_edit, long_run_limit_km, long_run_pace_sec_per_km
+from app.agent.validation import FAST_INTENSITIES, _is_quality, is_run, check_plan_edit, long_run_limit_km, long_run_pace_sec_per_km
 from app.ai.client import AIClient, AIResponse
 from app.ai.tools import DETAIL_PLAN_WEEKS_TOOL
 from app.models.goal import GoalRequest
@@ -73,7 +73,7 @@ def messages_for(case: dict) -> list[dict]:
 
 def _expectation_problems(expect: dict, week: list[dict], volume: float) -> list[str]:
     problems = []
-    runs = [w for w in week if _is_run(w)]
+    runs = [w for w in week if is_run(w)]
     total = round(sum(w["distanceKm"] for w in runs), 2)
     lo, hi = expect.get("volume_share", [1 - VOLUME_TOLERANCE, 1 + VOLUME_TOLERANCE])
     if not lo * volume - 0.05 <= total <= hi * volume + 0.05:

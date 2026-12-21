@@ -15,6 +15,14 @@ const ERRORS = {
 const taken = message => ({ ok: true, message })
 const refused = message => ({ ok: false, message })
 
+const listeners = new Set()
+
+// Calls `listener` after an upload that stored a run, or may have; returns how to stop.
+export function onRunStored(listener) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
 // Uploads one file and returns { ok, message }: whether it was taken, and what happened in the runner's language.
 export async function uploadRunFile(file) {
   try {
@@ -24,6 +32,7 @@ export async function uploadRunFile(file) {
       body: file,
     })
     const body = await res.json().catch(() => ({}))
+    if (res.ok || body.detail === 'analysis_failed') listeners.forEach(listener => listener())
     if (!res.ok) return refused(ERRORS[body.detail] ?? t('runs.error.failed'))
     if (body.matched) return taken(t('runs.uploadedMatched'))
     return taken(body.duplicate ? t('runs.uploadedBefore') : t('runs.uploaded'))

@@ -17,6 +17,7 @@ export default defineConfig({
       '/garmin': 'http://localhost:8000',
       '/profile': 'http://localhost:8000',
       '/weekly-summary': 'http://localhost:8000',
+      '/week-progress': 'http://localhost:8000',
     },
   },
 })

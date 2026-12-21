@@ -93,7 +93,7 @@ KM_TOLERANCE = 0.05  # rounding slack on km comparisons
 AVAILABILITY_CODES = {"slots", "max_km", "quality_not_allowed"}
 
 
-def _is_run(w: dict) -> bool:
+def is_run(w: dict) -> bool:
     return w["type"].strip().lower() != "rest" and w["distanceKm"] > 0
 
 
@@ -185,7 +185,7 @@ def day_signature(workouts: list[dict]) -> list[tuple]:
             tuple((s["intensity"], round(s["km"], 2)) for s in w.get("segments") or ()),
             bool(w.get("strides")),
         )
-        for w in workouts if _is_run(w)
+        for w in workouts if is_run(w)
     )
 
 
@@ -198,11 +198,11 @@ def _with_old_details(before: list[dict], after: list[dict]) -> list[dict]:
     def missing(w):
         return not w.get("paceZone") or not w.get("segments") or w.get("strides") is None
 
-    spare = [w for w in before if _is_run(w)]
+    spare = [w for w in before if is_run(w)]
     out = []
     for w in after:
         same = None
-        if _is_run(w) and missing(w):
+        if is_run(w) and missing(w):
             same = next((b for b in spare if run(b) == run(w)), None)
         if same is not None:
             spare.remove(same)
@@ -217,11 +217,11 @@ def _with_old_details(before: list[dict], after: list[dict]) -> list[dict]:
 
 
 def _total(days: dict[str, list[dict]]) -> float:
-    return sum(w["distanceKm"] for ws in days.values() for w in ws if _is_run(w))
+    return sum(w["distanceKm"] for ws in days.values() for w in ws if is_run(w))
 
 
 def _longest(days: dict[str, list[dict]]) -> float:
-    return max((w["distanceKm"] for ws in days.values() for w in ws if _is_run(w)), default=0.0)
+    return max((w["distanceKm"] for ws in days.values() for w in ws if is_run(w)), default=0.0)
 
 
 def long_run_pace_sec_per_km(vdot) -> int | None:
@@ -236,6 +236,11 @@ def long_run_limit_km(week_km: float, long_run_pace_sec_per_km: int | None) -> f
     if long_run_pace_sec_per_km:
         limit = min(limit, LONG_RUN_MAX_MINUTES * 60 / long_run_pace_sec_per_km)
     return round(limit, 1)
+
+
+def week_volume(volumes: dict[int, float], week: int, days: dict[str, list[dict]]) -> float:
+    """The week's Weekly volume from `week_anchors`; without one, the total of its Planned workouts."""
+    return volumes.get(week, round(_total(days), 2))
 
 
 def week_anchors(weeks: list[dict], edit_volumes: dict[int, float]) -> tuple[dict[int, float], dict[int, float]]:
@@ -318,7 +323,7 @@ def check_plan_edit(
             continue
         before_days = current.get(week, {})
         after_days = {d: _with_old_details(before_days.get(d, []), ws) for d, ws in proposed[week].items()}
-        volume = weekly_volumes.get(week, round(_total(before_days), 2))
+        volume = week_volume(weekly_volumes, week, before_days)
         changed_days = [
             d for d in WEEKDAYS
             if day_signature(before_days.get(d, [])) != day_signature(after_days.get(d, []))
@@ -337,7 +342,7 @@ def check_plan_edit(
                 reasons.append(_r("matched_day", week=week, day=day))
                 continue
             limits = availability.get(day, {"slots": 0, "maxKm": None, "qualityAllowed": False})
-            runs = [w for w in after_days.get(day, []) if _is_run(w)]
+            runs = [w for w in after_days.get(day, []) if is_run(w)]
             broken = []
             if len(runs) > limits["slots"]:
                 broken.append(_r("slots", week=week, day=day, count=len(runs), slots=limits["slots"]))
@@ -350,15 +355,15 @@ def check_plan_edit(
             if broken:
                 availability_breaks[(week, day)] = broken
             # A run the edit leaves as it was keeps what it had and is not checked again (#67).
-            old_runs = [day_signature([b]) for b in before_days.get(day, []) if _is_run(b)]
+            old_runs = [day_signature([b]) for b in before_days.get(day, []) if is_run(b)]
             for w in runs:
                 if day_signature([w]) in old_runs:
                     old_runs.remove(day_signature([w]))
                     continue
                 reasons.extend(intensity_reasons(w, volume, goal.get("vdot"), week=week, day=day))
 
-        quality_before = sum(_is_quality(w) for ws in before_days.values() for w in ws if _is_run(w))
-        quality_after = sum(_is_quality(w) for ws in after_days.values() for w in ws if _is_run(w))
+        quality_before = sum(_is_quality(w) for ws in before_days.values() for w in ws if is_run(w))
+        quality_after = sum(_is_quality(w) for ws in after_days.values() for w in ws if is_run(w))
         if quality_after > quality_before:
             reasons.append(_r("quality_added", week=week))
         total_after = round(_total(after_days), 2)

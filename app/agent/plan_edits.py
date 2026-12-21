@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 
 from app.agent.validation import (
-    WEEKDAYS, intensity_limits_text, long_run_limit_km, longest_i_bout_km, reason_text,
+    WEEKDAYS, intensity_limits_text, long_run_limit_km, longest_i_bout_km, reason_text, week_volume,
 )
 from app.segments import extras_text, parse_segments, parse_strides, strides_text
 
@@ -180,7 +180,7 @@ def build_edit_messages(
     lines.append("PLAN WEEKS FROM THE CURRENT ONE (earlier weeks cannot change):")
     for week in range(current_week, plan["total_weeks"] + 1):
         week_days = days.get(week, {})
-        volume = weekly_volumes.get(week, round(sum(w["distanceKm"] for ws in week_days.values() for w in ws), 2))
+        volume = week_volume(weekly_volumes, week, week_days)
         limit = (long_run_limits or {}).get(week)
         if limit is None:
             limit = long_run_limit_km(volume, long_run_pace_sec_per_km)
@@ -207,10 +207,7 @@ def build_edit_messages(
 
 
 def recent_edits_block(edits: list[dict]) -> str | None:
-    """Plan chat prompt block: the latest edit proposals and what became of them.
-
-    An edit without a request has no wording left (migration 028 removed it) and is left out."""
-    edits = [e for e in edits if e["request"]]
+    """Plan chat prompt block: the latest edit proposals and what became of them."""
     if not edits:
         return None
     lines = ["RECENT PLAN EDITS (newest first; the app's decisions, relay refusals honestly)"]

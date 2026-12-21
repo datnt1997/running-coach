@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import GarminStatus from '../components/GarminStatus.jsx'
 import SkeletonWeek from '../components/SkeletonWeek.jsx'
 import RebaseNotice from '../components/RebaseNotice.jsx'
+import WeekProgress from '../components/WeekProgress.jsx'
 import { weekState, retryWeekDetail, dismissRebaseNotice } from '../lib/planWeeks.js'
 import { currentWeekNumber } from '../lib/weeks.js'
 import { dayLabel, phaseLabel, typeLabel } from '../lib/labels.js'
@@ -121,6 +122,8 @@ function ThisWeek() {
       }} />
 
       <ZoneHint plan={plan} />
+
+      <WeekProgress plan={plan} />
 
       {weekState(week) !== 'detailed' ? <SkeletonWeek week={week} onRetry={async () => {
         const updated = await retryWeekDetail(plan.planId, week.weekNumber)

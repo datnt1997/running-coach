@@ -33,3 +33,20 @@ def test_the_laps_of_one_run_are_capped():
 
     assert (many.laps, len(most.laps)) == ([], 1000)
     assert many.distance_m == 10010
+
+
+def test_the_records_are_moving_time_and_distance_without_the_pauses():
+    # Stopped at 60 s, restarted at 160 s: those 100 s are not part of the run.
+    data = fit_file(START, records=[(0, 0), (60, 200), (160, 200), (220, 400)], pauses=[(60, 160)])
+
+    records = parse_run_file(data, timezone.utc).records
+
+    assert [(r.time_s, r.distance_m) for r in records] == [(0, 0), (60, 200), (60, 200), (120, 400)]
+
+
+def test_only_the_records_of_the_running_session_count():
+    # A multisport file: 5 km by bike before the run, and a record from the leg after it.
+    data = fit_file(START, [(1000, 300, None)], records=[(-60, 5000), (0, 5000), (300, 6000), (900, 9000)])
+    records = parse_run_file(data, timezone.utc).records
+
+    assert [(r.time_s, r.distance_m) for r in records] == [(0, 0), (300, 1000)]
