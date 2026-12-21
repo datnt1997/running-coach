@@ -7,7 +7,7 @@ from app.ai.client import AIClient
 from app.ai.factory import get_ai_client
 from app.ai.tools import ANALYZE_ACTIVITY_TOOL
 from app.models.plan import PlannedWorkout
-from app.strava.models import ActivityDetail
+from app.models.run import Run
 
 
 class AnalysisGenerationError(Exception):
@@ -16,7 +16,7 @@ class AnalysisGenerationError(Exception):
 
 async def analyze_activity(
     planned: PlannedWorkout,
-    actual: ActivityDetail,
+    actual: Run,
     client: AIClient | None = None,
     profile: dict | None = None,
 ) -> dict:

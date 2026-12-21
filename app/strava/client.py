@@ -124,6 +124,10 @@ class StravaClient:
             ]
 
 
+def get_strava_client() -> StravaClient:
+    return StravaClient()
+
+
 async def get_valid_access_token(conn: AsyncConnection, runner_id: UUID, strava_client: "StravaClient | None" = None) -> str:
     """Load the stored connection, refresh if expired, return a valid access token."""
     from app.db.repositories import StravaConnectionRepository

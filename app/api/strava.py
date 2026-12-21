@@ -1,6 +1,6 @@
 import logging
 import secrets
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 from uuid import UUID
@@ -11,10 +11,10 @@ from psycopg import AsyncConnection
 from psycopg.errors import UniqueViolation
 from pydantic import BaseModel
 
-from app.agent.analyzer import AnalysisGenerationError, analyze_activity, build_weekly_summary
-from app.agent.matching import match_activity_to_workout
+from app.agent.analyzer import build_weekly_summary
 from app.ai.client import AIClient
 from app.ai.factory import get_ai_client_dep
+from app.api.run_analysis import store_analysis
 from app import config
 from app.auth import require_runner, require_session
 from app.config import STRAVA_CLIENT_ID, STRAVA_REDIRECT_URI, STRAVA_WEBHOOK_VERIFY_TOKEN
@@ -22,27 +22,19 @@ from app.db.connection import get_db
 from app.db.repositories import (
     ActivityAnalysisRepository,
     PlanRepository,
-    ProfileRepository,
     RunnerRepository,
     StravaConnectionRepository,
     WeeklySummaryRepository,
 )
-from app.hr_zones import profile_zones, zone_for_bpm
-from app.strava.client import StravaClient, get_valid_access_token
-from app.strava.models import ActivityDetail
+from app.strava.client import StravaClient, get_strava_client, get_valid_access_token
+from app.strava.source import RUN_TYPES, StravaRunSource, to_run
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-RUN_TYPES = ("Run", "TrailRun", "VirtualRun")
-
 _CSRF_COOKIE = "strava_oauth_state"
 _CSRF_MAX_AGE = 600  # seconds
-
-
-def get_strava_client() -> StravaClient:
-    return StravaClient()
 
 
 # ---------------------------------------------------------------------------
@@ -206,52 +198,6 @@ async def strava_webhook_event(
     return Response(status_code=200)
 
 
-async def _store_analysis(
-    conn: AsyncConnection, runner_id: UUID, plan_id: UUID, activity: ActivityDetail, ai_client: AIClient
-):
-    """Match an activity to a planned workout, analyse it when matched, and store the result.
-
-    Shared by the webhook and the manual sync. Does not commit. Returns the Match."""
-    activity_date = date.fromisoformat(activity.start_date_local[:10])
-    candidates = await PlanRepository(conn, runner_id).get_workouts_for_date(plan_id, activity_date)
-    match = match_activity_to_workout(activity, candidates)
-
-    avg_pace: timedelta | None = None
-    if activity.distance > 0:
-        avg_pace = timedelta(seconds=int(activity.moving_time / (activity.distance / 1000)))
-
-    profile = await ProfileRepository(conn, runner_id).get()
-    zones = profile_zones(profile)
-    avg_hr_zone = zone_for_bpm(activity.average_heartrate, zones)
-    pace_adh = hr_adh = load_adh = None
-
-    if match.matched and match.workout is not None:
-        try:
-            result = await analyze_activity(match.workout, activity, ai_client, profile)
-            pace_adh = result.get("pace_adherence")
-            hr_adh = result.get("hr_adherence")
-            if zones is None or activity.average_heartrate is None or hr_adh == "unavailable":
-                hr_adh = None  # no honest comparison: never store a placeholder
-            load_adh = result.get("load_adherence")
-        except AnalysisGenerationError as exc:
-            logger.error("Analysis failed for activity %s: %s", activity.id, exc)
-
-    await ActivityAnalysisRepository(conn, runner_id).insert(
-        strava_activity_id=activity.id,
-        matched_workout_id=match.workout.id if match.workout else None,
-        activity_date=activity_date,
-        distance_km=activity.distance / 1000,
-        avg_pace_per_km=avg_pace,
-        avg_hr_zone=avg_hr_zone,
-        avg_hr_bpm=activity.average_heartrate,
-        pace_adherence=pace_adh,
-        hr_adherence=hr_adh,
-        load_adherence=load_adh,
-        mismatch=match.mismatch,
-    )
-    return match
-
-
 SYNC_MAX_NEW = 10  # runs analysed per sync call; run it again for more
 
 
@@ -281,12 +227,8 @@ async def strava_sync(
     todo = [a for a in runs if a.id not in known]
     synced = matched = 0
     for a in todo[:SYNC_MAX_NEW]:
-        activity = ActivityDetail(
-            id=a.id, start_date_local=a.start_date_local, distance=a.distance, moving_time=a.moving_time,
-            average_heartrate=a.average_heartrate, type=a.type,
-        )
         try:
-            match = await _store_analysis(db, runner_id, plan_id, activity, ai_client)
+            match = await store_analysis(db, runner_id, plan_id, to_run(a), ai_client)
             await db.commit()
         except UniqueViolation:
             await db.rollback()  # the webhook stored it first
@@ -316,14 +258,13 @@ async def _process_activity(
                 # Acknowledged to Strava, but no Runner owns this athlete: change nothing.
                 logger.warning("Ignoring event for unknown Strava athlete %s", athlete_id)
                 return
-            access_token = await get_valid_access_token(conn, runner_id, strava_client)
-            activity = await strava_client.get_activity(activity_id, access_token)
+            run = await StravaRunSource(conn, runner_id, strava_client).get(activity_id)
             plan_id = await PlanRepository(conn, runner_id).get_latest_plan_id()
             if plan_id is None:
                 logger.warning("No training plan found; skipping activity %s", activity_id)
                 return
 
-            match = await _store_analysis(conn, runner_id, plan_id, activity, ai_client)
+            match = await store_analysis(conn, runner_id, plan_id, run, ai_client)
 
             if match.matched and match.workout is not None:
                 try:

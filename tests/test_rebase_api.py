@@ -7,8 +7,10 @@ from psycopg.types.json import Jsonb
 from app.ai.factory import get_ai_client_dep
 from app.db.connection import get_pool
 from app.main import app
+from app.models.run import Run
 from tests.availability import week_with_days
 from tests.conftest import FakeAIClient
+from tests.fake_run_source import FakeRunSource, use_run_source
 from tests.test_goal_endpoint import _goal_payload, _submit_and_fetch_plan
 
 REFRESH = {"vdot": 50.0, "weeklyKm": 25, "longestRunKm": 12}
@@ -268,6 +270,26 @@ async def test_adherence_above_115_percent_rebases_too(client, ai):
     after = await _read(client, goal_id)
     assert [r[0] for r in await _rebase_rows()] == ["adherence"]
     assert any(_volumes(after)[n] != _volumes(before)[n] for n in range(7, len(after["weeks"])))
+
+
+async def test_the_actual_km_are_the_run_sources(client, ai):
+    goal_id, plan = await _create(client)
+    await _shift_start(plan["planId"], 30)
+    await _read(client, goal_id)
+    before = await _read(client, goal_id)
+    async with get_pool().connection() as conn:
+        cur = await conn.execute("SELECT start_date FROM training_plans WHERE id = %s", (plan["planId"],))
+        start = (await cur.fetchone())[0]
+    share = 0.70 * (_volumes(before)[3] + _volumes(before)[4]) / 2
+    use_run_source(FakeRunSource([
+        Run(id=n, day=start + timedelta(days=7 * (week - 1) + 2), distance_m=share * 1000, moving_s=3600)
+        for n, week in enumerate((4, 3))
+    ]))
+
+    after = await _read(client, goal_id)
+
+    assert await _rebase_rows() == [("adherence", "applied", 4)]
+    assert after["rebase"]["trigger"] == "adherence"
 
 
 @pytest.mark.parametrize("share", [0.80, 1.00, 1.10])

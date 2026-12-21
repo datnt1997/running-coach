@@ -5,7 +5,7 @@ import pytest
 
 from app.agent.matching import DISTANCE_TOLERANCE, MatchResult, match_activity_to_workout
 from app.models.plan import PlannedWorkout
-from app.strava.models import ActivityDetail
+from app.models.run import Run
 
 
 def _workout(distance_km: float = 8.0) -> PlannedWorkout:
@@ -20,14 +20,8 @@ def _workout(distance_km: float = 8.0) -> PlannedWorkout:
     )
 
 
-def _activity(distance_m: float) -> ActivityDetail:
-    return ActivityDetail(
-        id=1,
-        start_date_local=date.today().isoformat() + "T07:00:00Z",
-        distance=distance_m,
-        moving_time=3600,
-        type="Run",
-    )
+def _activity(distance_m: float) -> Run:
+    return Run(id=1, day=date.today(), distance_m=distance_m, moving_s=3600)
 
 
 def test_unmatched_when_no_candidates():
