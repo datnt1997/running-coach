@@ -24,10 +24,10 @@ for seconds in (216, 220, 224, 228):
     ]
 
 
-def _run(run_id, days, distance_m=6800.0, moving_s=2500, tagged=False):
+def _run(run_id, days, distance_m=6800.0, moving_s=2500):
     """A run `days` ago."""
     return Run(id=run_id, day=date.today() - timedelta(days=days), distance_m=distance_m, moving_s=moving_s,
-               average_heartrate=155.0, tagged_workout=tagged)
+               average_heartrate=155.0)
 
 
 @pytest_asyncio.fixture
@@ -44,6 +44,22 @@ async def _plan_workout(plan, workout_type="interval", segments=SEGMENTS):
             "UPDATE workout_sessions SET workout_type = %s, segments = %s WHERE id = %s",
             (workout_type, None if segments is None else Jsonb(segments), plan["workout_id"]),
         )
+
+
+async def _plan_sessions(plan, *days_ago):
+    """Plan an interval session on each of these past days, starting the Plan three weeks earlier to hold them."""
+    start = plan["week_start"] - timedelta(weeks=3)
+    async with get_pool().connection() as conn:
+        await conn.execute("UPDATE training_plans SET start_date = %s WHERE id = %s", (start, plan["plan_id"]))
+        await conn.execute("UPDATE workout_sessions SET week_number = 4 WHERE id = %s", (plan["workout_id"],))
+        for days in days_ago:
+            day = date.today() - timedelta(days=days)
+            await conn.execute(
+                "INSERT INTO workout_sessions"
+                " (plan_id, week_number, phase, day_of_week, workout_type, distance_km, pace_zone, segments)"
+                " VALUES (%s, %s, 'base', %s, 'interval', 8.0, 'I', %s)",
+                (plan["plan_id"], (day - start).days // 7 + 1, day.strftime("%a"), Jsonb(SEGMENTS)),
+            )
 
 
 async def _turn(client, chat_ai, text="Buổi interval hôm nay thế nào?"):
@@ -98,19 +114,17 @@ async def test_only_structured_runs_have_their_laps_fetched(
     assert bool(block) is fetched
 
 
-async def test_the_two_newest_tagged_workouts_of_the_last_14_days_are_fetched(client, chat_ai, connected):
-    # None of these dates has a planned Quality workout.
-    source = _use(FakeRunSource(
-        [_run(1, 1), _run(2, 3, tagged=True), _run(3, 5, tagged=True), _run(4, 7, tagged=True)], laps={2: LAPS},
-    ))
+async def test_the_laps_of_the_two_newest_structured_runs_are_fetched(client, chat_ai, connected):
+    await _plan_sessions(connected, 3, 5, 7)  # nothing structured the day of run 1
+    source = _use(FakeRunSource([_run(1, 1), _run(2, 3), _run(3, 5), _run(4, 7)], laps={2: LAPS}))
     block = _lap_block(await _turn(client, chat_ai))
     assert source.lap_calls == [2, 3]
-    assert "planned that day" not in block
-    assert f"Run {date.today() - timedelta(days=5)}: 6.80 km\n- No laps recorded" in block
+    assert f"Run {date.today() - timedelta(days=5)}: 6.80 km; planned that day: interval 8.0 km\n- No laps recorded" in block
 
 
-async def test_a_tagged_run_older_than_14_days_is_left_alone(client, chat_ai, connected):
-    source = _use(FakeRunSource([_run(1, 14, tagged=True), _run(2, 15, tagged=True)]))
+async def test_a_structured_run_older_than_14_days_is_left_alone(client, chat_ai, connected):
+    await _plan_sessions(connected, 14, 15)
+    source = _use(FakeRunSource([_run(1, 14), _run(2, 15)]))
     await _turn(client, chat_ai)
     assert source.lap_calls == [1]
 
@@ -118,6 +132,8 @@ async def test_a_tagged_run_older_than_14_days_is_left_alone(client, chat_ai, co
 @pytest.mark.parametrize("failing", ["429", "bad body"])
 async def test_a_failed_lap_fetch_keeps_the_turn_and_the_activities(client, chat_ai, connected, failing):
     await _plan_workout(connected)
+    await _plan_sessions(connected, 2)
+
     class OneBadRun(FakeRunSource):
         async def laps(self, run_id):
             if run_id == 501:
@@ -127,7 +143,7 @@ async def test_a_failed_lap_fetch_keeps_the_turn_and_the_activities(client, chat
                 raise KeyError("distance")
             return await super().laps(run_id)
 
-    _use(OneBadRun([_run(501, 0), _run(502, 2, tagged=True)], laps={502: LAPS}))
+    _use(OneBadRun([_run(501, 0), _run(502, 2)], laps={502: LAPS}))
 
     system = await _turn(client, chat_ai)
 
