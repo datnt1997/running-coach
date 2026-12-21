@@ -22,6 +22,11 @@ SESSION_SECRET = os.getenv("SESSION_SECRET")
 # The session cookie is Secure (https only) unless this is explicitly false, e.g. http dev
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").strip().lower() not in ("false", "0", "no")
 
+# The Garmin Connect Personal API key serves only the Runner who owns it (Supplemental Terms s.1),
+# GARMIN_OWNER_EMAIL, or else the first ALLOWED_EMAILS entry. Read from the environment only.
+GARMIN_PERSONAL_API_KEY = (os.getenv("GARMIN_PERSONAL_API_KEY") or "").strip() or None
+GARMIN_OWNER_EMAIL = os.getenv("GARMIN_OWNER_EMAIL") or None
+
 STRAVA_CLIENT_ID = os.getenv("STRAVA_CLIENT_ID")
 STRAVA_CLIENT_SECRET = os.getenv("STRAVA_CLIENT_SECRET")
 STRAVA_WEBHOOK_VERIFY_TOKEN = os.getenv("STRAVA_WEBHOOK_VERIFY_TOKEN")

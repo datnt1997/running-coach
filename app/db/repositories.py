@@ -1333,3 +1333,55 @@ class RunnerRepository:
             )
             row = await cur.fetchone()
             return row[0] if row else None
+
+
+class GarminSyncRepository:
+    """The Runner's pulls from Garmin: which activities were taken in, and how the last pull went."""
+
+    def __init__(self, conn: AsyncConnection, runner_id: UUID):
+        self.conn = conn
+        self.runner_id = runner_id
+
+    async def claim(self, lease_seconds: int) -> bool:
+        """Start a pull, unless one is running or the next is not due yet."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                INSERT INTO garmin_syncs (runner_id, next_sync_at)
+                VALUES (%s, now() + %s * interval '1 second')
+                ON CONFLICT (runner_id) DO UPDATE SET next_sync_at = EXCLUDED.next_sync_at
+                    WHERE garmin_syncs.next_sync_at <= now()
+                RETURNING 1
+                """,
+                (self.runner_id, lease_seconds),
+            )
+            return await cur.fetchone() is not None
+
+    async def finish(self, error: str | None, wait_seconds: int) -> None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE garmin_syncs SET error = %s, next_sync_at = now() + %s * interval '1 second',"
+                " synced_at = CASE WHEN %s::text IS NULL THEN now() ELSE synced_at END WHERE runner_id = %s",
+                (error, wait_seconds, error, self.runner_id),
+            )
+
+    async def state(self) -> tuple[str | None, datetime | None]:
+        """The last pull's error code, and when a pull last worked."""
+        async with self.conn.cursor() as cur:
+            await cur.execute("SELECT error, synced_at FROM garmin_syncs WHERE runner_id = %s", (self.runner_id,))
+            return await cur.fetchone() or (None, None)
+
+    async def taken(self, activity_ids: list[int]) -> set[int]:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT activity_id FROM garmin_activities WHERE runner_id = %s AND activity_id = ANY(%s)",
+                (self.runner_id, activity_ids),
+            )
+            return {row[0] for row in await cur.fetchall()}
+
+    async def take(self, activity_id: int) -> None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "INSERT INTO garmin_activities (runner_id, activity_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                (self.runner_id, activity_id),
+            )

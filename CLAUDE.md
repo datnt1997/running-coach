@@ -115,6 +115,13 @@ Built (see Request flow, Lazy week detailing, Rebase). The design: a Python-buil
 
 - The server runs on UTC. The SPA's fetch wrapper (`frontend/src/lib/auth.js`) sends the browser's IANA timezone as `X-Timezone` on every same-origin call; the `runner_today` dependency turns it into the runner's today (UTC when missing or unknown). The Plan chat prompt's TODAY, the race countdown and the Plan edit past-week rule use it. Other `date.today()` calls (plan start date, summaries, Goal lead time) still use the server's UTC date.
 
+### Garmin pull sync (`app/garmin/client.py`, `app/api/garmin.py`, migration 027, #100)
+
+- For the owner of the Personal API key only (Supplemental Terms section 1): `GARMIN_PERSONAL_API_KEY` from the environment, owner `GARMIN_OWNER_EMAIL` (default: the first `ALLOWED_EMAILS` entry). `owner_garmin` is the only way a request gets the client; the key and token are never stored in the database or logged (errors carry a code only, `key_rejected` / `rate_limited` / `unavailable`).
+- The SPA calls `POST /garmin/sync` when the app is opened and waits for it nowhere (`frontend/src/lib/garmin.js`); `GET /garmin/status` feeds the Garmin page and the dashboard. A Garmin failure is a 200 with `error`, so no page read fails.
+- One pull at a time, at most every 5 minutes (30 after a 429). It lists running activities of the last 28 days (`SYNC_DAYS`, which also bounds the first pull), takes in up to 10 per call, oldest first, through `parse_run_file` and `ingest_run`, and records each activity id in `garmin_activities` so it is not downloaded again. A run whose analysis raised is not recorded and is retried.
+- Tests: `tests/test_garmin_sync.py` (`FakeGarminClient` in `tests/fake_garmin.py`), `tests/test_garmin_client.py` (httpx mock transport). `conftest.py` blanks the key, so no test reaches Garmin.
+
 ### Sign-in (`app/auth.py` + `app/api/auth.py`)
 
 - `POST /auth/google` takes a Google ID token (`credential`), checks it through `GoogleVerifier` (tokeninfo endpoint; tests inject a fake through `get_google_verifier`), checks the email against `ALLOWED_EMAILS`, and sets a signed session cookie. `GET /auth/me` says who is signed in; `POST /auth/logout` clears it. The session is stateless (no table); the allowlist is re-checked on every request.
@@ -170,6 +177,7 @@ Built (see Request flow, Lazy week detailing, Rebase). The design: a Python-buil
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | Required when a selected provider is `gemini`; model defaults to `gemini-2.0-flash` |
 | `DATABASE_URL` | `postgresql://user:pass@host:port/db` |
 | `AI_PROVIDER` | `anthropic` (default) or `gemini`. This and `CHAT_AI_PROVIDER` / `PLAN_EDIT_AI_PROVIDER` may name a model as `provider:model` (e.g. `gemini:gemini-4-neon`), which overrides `GEMINI_MODEL` / `ANTHROPIC_MODEL` for that role and travels with the provider through the fallback chain |
+| `GARMIN_PERSONAL_API_KEY` / `GARMIN_OWNER_EMAIL` | Optional. Garmin Personal API key and the one Runner it serves (default: the first `ALLOWED_EMAILS` entry) |
 | `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` | Strava app credentials |
 | `STRAVA_WEBHOOK_VERIFY_TOKEN` | Secret string for webhook handshake |
 | `STRAVA_REDIRECT_URI` | Must match Strava app's callback domain setting |
