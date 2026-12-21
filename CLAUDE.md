@@ -56,7 +56,7 @@ This is a **Python/FastAPI** backend. The current implementation uses Anthropic 
 - `app/runs/fit.py:parse_run_file(data, default_tz)` reads a FIT file, or a ZIP holding exactly one, into a `ParsedRun` (running sessions only; `RunFileError.code` says why not). `day` is the watch's local date (`activity.local_timestamp`), else the date in `default_tz`. Library: `fitdecode` (MIT licence, decode only). Test files are synthetic (`tests/fit_files.py`), never real Runner data.
 - `app/api/ingest.py:ingest_run()` is the one way a run gets in (upload and Garmin): stores `runs` + `run_laps` (migration 026; unique per Runner and start time) and commits, then matches and analyses under a row lock and writes the Weekly summary. Once per run: a run received again changes nothing; one whose analysis failed (or that had no Plan) is analysed when received again.
 - `POST /runs/upload` (the request body is the file; 422 with the code, 502 `analysis_failed`), `GET /runs`; SPA page `pages/Runs.jsx`.
-- `app/runs/stored.py:StoredRunSource` is the app's `RunSource` (`app/runs/factory.py`). `activity_analyses.run_id` names the stored run. Strava was removed with its stored data by migration 028 (ADR 0004; irreversible, run it only with the owner's go-ahead).
+- `app/runs/stored.py:StoredRunSource` is the app's `RunSource`. `activity_analyses.run_id` names the stored run. Strava was removed with its stored data by migration 028 (ADR 0004; irreversible, run it only with the owner's go-ahead).
 
 ### Fitness assessment (`app/vdot.py` + `app/api/fitness_chat.py`)
 
@@ -119,7 +119,8 @@ Built (see Request flow, Lazy week detailing, Rebase). The design: a Python-buil
 
 - For the owner of the Personal API key only (Supplemental Terms section 1): `GARMIN_PERSONAL_API_KEY` from the environment, owner `GARMIN_OWNER_EMAIL` (default: the first `ALLOWED_EMAILS` entry). `owner_garmin` is the only way a request gets the client; the key and token are never stored in the database or logged (errors carry a code only, `key_rejected` / `rate_limited` / `unavailable`).
 - The SPA calls `POST /garmin/sync` when the app is opened and waits for it nowhere (`frontend/src/lib/garmin.js`); `GET /garmin/status` feeds the Garmin page and the dashboard. A Garmin failure is a 200 with `error`, so no page read fails.
-- One pull at a time, at most every 5 minutes (30 after a 429). It lists running activities of the last 28 days (`SYNC_DAYS`, which also bounds the first pull), takes in up to 10 per call, oldest first, through `parse_run_file` and `ingest_run`, and records each activity id in `garmin_activities` so it is not downloaded again. A run whose analysis raised is not recorded and is retried.
+- One pull at a time, at most every 5 minutes (30 after a 429). It lists running activities of the last 28 days (`SYNC_DAYS`, which also bounds the first pull), takes in up to 10 per call, oldest first, through `parse_run_file` and `ingest_run`, and records each activity id in `garmin_activities` so it is not downloaded again. A failed activity is recorded as failed (migration 029) and tried after untried ones, so it cannot block newer runs. A run stored before a Plan exists is analysed after the Plan is created, without downloading again.
+- Frontend checks: `npm run check:garmin`, `npm run check:upload`.
 - Tests: `tests/test_garmin_sync.py` (`FakeGarminClient` in `tests/fake_garmin.py`), `tests/test_garmin_client.py` (httpx mock transport). `conftest.py` blanks the key, so no test reaches Garmin.
 
 ### Sign-in (`app/auth.py` + `app/api/auth.py`)
