@@ -228,7 +228,7 @@ async def strava_sync(
     synced = matched = 0
     for a in todo[:SYNC_MAX_NEW]:
         try:
-            match = await store_analysis(db, runner_id, plan_id, to_run(a), ai_client)
+            match = await store_analysis(db, runner_id, plan_id, to_run(a), ai_client, strava=True)
             await db.commit()
         except UniqueViolation:
             await db.rollback()  # the webhook stored it first
@@ -264,12 +264,12 @@ async def _process_activity(
                 logger.warning("No training plan found; skipping activity %s", activity_id)
                 return
 
-            match = await store_analysis(conn, runner_id, plan_id, run, ai_client)
+            match = await store_analysis(conn, runner_id, plan_id, run, ai_client, strava=True)
 
             if match.matched and match.workout is not None:
                 try:
                     summary = await build_weekly_summary(
-                        plan_id, match.workout.week_number, conn, runner_id, ai_client
+                        plan_id, match.workout.week_number, conn, runner_id, ai_client, strava=True
                     )
                     await WeeklySummaryRepository(conn, runner_id).upsert(
                         plan_id, match.workout.week_number, summary

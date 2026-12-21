@@ -44,11 +44,13 @@ async def build_weekly_summary(
     conn: AsyncConnection,
     runner_id: UUID,
     client: AIClient | None = None,
+    strava: bool = False,
 ) -> str:
     """Generate a human-readable weekly summary by calling Claude once.
 
     Fetches all activity_analyses rows for the given week and rolls them up
-    into a 2-3 sentence coaching summary.
+    into a 2-3 sentence coaching summary. Only analyses of stored runs go to the model,
+    unless `strava` (the Strava webhook's own summary, until Strava is removed).
     """
     from app.db.repositories import ActivityAnalysisRepository
 
@@ -56,7 +58,7 @@ async def build_weekly_summary(
         client = get_ai_client()
 
     repo = ActivityAnalysisRepository(conn, runner_id)
-    analyses = await repo.list_for_week(plan_id, week_number)
+    analyses = await repo.list_for_week(plan_id, week_number, stored_runs_only=not strava)
 
     messages = build_weekly_summary_messages(week_number, analyses)
     response = await client.generate(messages)

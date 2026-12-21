@@ -16,11 +16,12 @@ logger = logging.getLogger(__name__)
 
 
 async def store_analysis(
-    conn: AsyncConnection, runner_id: UUID, plan_id: UUID, run: Run, ai_client: AIClient
+    conn: AsyncConnection, runner_id: UUID, plan_id: UUID, run: Run, ai_client: AIClient,
+    strava: bool = False,
 ) -> MatchResult:
     """Match a run to a planned workout, analyse it when matched, and store the result.
 
-    Does not commit. Returns the Match."""
+    `strava`: the run's id is a Strava activity's, not a stored run's. Does not commit. Returns the Match."""
     candidates = await PlanRepository(conn, runner_id).get_workouts_for_date(plan_id, run.day)
     match = match_activity_to_workout(run, candidates)
 
@@ -45,7 +46,8 @@ async def store_analysis(
             logger.error("Analysis failed for activity %s: %s", run.id, exc)
 
     await ActivityAnalysisRepository(conn, runner_id).insert(
-        strava_activity_id=run.id,
+        strava_activity_id=run.id if strava else None,
+        run_id=None if strava else run.id,
         matched_workout_id=match.workout.id if match.workout else None,
         activity_date=run.day,
         distance_km=run.distance_m / 1000,

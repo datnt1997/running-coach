@@ -33,6 +33,7 @@ async def list_activities(
         activities.append(
             {
                 "stravaActivityId": row["strava_activity_id"],
+                "runId": row["run_id"],
                 "date": row["activity_date"].isoformat(),
                 "distanceKm": float(row["distance_km"]),
                 "matchedWorkoutId": (
