@@ -238,9 +238,8 @@ class FakeAnalysisAIClient:
 # ---------------------------------------------------------------------------
 
 class FakeStravaClient:
-    def __init__(self, laps: dict[int, list[Lap]] | None = None, workout_types: dict[int, int] | None = None):
+    def __init__(self, laps: dict[int, list[Lap]] | None = None):
         self.laps = laps or {}
-        self.workout_types = workout_types or {}
         self.lap_calls: list[int] = []
 
     async def get_activity_laps(self, activity_id: int, access_token: str) -> list[Lap]:
@@ -274,7 +273,7 @@ class FakeStravaClient:
             RecentActivity(id=779, name="Easy jog", start_date_local="2026-11-18T06:00:00Z",
                            distance=5000.0, moving_time=1800, average_heartrate=None, type="Run"),
         ]
-        return [r.model_copy(update={"workout_type": self.workout_types.get(r.id)}) for r in runs][:limit]
+        return runs[:limit]
 
     async def get_activity(self, activity_id: int, access_token: str) -> ActivityDetail:
         today = date.today()

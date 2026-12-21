@@ -11,4 +11,3 @@ class Run(BaseModel):
     distance_m: float
     moving_s: int
     average_heartrate: float | None = None
-    tagged_workout: bool = False  # the source says the runner marked it as a workout

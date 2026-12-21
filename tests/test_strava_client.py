@@ -46,13 +46,3 @@ async def test_a_lap_missing_its_elapsed_time_or_figures_does_not_fail_the_rest(
     laps = await StravaClient().get_activity_laps(42, "tok")
 
     assert laps == [Lap(distance_m=1000.0, moving_s=300, elapsed_s=300)]
-
-
-@pytest.mark.asyncio
-async def test_the_activity_list_carries_the_workout_type_when_given(monkeypatch):
-    base = {"start_date_local": "2026-11-20T06:00:00Z", "distance": 8000.0, "moving_time": 2400, "type": "Run"}
-    _strava_returns(monkeypatch, [{"id": 1, "workout_type": 3, **base}, {"id": 2, **base}])
-
-    runs = await StravaClient().list_activities("tok")
-
-    assert [r.workout_type for r in runs] == [3, None]

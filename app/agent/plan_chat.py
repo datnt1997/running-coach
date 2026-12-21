@@ -372,12 +372,11 @@ def _activities_block(activities: list[dict], zones: list[dict] | None, plan: di
     return "\n".join(lines)
 
 
-def structured_runs(activities: list[dict], plan: dict | None, today: date) -> list[tuple[dict, dict | None]]:
-    """The latest runs whose laps are worth reading, each with the structured workout planned that day, if any.
+def structured_runs(activities: list[dict], plan: dict | None, today: date) -> list[tuple[dict, dict]]:
+    """The latest runs whose laps are worth reading, each with the structured workout planned that day.
 
-    A run is structured when that day's planned workout has a non-E segment (or a Quality type and no
-    segments), or the runner tagged it a workout. A planned workout answers to one run of its
-    date (a tagged one, else the fastest), so a warm-up or cool-down saved on its own is left out. Only the
+    A workout is structured when it has a non-E segment (or a Quality type and no segments). It answers to
+    one run of its date, the fastest, so a warm-up or cool-down saved on its own is left out. Only the
     conversation's date and data decide, so a follow-up turn picks the same runs.
     """
     by_date: dict[date, list[dict]] = {}
@@ -387,12 +386,8 @@ def structured_runs(activities: list[dict], plan: dict | None, today: date) -> l
     picked = []
     for day, runs in by_date.items():
         workout = next((w for w in _plan_workouts_on(plan, day) if _is_structured(w)), None)
-        tagged = [a for a in runs if a.get("tagged_workout")]
         if workout:
-            main = min(tagged or runs, key=lambda a: a.get("pace_sec_per_km") or float("inf"))
-            picked.append((main, workout))
-        else:
-            picked += [(a, None) for a in tagged]
+            picked.append((min(runs, key=lambda a: a.get("pace_sec_per_km") or float("inf")), workout))
     return picked[:MAX_LAP_RUNS]
 
 
@@ -400,7 +395,7 @@ def _is_structured(w: dict) -> bool:
     return has_fast_segment(w) if w.get("segments") else is_quality_type(w["workout_type"])
 
 
-def laps_block(runs: list[tuple[dict, dict | None, list[Lap] | None]], vdot: float | None) -> str | None:
+def laps_block(runs: list[tuple[dict, dict, list[Lap] | None]], vdot: float | None) -> str | None:
     """Per-rep data of each run from `structured_runs`; laps None means they could not be read."""
     if not runs:
         return None
@@ -408,16 +403,15 @@ def laps_block(runs: list[tuple[dict, dict | None, list[Lap] | None]], vdot: flo
     blocks = ["LAPS (as the watch recorded them, for the latest structured runs; other runs have no laps listed)"]
     for activity, workout, laps in runs:
         head = f"Run {activity['activity_date'].isoformat()}: {float(activity['distance_km']):.2f} km"
-        if workout:
-            head += f"; planned that day: {workout['workout_type']}"
-            if workout.get("distance_km") is not None:
-                head += f" {float(workout['distance_km']):.1f} km"
+        head += f"; planned that day: {workout['workout_type']}"
+        if workout.get("distance_km") is not None:
+            head += f" {float(workout['distance_km']):.1f} km"
         if laps is None:
             body = "- Laps unavailable: they could not be read this time."
         elif not laps:
             body = "- No laps recorded for this run."
         else:
-            body = laps_text(analyze_laps(laps, workout.get("segments") if workout else None, paces))
+            body = laps_text(analyze_laps(laps, workout.get("segments"), paces))
         blocks.append(f"{head}\n{body}")
     return "\n".join(blocks)
 

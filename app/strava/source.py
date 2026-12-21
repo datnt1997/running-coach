@@ -15,7 +15,6 @@ from app.strava.client import StravaClient, get_strava_client, get_valid_access_
 from app.strava.models import ActivityDetail, RecentActivity
 
 RUN_TYPES = ("Run", "TrailRun", "VirtualRun")
-WORKOUT_TAG = 3  # Strava's `workout_type`, undocumented; reported to be the runner's "workout" tag on a run
 
 
 def to_run(activity: ActivityDetail | RecentActivity) -> Run:
@@ -25,7 +24,6 @@ def to_run(activity: ActivityDetail | RecentActivity) -> Run:
         distance_m=activity.distance,
         moving_s=activity.moving_time,
         average_heartrate=activity.average_heartrate,
-        tagged_workout=getattr(activity, "workout_type", None) == WORKOUT_TAG,
     )
 
 

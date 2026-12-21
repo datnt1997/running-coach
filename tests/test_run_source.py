@@ -25,14 +25,14 @@ async def test_plan_chat_lists_the_runs_of_the_source(client, seeded_plan):
     assert "pace 5:00/km; average heart rate 151 bpm" in system
 
 
-async def test_strava_lists_runs_only_newest_first_with_the_workout_tag(seeded_strava_connection, runner_id):
+async def test_strava_lists_runs_only_newest_first(seeded_strava_connection, runner_id):
     async with get_pool().connection() as conn:
-        source = StravaRunSource(conn, runner_id, FakeStravaClient(workout_types={777: 3}))
+        source = StravaRunSource(conn, runner_id, FakeStravaClient())
 
         runs = await source.recent(10)
 
-    assert [(r.id, r.day, r.tagged_workout) for r in runs] == [
-        (777, date(2026, 11, 20), True), (779, date(2026, 11, 18), False),  # the ride between is left out
+    assert [(r.id, r.day) for r in runs] == [
+        (777, date(2026, 11, 20)), (779, date(2026, 11, 18)),  # the ride between is left out
     ]
 
 

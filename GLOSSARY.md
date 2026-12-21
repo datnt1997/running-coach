@@ -39,7 +39,7 @@ The lap or adjacent laps of an Activity that the app reads as one fast effort, c
 _Avoid_: Interval split
 
 **Structured run**:
-An Activity whose laps the Plan chat reads: its day's Planned workout has a non-E Intensity segment (or a Quality type and no segments), or the runner tagged it a workout on Strava.
+An Activity whose laps the Plan chat reads: its day's Planned workout has a non-E Intensity segment (or a Quality type and no segments). When a day has several Activities, the fastest is the Structured run.
 _Avoid_: Interval activity
 
 **Easy run**:
