@@ -132,7 +132,7 @@ async def test_a_failed_lap_fetch_keeps_the_turn_and_the_activities(client, chat
     system = await _turn(client, chat_ai)
 
     block = _lap_block(system)
-    assert "Laps unavailable: Strava did not return them" in block
+    assert "Laps unavailable: they could not be read" in block
     assert "rep 1" in block  # the other run is still there
     assert system.count("6.8 km") >= 2  # RECENT ACTIVITIES is intact
 

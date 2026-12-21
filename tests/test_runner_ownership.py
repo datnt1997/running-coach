@@ -308,3 +308,22 @@ async def test_plan_rebases_are_invisible_to_another_runner(friend_client, seede
     assert await _count("plan_rebases", friend) == 0
     assert (await friend_client.post(f"/plan/{plan_id}/rebase/dismiss")).status_code == 404
     assert (await friend_client.post(f"/plan/{plan_id}/redo")).status_code == 404
+
+
+async def test_uploaded_runs_are_private_to_their_runner(webhook_client, friend_client, runner_id):
+    from tests.fit_files import fit_file
+
+    data = fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc))
+    await webhook_client.post("/runs/upload", content=data)
+
+    assert (await friend_client.get("/runs")).json() == {"runs": []}
+    # The same file from another Runner is their own run, not a duplicate of the first.
+    assert (await friend_client.post("/runs/upload", content=data)).json()["duplicate"] is False
+    assert await _count("runs", runner_id) == 1
+    async with get_pool().connection() as conn:
+        from app.db.repositories import RunRepository
+
+        (mine,) = await RunRepository(conn, runner_id).list_recent(10)
+        theirs = RunRepository(conn, await make_runner(FRIEND))
+        assert await theirs.get(mine.id) is None
+        assert await theirs.laps(mine.id) == []

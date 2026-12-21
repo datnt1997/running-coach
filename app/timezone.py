@@ -1,5 +1,5 @@
 """The runner's "today". The server runs on UTC; the browser sends its IANA timezone."""
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Request
@@ -7,14 +7,23 @@ from fastapi import Request
 TZ_HEADER = "X-Timezone"
 
 
+def zone(tz_name: str | None) -> tzinfo:
+    """This IANA timezone; UTC when it is missing or unknown."""
+    try:
+        return ZoneInfo(tz_name) if tz_name else timezone.utc
+    except (ZoneInfoNotFoundError, ValueError):
+        return timezone.utc
+
+
 def today_in(tz_name: str | None, now: datetime | None = None) -> date:
     """Today's date in this IANA timezone; UTC when it is missing or unknown."""
     now = now or datetime.now(timezone.utc)
-    try:
-        tz = ZoneInfo(tz_name) if tz_name else timezone.utc
-    except (ZoneInfoNotFoundError, ValueError):
-        tz = timezone.utc
-    return now.astimezone(tz).date()
+    return now.astimezone(zone(tz_name)).date()
+
+
+def runner_timezone(request: Request) -> tzinfo:
+    """FastAPI dependency: the runner's timezone (header `X-Timezone`)."""
+    return zone(request.headers.get(TZ_HEADER))
 
 
 def runner_today(request: Request) -> date:

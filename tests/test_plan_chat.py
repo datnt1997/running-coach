@@ -9,7 +9,7 @@ from app.agent.plan_chat import MAX_FOLD_BATCH, MAX_VERBATIM
 from app.ai.factory import get_chat_ai_client_dep
 from app.main import app
 from app.models.run import Run
-from tests.conftest import FakePlanChatAIClient
+from tests.conftest import FakePlanChatAIClient, store_run
 from tests.fake_run_source import FakeRunSource, use_run_source
 
 
@@ -254,16 +254,18 @@ async def test_a_backlog_after_failed_summaries_is_folded_oldest_first(client, c
 
 # ---- Strava log and taper (#37) ----
 
-async def _log_activity(runner_id, strava_id, day, km, matched_workout_id=None, avg_hr=None,
+async def _log_activity(runner_id, day, km, matched_workout_id=None, avg_hr=None,
                         hr_adherence=None, pace_adherence=None, load_adherence=None):
+    """A stored run and its Activity analysis."""
     from app.db.connection import get_pool
 
     async with get_pool().connection() as conn:
+        run_id = await store_run(conn, runner_id, day, km, avg_hr)
         await conn.execute(
-            "INSERT INTO activity_analyses (strava_activity_id, matched_workout_id, activity_date, distance_km,"
+            "INSERT INTO activity_analyses (run_id, matched_workout_id, activity_date, distance_km,"
             " pace_adherence, hr_adherence, load_adherence, runner_id, avg_hr_bpm)"
             " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            (strava_id, matched_workout_id, day, km, pace_adherence, hr_adherence, load_adherence, runner_id, avg_hr),
+            (run_id, matched_workout_id, day, km, pace_adherence, hr_adherence, load_adherence, runner_id, avg_hr),
         )
         await conn.commit()
 
@@ -281,7 +283,7 @@ async def test_prompt_lists_recent_activities_with_match_adherence_and_hr_vs_tar
     client, chat_ai, seeded_plan, runner_id
 ):
     await client.put("/profile", json={"maxHr": 190, "restingHr": 50})
-    await _log_activity(runner_id, 1, seeded_plan["date"], 8.2, seeded_plan["workout_id"], avg_hr=151,
+    await _log_activity(runner_id, seeded_plan["date"], 8.2, seeded_plan["workout_id"], avg_hr=151,
                         hr_adherence="too high", pace_adherence="on target", load_adherence="on target")
     await _say(client, "Tuần này sao?")
     system = _prompt_text(chat_ai.calls[-1], "system")
@@ -293,8 +295,8 @@ async def test_prompt_lists_recent_activities_with_match_adherence_and_hr_vs_tar
 
 async def test_missing_heart_rate_and_unmatched_activity_are_stated(client, chat_ai, seeded_plan, runner_id):
     await client.put("/profile", json={"maxHr": 190, "restingHr": 50})
-    await _log_activity(runner_id, 2, seeded_plan["date"], 5.0, seeded_plan["workout_id"], avg_hr=None)
-    await _log_activity(runner_id, 3, seeded_plan["date"], 3.0, None, avg_hr=140)
+    await _log_activity(runner_id, seeded_plan["date"], 5.0, seeded_plan["workout_id"], avg_hr=None)
+    await _log_activity(runner_id, seeded_plan["date"], 3.0, None, avg_hr=140)
     await _say(client, "Hi")
     system = _prompt_text(chat_ai.calls[-1], "system")
     assert "average heart rate unavailable" in system
@@ -305,7 +307,7 @@ async def test_activities_of_another_runner_never_reach_the_prompt(client, chat_
     from tests.conftest import make_runner
 
     other = await make_runner("stranger@example.com")
-    await _log_activity(other, 99, seeded_plan["date"], 41.7, None, avg_hr=111)
+    await _log_activity(other, seeded_plan["date"], 41.7, None, avg_hr=111)
     await _say(client, "Hi")
     system = _prompt_text(chat_ai.calls[-1], "system")
     assert "41.7" not in system
@@ -386,20 +388,9 @@ async def test_runs_of_the_source_reach_the_prompt_without_a_stored_analysis(cli
     assert "2026-11-18: 5.0 km" in system
 
 
-@pytest.mark.parametrize("source", [{"fail_recent": True}, {"connected": False}], ids=["outage", "not connected"])
-async def test_stored_analyses_are_listed_when_the_source_has_no_live_runs(
-    client, chat_ai, seeded_plan, runner_id, source
-):
-    use_run_source(FakeRunSource(**source))
-    await _log_activity(runner_id, 9, seeded_plan["date"], 7.7, seeded_plan["workout_id"], avg_hr=140)
-    resp = await client.post("/plan-chat/messages", json={"message": "Hi"})
-    assert resp.status_code == 200
-    assert "7.7 km" in _prompt_text(chat_ai.calls[-1], "system")
-
-
 async def test_an_unmatched_run_carries_the_plan_workout_and_zone_for_analysis(client, chat_ai, seeded_plan, runner_id):
     await client.put("/profile", json={"maxHr": 190, "restingHr": 50})
-    await _log_activity(runner_id, 4, seeded_plan["date"], 9.0, None, avg_hr=150)
+    await _log_activity(runner_id, seeded_plan["date"], 9.0, None, avg_hr=150)
     await _say(client, "Phân tích buổi chạy hôm nay")
     system = _prompt_text(chat_ai.calls[-1], "system")
     assert "unmatched" in system

@@ -1,4 +1,5 @@
 import asyncio
+import itertools
 import json
 import os
 import re
@@ -65,7 +66,7 @@ _FOUR_DAY_AVAILABILITY = [
 ]
 
 _ALL_TABLES = (
-    "plan_rebases, plan_weeks, plan_edits, chat_summaries, profile_facts, chat_messages, weekly_summaries, activity_analyses, strava_connections, "
+    "plan_rebases, plan_weeks, plan_edits, chat_summaries, profile_facts, chat_messages, weekly_summaries, activity_analyses, run_laps, runs, strava_connections, "
     "workout_sessions, training_plans, user_goals, runner_profiles, runners, schema_migrations"
 )
 
@@ -400,6 +401,20 @@ async def webhook_client(anon_webhook_client):
     """Webhook-wiring client that is also signed in, for reading results back."""
     await sign_in(anon_webhook_client)
     return anon_webhook_client
+
+
+async def store_run(conn, runner_id, day, km, avg_hr=None) -> int:
+    """A stored run at 6:00/km on `day`, as an upload leaves it. Returns its id; does not commit."""
+    cur = await conn.execute(
+        "INSERT INTO runs (runner_id, started_at, day, distance_m, moving_s, average_heartrate)"
+        " VALUES (%s, %s::date + %s * interval '1 second', %s, %s, %s, %s) RETURNING id",
+        # successive runs of one day start a second apart, so each is its own run
+        (runner_id, day, next(_started), day, float(km) * 1000, round(float(km) * 360), avg_hr),
+    )
+    return (await cur.fetchone())[0]
+
+
+_started = itertools.count()
 
 
 async def make_runner(email: str):

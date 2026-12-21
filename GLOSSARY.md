@@ -97,7 +97,7 @@ The target total distance of one Plan week, set when the Plan is generated and s
 _Avoid_: Weekly mileage, weekly load, weekly total
 
 **Activity**:
-A run the runner actually recorded on Strava.
+A run the runner actually recorded, stored from the FIT file of their watch (uploaded, or downloaded from Garmin). Strava activities are still matched until Strava is removed, but never reach a model.
 _Avoid_: Run, workout (reserved for the prescribed one)
 
 **Match**:

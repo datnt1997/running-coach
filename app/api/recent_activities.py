@@ -15,24 +15,23 @@ RECENT_ACTIVITIES = 10  # latest Activities listed in a prompt
 async def recent_activities(db: AsyncConnection, runner_id: UUID, source: RunSource) -> list[dict]:
     """The latest runs from the run source, so runs we never analysed count too.
 
-    Each carries our stored analysis (Match, Adherence) when there is one. Without a connected
-    source, or when it cannot be reached, fall back to the stored analyses.
+    Each carries our stored analysis (Match, Adherence) of that run when there is one. Stored
+    analyses are never listed on their own: some come from Strava data, which must not reach a model.
     """
-    stored = await ActivityAnalysisRepository(db, runner_id).list_recent(RECENT_ACTIVITIES)
     try:
         runs = await source.recent(RECENT_ACTIVITIES)
     except Exception:
-        logger.warning("Could not read recent runs; using stored analyses", exc_info=True)
-        return stored
+        logger.warning("Could not read recent runs", exc_info=True)
+        return []
     if runs is None:
-        return stored
-    analyses = await ActivityAnalysisRepository(db, runner_id).by_strava_ids([r.id for r in runs])
+        return []
+    analyses = await ActivityAnalysisRepository(db, runner_id).by_run_ids([r.id for r in runs])
     out = []
     for r in runs:
         analysis = analyses.get(r.id) or {}
         km = r.distance_m / 1000
         out.append({
-            "run_id": r.id,  # only rows from the source have one; laps are read by it
+            "run_id": r.id,  # laps are read by it
             "tagged_workout": r.tagged_workout,  # the runner's own tag, not the planned type below
             "activity_date": r.day,
             "distance_km": km,

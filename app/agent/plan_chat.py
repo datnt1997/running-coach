@@ -23,7 +23,7 @@ MAX_FOLD_BATCH = 20  # most messages sent to one summary call, oldest first
 MAX_FOLDS_PER_TURN = 3  # summary calls in one turn, so a backlog catches up in bounded steps
 MAX_SUMMARY_CHARS = 4000
 MAX_VERBATIM = HISTORY_LIMIT + SUMMARY_BATCH  # most messages ever sent verbatim in one prompt
-MAX_LAP_RUNS = 2  # runs whose laps are read in one turn, to spare Strava's rate limit
+MAX_LAP_RUNS = 2  # runs whose laps are read in one turn, to keep the prompt short
 LAP_WINDOW_DAYS = 14
 
 SUMMARY_SYSTEM_PROMPT = """\
@@ -324,7 +324,7 @@ def _plan_workouts_on(plan: dict | None, day: date) -> list[dict]:
 
 def _activities_block(activities: list[dict], zones: list[dict] | None, plan: dict | None = None) -> str:
     header = (
-        "RECENT ACTIVITIES (Strava, newest first; each with its Match and Adherence; re-read each turn)\n"
+        "RECENT ACTIVITIES (newest first; each with its Match and Adherence; re-read each turn)\n"
         "Analyse any run the runner asks about, matched or not: an unmatched run still has its distance, pace and "
         "heart rate, so compare it with the Plan's workout for that date and the heart-rate zones. "
         "Never say you cannot access the tracklog when it is listed here."
@@ -405,7 +405,7 @@ def laps_block(runs: list[tuple[dict, dict | None, list[Lap] | None]], vdot: flo
     if not runs:
         return None
     paces = training_paces(float(vdot)) if vdot else None
-    blocks = ["LAPS (read live from Strava for the latest structured runs; other runs have no laps listed)"]
+    blocks = ["LAPS (as the watch recorded them, for the latest structured runs; other runs have no laps listed)"]
     for activity, workout, laps in runs:
         head = f"Run {activity['activity_date'].isoformat()}: {float(activity['distance_km']):.2f} km"
         if workout:
@@ -413,7 +413,7 @@ def laps_block(runs: list[tuple[dict, dict | None, list[Lap] | None]], vdot: flo
             if workout.get("distance_km") is not None:
                 head += f" {float(workout['distance_km']):.1f} km"
         if laps is None:
-            body = "- Laps unavailable: Strava did not return them this time."
+            body = "- Laps unavailable: they could not be read this time."
         elif not laps:
             body = "- No laps recorded for this run."
         else:
