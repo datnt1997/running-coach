@@ -5,6 +5,7 @@ import httpx
 from psycopg import AsyncConnection
 
 from app.config import STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET, STRAVA_REDIRECT_URI
+from app.models.lap import Lap
 from app.strava.models import ActivityDetail, AthleteProfile, RecentActivity, TokenSet
 
 STRAVA_TOKEN_URL = "https://www.strava.com/oauth/token"
@@ -69,6 +70,25 @@ class StravaClient:
                 type=data["type"],
             )
 
+    async def get_activity_laps(self, activity_id: int, access_token: str) -> list[Lap]:
+        async with httpx.AsyncClient() as http:
+            resp = await http.get(
+                f"{STRAVA_API_BASE}/activities/{activity_id}/laps",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            resp.raise_for_status()
+            # Heart rate is not in Strava's documented Lap, so every field but distance and time is optional.
+            return [
+                Lap(
+                    distance_m=lap["distance"],
+                    moving_s=lap["moving_time"],
+                    elapsed_s=lap.get("elapsed_time") or lap["moving_time"],
+                    average_heartrate=lap.get("average_heartrate"),
+                )
+                for lap in sorted(resp.json(), key=lambda lap: lap.get("lap_index") or 0)
+                if lap.get("distance") is not None and lap.get("moving_time") is not None
+            ]
+
     async def get_athlete(self, access_token: str) -> AthleteProfile:
         async with httpx.AsyncClient() as http:
             resp = await http.get(
@@ -98,6 +118,7 @@ class StravaClient:
                     moving_time=a["moving_time"],
                     average_heartrate=a.get("average_heartrate"),
                     type=a["type"],
+                    workout_type=a.get("workout_type"),
                 )
                 for a in resp.json()
             ]

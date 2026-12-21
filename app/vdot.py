@@ -83,6 +83,10 @@ def training_paces(vdot: float) -> dict[str, int]:
     }
 
 
+# The training_paces key of each intensity run at a single pace (E is the range easy_fast to easy_slow).
+INTENSITY_PACE_KEYS = {"M": "marathon", "T": "threshold", "I": "interval", "R": "repetition"}
+
+
 def format_pace(seconds_per_km: int) -> str:
     return f"{seconds_per_km // 60}:{seconds_per_km % 60:02d}"
 

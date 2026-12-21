@@ -36,6 +36,8 @@ async def recent_activities(db: AsyncConnection, runner_id: UUID, strava_client:
         analysis = analyses.get(a.id) or {}
         km = a.distance / 1000
         out.append({
+            "strava_id": a.id,  # only live rows have one; laps are read by it
+            "strava_tag": a.workout_type,  # Strava's own run tag, not the planned type below
             "activity_date": date.fromisoformat(a.start_date_local[:10]),
             "distance_km": km,
             "pace_sec_per_km": round(a.moving_time / km) if km > 0 else None,

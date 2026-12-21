@@ -30,3 +30,4 @@ class RecentActivity(BaseModel):
     moving_time: int        # seconds
     average_heartrate: float | None = None
     type: str
+    workout_type: int | None = None  # Strava's run tag, undocumented; 3 is reported to mean "workout"
