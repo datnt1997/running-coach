@@ -97,8 +97,11 @@ The target total distance of one Plan week, set when the Plan is generated and s
 _Avoid_: Weekly mileage, weekly load, weekly total
 
 **Activity**:
-A run the runner actually recorded, stored from the FIT file of their watch (uploaded, or downloaded from Garmin).
-_Avoid_: Run, workout (reserved for the prescribed one)
+One recorded effort of running: what the runner actually did, stored from the FIT file of their watch (uploaded, or downloaded from Garmin). This is the term in documents about the domain.
+_Avoid_: Workout (reserved for the prescribed one)
+
+**Run**:
+The same thing as an Activity, under the name the code, the API and the screens use (`Run`, the `runs` table, `/runs`, "buổi chạy"). "Run" also names a kind of Planned workout in Easy run and Long run; on its own it never means a prescribed one.
 
 **Match**:
 The pairing of an Activity with the Planned workout it fulfils: same day, and where the day holds several Planned workouts, the one whose distance is nearest to the Activity's.

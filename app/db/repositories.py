@@ -823,6 +823,21 @@ class RunRepository:
                 "SELECT 1 FROM runs WHERE id = %s AND runner_id = %s FOR UPDATE", (run_id, self.runner_id)
             )
 
+    async def stored_before_the_latest_plan_without_analysis(self) -> list[int]:
+        """Oldest first."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                SELECT r.id FROM runs r
+                WHERE r.runner_id = %s
+                  AND r.created_at < (SELECT max(created_at) FROM training_plans WHERE runner_id = r.runner_id)
+                  AND NOT EXISTS (SELECT 1 FROM activity_analyses aa WHERE aa.run_id = r.id)
+                ORDER BY r.started_at
+                """,
+                (self.runner_id,),
+            )
+            return [row[0] for row in await cur.fetchall()]
+
     async def get(self, run_id: int) -> Run | None:
         async with self.conn.cursor(row_factory=class_row(Run)) as cur:
             await cur.execute(
@@ -1269,17 +1284,27 @@ class GarminSyncRepository:
             await cur.execute("SELECT error, synced_at FROM garmin_syncs WHERE runner_id = %s", (self.runner_id,))
             return await cur.fetchone() or (None, None)
 
-    async def taken(self, activity_ids: list[int]) -> set[int]:
+    async def attempted(self, activity_ids: list[int]) -> dict[int, datetime | None]:
+        """Those of `activity_ids` already tried: when each last failed, None once taken in."""
         async with self.conn.cursor() as cur:
             await cur.execute(
-                "SELECT activity_id FROM garmin_activities WHERE runner_id = %s AND activity_id = ANY(%s)",
+                "SELECT activity_id, failed_at FROM garmin_activities"
+                " WHERE runner_id = %s AND activity_id = ANY(%s)",
                 (self.runner_id, activity_ids),
             )
-            return {row[0] for row in await cur.fetchall()}
+            return dict(await cur.fetchall())
 
     async def take(self, activity_id: int) -> None:
+        await self._record(activity_id, failed=False)
+
+    async def fail(self, activity_id: int) -> None:
+        await self._record(activity_id, failed=True)
+
+    async def _record(self, activity_id: int, failed: bool) -> None:
         async with self.conn.cursor() as cur:
             await cur.execute(
-                "INSERT INTO garmin_activities (runner_id, activity_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
-                (self.runner_id, activity_id),
+                "INSERT INTO garmin_activities (runner_id, activity_id, failed_at)"
+                " VALUES (%s, %s, CASE WHEN %s THEN clock_timestamp() END)"
+                " ON CONFLICT (runner_id, activity_id) DO UPDATE SET failed_at = EXCLUDED.failed_at",
+                (self.runner_id, activity_id, failed),
             )

@@ -13,6 +13,10 @@ from app.models.lap import Lap
 
 MAX_FILE_BYTES = 10 * 1024 * 1024  # of the upload, and of the FIT file inside a ZIP
 _MAX_DISTANCE_M = 999_000  # what an Activity analysis can hold
+MAX_LAPS = 1000  # a file with more keeps none: some of them would misrepresent the run
+
+# Only these decompress within the size asked for; a bzip2 or LZMA entry can expand without bound.
+_ZIP_COMPRESSIONS = (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +45,8 @@ def _unzip(data: bytes) -> bytes:
             names = [n for n in archive.namelist() if n.lower().endswith(".fit") and not n.startswith("__MACOSX/")]
             if len(names) != 1:
                 raise RunFileError("zip_without_one_fit")
+            if archive.getinfo(names[0]).compress_type not in _ZIP_COMPRESSIONS:
+                raise RunFileError("unreadable")
             with archive.open(names[0]) as entry:
                 content = entry.read(MAX_FILE_BYTES + 1)  # never trust the declared size
     except RunFileError:
@@ -58,6 +64,8 @@ def _messages(data: bytes) -> dict[str, list]:
         with fitdecode.FitReader(io.BytesIO(data), check_crc=fitdecode.CrcCheck.RAISE) as fit:
             for frame in fit:
                 if isinstance(frame, fitdecode.FitDataMessage) and frame.name in found:
+                    if frame.name == "lap" and len(found["lap"]) > MAX_LAPS:
+                        continue
                     found[frame.name].append(frame)
     except Exception as exc:
         logger.info("Unreadable FIT file: %s", exc)
@@ -96,6 +104,8 @@ def parse_run_file(data: bytes, default_tz: tzinfo) -> ParsedRun:
         raise RunFileError("no_distance")
 
     laps = messages["lap"]
+    if len(laps) > MAX_LAPS:
+        laps = []
     first, count = _value(session, "first_lap_index"), _value(session, "num_laps")
     if first is not None and count is not None:  # a multisport file holds other sports' laps too
         laps = laps[first:first + count]

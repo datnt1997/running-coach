@@ -25,8 +25,8 @@ async def store_analysis(
     match = match_activity_to_workout(run, candidates)
 
     avg_pace: timedelta | None = None
-    if run.distance_m > 0:
-        avg_pace = timedelta(seconds=int(run.moving_s / (run.distance_m / 1000)))
+    if run.pace_sec_per_km is not None:
+        avg_pace = timedelta(seconds=int(run.pace_sec_per_km))
 
     profile = await ProfileRepository(conn, runner_id).get()
     zones = profile_zones(profile)

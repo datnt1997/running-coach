@@ -163,5 +163,5 @@ async def test_garmin_pull_state_is_private_to_its_runner(runner_id):
         await mine.take(101)
 
         assert await theirs.state() == (None, None)
-        assert await theirs.taken([101]) == set()
+        assert await theirs.attempted([101]) == {}
         assert await theirs.claim(600)  # my wait does not hold them back

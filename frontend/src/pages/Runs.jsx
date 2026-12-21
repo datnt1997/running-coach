@@ -32,8 +32,8 @@ export default function Runs() {
     setError(null)
     setResults([])
     for (const file of files) {
-      const message = await uploadRunFile(file)
-      setResults(previous => [...previous, `${file.name}: ${message}`])
+      const { ok, message } = await uploadRunFile(file)
+      setResults(previous => [...previous, { ok, text: `${file.name}: ${message}` }])
     }
     input.value = '' // so the same file can be chosen again
     await load()
@@ -49,11 +49,11 @@ export default function Runs() {
         {t('runs.upload')} <input type="file" accept=".fit,.zip" multiple disabled={busy} onChange={upload} />
       </label>
       {busy && <p>{t('runs.uploading')}</p>}
-      {results.map((line, i) => (
-        <p key={i} className="run-list__msg">{line}</p>
+      {results.map(({ ok, text }, i) => (
+        <p key={i} className={ok ? 'run-list__msg' : 'api-error'}>{text}</p>
       ))}
 
-      {error && <p className="error-msg">{error}</p>}
+      {error && <p className="api-error">{error}</p>}
       {!runs && !error && <p>{t('common.loading')}</p>}
 
       {runs && (

@@ -1,4 +1,5 @@
-"""The `RunSource` over the runs stored from FIT files."""
+"""The `RunSource` over the runs stored from FIT files, the one the app uses; tests override
+`get_run_source` through `app.dependency_overrides`."""
 from datetime import date
 from uuid import UUID
 
@@ -17,14 +18,8 @@ class StoredRunSource(RunSource):
     def __init__(self, db: AsyncConnection, runner_id: UUID):
         self.runs = RunRepository(db, runner_id)
 
-    async def recent(self, limit: int) -> list[Run] | None:
+    async def recent(self, limit: int) -> list[Run]:
         return await self.runs.list_recent(limit)
-
-    async def get(self, run_id: int) -> Run:
-        run = await self.runs.get(run_id)
-        if run is None:
-            raise LookupError(f"No run {run_id}")
-        return run
 
     async def laps(self, run_id: int) -> list[Lap]:
         return await self.runs.laps(run_id)

@@ -167,3 +167,35 @@ async def test_a_pull_looks_back_28_days_and_takes_a_few_runs_at_a_time(analysin
     assert (first["synced"], first["remaining"]) == (10, 2)
     assert (second["synced"], second["remaining"]) == (2, 0)
     assert garmin.downloads[:3] == [111, 110, 109]  # oldest first
+
+
+@pytest.mark.parametrize("failure", ["download", "analysis"])
+async def test_activities_that_keep_failing_do_not_hold_back_newer_runs(
+    analysing_client, seeded_plan, monkeypatch, failure
+):
+    monkeypatch.setattr("app.api.garmin.SYNC_INTERVAL_SECONDS", 300)
+    day = seeded_plan["date"]
+    # Newest first: one good run behind ten older activities that fail every time.
+    files = {200: _run_zip(day, 5.0, hour=12)} | {100 + n: _run_zip(day, hour=n) for n in reversed(range(10))}
+    broken = [100 + n for n in range(10)]
+    if failure == "download":
+        garmin = use_garmin(FakeGarminClient(files, fail_download={i: "unavailable" for i in broken}))
+    else:
+        class Refusing(FakeAnalysisAIClient):
+            async def generate(self, messages, tools=None, response_format=None):
+                if "8.20 km" in messages[-1]["content"]:
+                    raise RuntimeError("model refuses this run")
+                return await super().generate(messages, tools, response_format)
+
+        app.dependency_overrides[get_ai_client_dep] = Refusing
+        garmin = use_garmin(FakeGarminClient(files))
+
+    first = await sync(analysing_client)
+    monkeypatch.setattr("app.api.garmin.SYNC_INTERVAL_SECONDS", 0)
+    second = await sync(analysing_client)
+
+    assert (first["synced"], first["remaining"]) == (0, 1)  # there is more the SPA can ask for at once
+    assert (second["synced"], second["remaining"]) == (1, 0)
+    assert 200 in garmin.downloads
+    third = await sync(analysing_client)  # the failed ones are still tried again, later
+    assert third["synced"] == 0 and garmin.downloads.count(100) >= 2

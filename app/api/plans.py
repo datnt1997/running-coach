@@ -14,7 +14,7 @@ from app.db.connection import get_db
 from app.db.repositories import PlanRepository, ProfileRepository
 from app.hr_zones import profile_zones, target_zone
 from app.models.plan import PlanRebase, PlanResponse, PlanWeek, WorkoutSession
-from app.runs.factory import get_run_source
+from app.runs.stored import get_run_source
 from app.runs.source import RunSource
 from app.timezone import runner_today
 

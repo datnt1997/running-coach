@@ -42,7 +42,7 @@ AIClient (abstract)
 ## Agent Orchestration
 
 - **Anthropic tool use (function calling)** — native, no orchestration framework needed for v1.
-- Tools defined: `get_strava_activities`, `get_training_load`, `generate_plan`, `update_plan_week`.
+- Tools defined (`app/ai/tools.py`): `detail_plan_weeks`, `analyze_activity`, `propose_plan_edit`.
 
 ## Data & Memory
 

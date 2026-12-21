@@ -68,9 +68,9 @@ def fit_file(start: datetime, laps: list[tuple] | None = None, sport: int = RUNN
     return header + body + struct.pack("<H", _crc(header + body))
 
 
-def zipped(*files: tuple[str, bytes]) -> bytes:
+def zipped(*files: tuple[str, bytes], compression: int = zipfile.ZIP_DEFLATED) -> bytes:
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+    with zipfile.ZipFile(buffer, "w", compression) as archive:
         for name, data in files:
             archive.writestr(name, data)
     return buffer.getvalue()

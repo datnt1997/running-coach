@@ -35,7 +35,7 @@ export default function GarminStatus({ elsewise = null }) {
       <p>{t('garmin.connected')}</p>
       {pulling && <p>{t('garmin.syncing')}</p>}
       {!pulling && status.synced > 0 && <p className="source-card__ok">{t('garmin.synced', { synced: status.synced })}</p>}
-      {status.error && <p className="error-msg">{ERRORS[status.error] ?? t('garmin.error.unavailable')}</p>}
+      {status.error && <p className="api-error">{ERRORS[status.error] ?? t('garmin.error.unavailable')}</p>}
       {status.syncedAt && <p>{t('garmin.lastSync', { time: new Date(status.syncedAt).toLocaleString('vi-VN') })}</p>}
     </div>
   )

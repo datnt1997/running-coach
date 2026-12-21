@@ -1,4 +1,5 @@
 """The Runner's stored runs: upload a FIT file (or a ZIP holding one) and list them."""
+import asyncio
 import logging
 from uuid import UUID
 
@@ -39,7 +40,8 @@ async def upload_run(
 ) -> dict:
     """The request body is the file itself."""
     try:
-        parsed = parse_run_file(await _body(request), runner_timezone(request))
+        data = await _body(request)
+        parsed = await asyncio.to_thread(parse_run_file, data, runner_timezone(request))
     except RunFileError as exc:
         raise HTTPException(status_code=422, detail=exc.code)
     try:
@@ -64,7 +66,7 @@ async def list_runs(
             "id": run.id,
             "date": run.day.isoformat(),
             "distanceKm": round(km, 2),
-            "paceSecPerKm": round(run.moving_s / km) if km > 0 else None,
+            "paceSecPerKm": None if run.pace_sec_per_km is None else round(run.pace_sec_per_km),
             "avgHrBpm": run.average_heartrate,
             "match": None if analysis is None or analysis["matched_workout_id"] is None else {
                 "workoutType": analysis["workout_type"],

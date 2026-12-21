@@ -12,7 +12,10 @@ const ERRORS = {
   analysis_failed: t('runs.error.analysis_failed'),
 }
 
-// Uploads one file and returns what happened, in the runner's language.
+const taken = message => ({ ok: true, message })
+const refused = message => ({ ok: false, message })
+
+// Uploads one file and returns { ok, message }: whether it was taken, and what happened in the runner's language.
 export async function uploadRunFile(file) {
   try {
     const res = await fetch('/runs/upload', {
@@ -21,10 +24,10 @@ export async function uploadRunFile(file) {
       body: file,
     })
     const body = await res.json().catch(() => ({}))
-    if (!res.ok) return ERRORS[body.detail] ?? t('runs.error.failed')
-    if (body.matched) return t('runs.uploadedMatched')
-    return body.duplicate ? t('runs.uploadedBefore') : t('runs.uploaded')
+    if (!res.ok) return refused(ERRORS[body.detail] ?? t('runs.error.failed'))
+    if (body.matched) return taken(t('runs.uploadedMatched'))
+    return taken(body.duplicate ? t('runs.uploadedBefore') : t('runs.uploaded'))
   } catch {
-    return t('runs.error.failed')
+    return refused(t('runs.error.failed'))
   }
 }
