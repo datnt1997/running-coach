@@ -11,3 +11,8 @@ class Run(BaseModel):
     distance_m: float
     moving_s: int
     average_heartrate: float | None = None
+
+    @property
+    def pace_sec_per_km(self) -> float | None:
+        """Average pace; None without a distance. Callers round as they need."""
+        return self.moving_s / (self.distance_m / 1000) if self.distance_m > 0 else None

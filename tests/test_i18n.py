@@ -1,5 +1,8 @@
 import pytest
 
+from datetime import date
+
+from app.models.run import Run
 from app import config, i18n
 from app.agent.prompt import (
     build_activity_analysis_messages,
@@ -43,8 +46,7 @@ def test_analysis_prompt_has_instruction():
     class P:
         workout_type, distance_km, pace_zone = "easy", 5, "Z2"
 
-    class A:
-        distance_m, moving_s, average_heartrate = 5000, 1800, None
+    A = Run(id=1, day=date(2026, 3, 1), distance_m=5000, moving_s=1800, average_heartrate=None)
 
     messages = build_activity_analysis_messages(P, A)
     assert i18n.language_instruction() in messages[0]["content"]
@@ -54,8 +56,7 @@ def _analysis_text(profile):
     class P:
         workout_type, distance_km, pace_zone = "tempo", 8, "T"
 
-    class A:
-        distance_m, moving_s, average_heartrate = 8000, 2400, 168
+    A = Run(id=1, day=date(2026, 3, 1), distance_m=8000, moving_s=2400, average_heartrate=168)
 
     return "\n".join(m["content"] for m in build_activity_analysis_messages(P, A, profile))
 

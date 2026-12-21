@@ -12,7 +12,9 @@
     "check:availability": "node scripts/check-availability.mjs",
     "check:readiness": "node scripts/check-readiness.mjs",
     "check:strides": "node scripts/check-strides.mjs",
-    "check:planweeks": "node scripts/check-planweeks.mjs"
+    "check:planweeks": "node scripts/check-planweeks.mjs",
+    "check:garmin": "node scripts/check-garmin.mjs",
+    "check:upload": "node scripts/check-upload.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

@@ -13,6 +13,10 @@ export default defineConfig({
       '/auth': 'http://localhost:8000',
       '/activities': 'http://localhost:8000',
       '/health': 'http://localhost:8000',
+      '/runs': 'http://localhost:8000',
+      '/garmin': 'http://localhost:8000',
+      '/profile': 'http://localhost:8000',
+      '/weekly-summary': 'http://localhost:8000',
     },
   },
 })

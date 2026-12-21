@@ -1,4 +1,5 @@
-"""The Runner's runs, whatever records them. Everything that reads runs reads them through `RunSource`."""
+"""The Runner's runs, whatever records them. The coach (prompts, laps, the Rebase's distance run) reads them
+through `RunSource`; the ingest and `GET /runs` use the stored runs directly."""
 from abc import ABC, abstractmethod
 from datetime import date
 
@@ -10,12 +11,8 @@ class RunSource(ABC):
     """One Runner's runs. Reads may raise when the source cannot be reached."""
 
     @abstractmethod
-    async def recent(self, limit: int) -> list[Run] | None:
-        """The latest `limit` runs, newest first. None when the Runner has no source connected."""
-
-    @abstractmethod
-    async def get(self, run_id: int) -> Run:
-        """One run's detail."""
+    async def recent(self, limit: int) -> list[Run]:
+        """The latest `limit` runs, newest first."""
 
     @abstractmethod
     async def laps(self, run_id: int) -> list[Lap]:

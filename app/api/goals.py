@@ -15,10 +15,11 @@ from app.ai.factory import get_ai_client_dep
 from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import GoalRepository, PlanRepository, ProfileRepository
+from app.api.ingest import analyse_waiting
 from app.api.plans import build_plan_response
 from app.api.rebase import VDOT_EPSILON, rebase_if_diverged
 from app.api.week_detailing import bring_up_to_date
-from app.runs.factory import get_run_source
+from app.runs.stored import get_run_source
 from app.runs.source import RunSource
 from app.timezone import runner_today
 from app.hr_zones import profile_zones
@@ -62,6 +63,8 @@ async def _generate_plan_background(
     async with pool.connection() as conn:
         try:
             profile = await ProfileRepository(conn, runner_id).get()
+            # So the Plan is dated after the model answered: a run received meanwhile is older than it.
+            await conn.commit()
             plan = await generate_plan(goal, client=ai_client, profile=profile, today=today)
             plan_repo = PlanRepository(conn, runner_id)
             plan_id = await plan_repo.insert_plan(
@@ -92,6 +95,7 @@ async def _generate_plan_background(
                     await plan_repo.mark_detailed(plan_id, week.week_number)
             await GoalRepository(conn, runner_id).update_status(goal_id, "ready")
             await conn.commit()
+            await analyse_waiting(conn, runner_id, ai_client)
         except PlanGenerationError as exc:
             logger.error("Plan generation failed for goal %s: %s", goal_id, exc)
             try:

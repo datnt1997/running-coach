@@ -22,8 +22,6 @@ async def recent_activities(db: AsyncConnection, runner_id: UUID, source: RunSou
     except Exception:
         logger.warning("Could not read recent runs", exc_info=True)
         return []
-    if runs is None:
-        return []
     analyses = await ActivityAnalysisRepository(db, runner_id).by_run_ids([r.id for r in runs])
     out = []
     for r in runs:
@@ -33,7 +31,7 @@ async def recent_activities(db: AsyncConnection, runner_id: UUID, source: RunSou
             "run_id": r.id,  # laps are read by it
             "activity_date": r.day,
             "distance_km": km,
-            "pace_sec_per_km": round(r.moving_s / km) if km > 0 else None,
+            "pace_sec_per_km": None if r.pace_sec_per_km is None else round(r.pace_sec_per_km),
             "avg_hr_bpm": r.average_heartrate,
             "workout_type": analysis.get("workout_type"),
             "planned_distance_km": analysis.get("planned_distance_km"),

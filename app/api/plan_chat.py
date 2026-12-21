@@ -20,7 +20,7 @@ from app.api.profile_facts import fact_out
 from app.api.recent_activities import recent_activities
 from app.auth import require_runner
 from app.i18n import pace_warning
-from app.runs.factory import get_run_source
+from app.runs.stored import get_run_source
 from app.runs.source import RunSource
 from app.timezone import runner_today
 from app.db.connection import get_db

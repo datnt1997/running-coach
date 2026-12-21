@@ -266,9 +266,8 @@ def build_activity_analysis_messages(
     from datetime import timedelta
 
     pace_str = "unknown"
-    if actual.distance_m > 0:
-        pace_secs = actual.moving_s / (actual.distance_m / 1000)
-        t = timedelta(seconds=int(pace_secs))
+    if actual.pace_sec_per_km is not None:
+        t = timedelta(seconds=int(actual.pace_sec_per_km))
         mins, secs = divmod(int(t.total_seconds()), 60)
         pace_str = f"{mins}:{secs:02d} /km"
 

@@ -29,6 +29,13 @@ supplement the Garmin Terms of Use and say:
 
 ## Consequences
 
+- Known exceptions: migration 028 leaves some text and figures that were derived from Strava data, and they
+  still reach prompts: the workout notes of weeks detailed with Strava runs in the prompt, the notes that
+  applied Plan edits wrote into the Plan, and Weekly volumes and Long run limits a Rebase computed from
+  Strava distances.
+- Known exception: a Runner counts as having had Strava data when they held a connection or an analysis of
+  a Strava activity. One who disconnected Strava and has no such analysis is not detected, so their chat
+  replies, Rolling summary and Plan edit wording stay.
 - The deletion cannot be undone. Run migration 028 only with the owner's go-ahead.
 - A Runner without the key uploads files by hand. Serving many Runners from Garmin needs Garmin's business
   programme.

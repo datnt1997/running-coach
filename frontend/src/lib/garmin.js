@@ -10,7 +10,7 @@ async function run() {
     if (!res.ok) throw new Error()
     answer = await res.json()
     synced += answer.synced
-  } while (answer.synced > 0 && answer.remaining > 0 && !answer.error)
+  } while (answer.remaining > 0) // the server counts only what another call would try now
   return { ...answer, synced }
 }
 

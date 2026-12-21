@@ -32,17 +32,42 @@ async def ingest_run(
     """Store a run, match and analyse it, and write its week's summary. Commits.
 
     A run is stored once and analysed once. It is committed before the analysis, so when the
-    analysis fails (this raises) receiving the run again analyses it.
+    analysis fails (this raises) receiving the run again analyses it. Without a Plan the run is
+    only stored: `analyse_waiting` analyses it once there is one.
     """
-    runs = RunRepository(conn, runner_id)
-    run_id, new = await runs.save(parsed)
+    run_id, new = await RunRepository(conn, runner_id).save(parsed)
     await conn.commit()
+    matched = await _analyse(conn, runner_id, run_id, ai_client)
+    return IngestResult(run_id, duplicate=not new, matched=matched)
 
+
+async def analyse_waiting(conn: AsyncConnection, runner_id: UUID, ai_client: AIClient) -> int:
+    """Analyse the runs that were stored before the latest Plan existed and have no analysis.
+
+    Commits run by run. A run that fails is logged and left for the next call. Returns how many
+    were matched to a Planned workout.
+    """
+    waiting = await RunRepository(conn, runner_id).stored_before_the_latest_plan_without_analysis()
+    await conn.commit()
+    matched = 0
+    for run_id in waiting:
+        try:
+            matched += await _analyse(conn, runner_id, run_id, ai_client)
+        except Exception:
+            await conn.rollback()
+            logger.exception("Could not analyse stored run %s", run_id)
+    return matched
+
+
+async def _analyse(conn: AsyncConnection, runner_id: UUID, run_id: int, ai_client: AIClient) -> bool:
+    """Match and analyse a stored run against the latest Plan, unless it already is. Commits.
+    True when this call matched it to a Planned workout."""
+    runs = RunRepository(conn, runner_id)
     await runs.lock(run_id)  # a second reader of the same run waits, then finds the analysis
     plan_id = await PlanRepository(conn, runner_id).get_latest_plan_id()
     if plan_id is None or await ActivityAnalysisRepository(conn, runner_id).by_run_ids([run_id]):
         await conn.commit()
-        return IngestResult(run_id, duplicate=not new, matched=False)
+        return False
     match = await store_analysis(conn, runner_id, plan_id, await runs.get(run_id), ai_client)
     await conn.commit()
 
@@ -55,4 +80,4 @@ async def ingest_run(
         except Exception:
             await conn.rollback()
             logger.exception("Weekly summary failed")
-    return IngestResult(run_id, duplicate=not new, matched=match.matched)
+    return match.matched

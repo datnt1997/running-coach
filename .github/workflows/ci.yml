@@ -50,4 +50,6 @@ jobs:
       - run: npm run check:availability
       - run: npm run check:readiness
       - run: npm run check:strides
+      - run: npm run check:garmin
+      - run: npm run check:upload
       - run: npm run build
