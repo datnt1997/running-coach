@@ -30,4 +30,3 @@ Each file: H1, one paragraph, then exactly four H2s: Sub-features, How to get to
 - [Plan view](./plan-view.md): phases, weeks, workout tables.
 - [This week dashboard](./dashboard.md): current-week workouts.
 - [Goal history](./history.md): list, view, delete goals.
-- [Strava connect page](./strava-status.md): connected/not-connected status at `/`.

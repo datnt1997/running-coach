@@ -5,9 +5,9 @@ from app.ai.factory import get_ai_client_dep
 from app.db.connection import get_pool
 from app.main import app
 from tests.availability import week_with_days
+from tests.conftest import upload_todays_run
 
 FULL = {"maxHr": 190, "restingHr": 50}
-EVENT = {"object_type": "activity", "object_id": 1, "aspect_type": "create", "owner_id": 12345}
 
 
 async def test_an_empty_profile_says_what_is_missing_and_invents_no_zones(client):
@@ -148,11 +148,11 @@ def _analysis_prompt(seen):
 
 
 async def test_adherence_prompt_names_the_target_zone_and_the_runners_average_hr(
-    webhook_client, seeded_plan, seeded_strava_connection
+    analysing_client, seeded_plan
 ):
     seen = _spy_on_ai()
-    await webhook_client.put("/profile", json=FULL)
-    assert (await webhook_client.post("/strava/webhook", json=EVENT)).status_code == 200
+    await analysing_client.put("/profile", json=FULL)
+    await upload_todays_run(analysing_client)
 
     text = _analysis_prompt(seen)
     assert "Target heart-rate zone: Z2 (138-153 bpm)" in text
@@ -160,10 +160,10 @@ async def test_adherence_prompt_names_the_target_zone_and_the_runners_average_hr
 
 
 async def test_adherence_prompt_without_a_profile_does_not_invent_zones(
-    webhook_client, seeded_plan, seeded_strava_connection
+    analysing_client, seeded_plan
 ):
     seen = _spy_on_ai()
-    await webhook_client.post("/strava/webhook", json=EVENT)
+    await upload_todays_run(analysing_client)
 
     text = _analysis_prompt(seen)
     assert "Target heart-rate zone: unavailable" in text
@@ -189,9 +189,9 @@ async def test_plan_says_whether_zones_are_available(client, seeded_plan):
 
 
 async def test_hr_adherence_is_not_stored_when_zones_are_unavailable(
-    webhook_client, seeded_plan, seeded_strava_connection
+    analysing_client, seeded_plan
 ):
-    await webhook_client.post("/strava/webhook", json=EVENT)
+    await upload_todays_run(analysing_client)
     async with get_pool().connection() as conn:
         cur = await conn.execute("SELECT hr_adherence, pace_adherence FROM activity_analyses")
         hr, pace = await cur.fetchone()
@@ -199,21 +199,21 @@ async def test_hr_adherence_is_not_stored_when_zones_are_unavailable(
 
 
 async def test_hr_adherence_is_stored_when_zones_are_available(
-    webhook_client, seeded_plan, seeded_strava_connection
+    analysing_client, seeded_plan
 ):
-    await webhook_client.put("/profile", json=FULL)
-    await webhook_client.post("/strava/webhook", json=EVENT)
+    await analysing_client.put("/profile", json=FULL)
+    await upload_todays_run(analysing_client)
     async with get_pool().connection() as conn:
         cur = await conn.execute("SELECT hr_adherence FROM activity_analyses")
         assert (await cur.fetchone())[0] == "on_target"
 
 
 async def test_avg_hr_zone_follows_the_profile_filled_in_after_the_run(
-    webhook_client, seeded_plan, seeded_strava_connection
+    analysing_client, seeded_plan
 ):
-    await webhook_client.post("/strava/webhook", json=EVENT)
-    before = (await webhook_client.get("/weekly-summary?week_number=1")).json()
+    await upload_todays_run(analysing_client)
+    before = (await analysing_client.get("/weekly-summary?week_number=1")).json()
     assert before["sessions"][0]["actual"]["avgHrZone"] is None
-    await webhook_client.put("/profile", json=FULL)
-    after = (await webhook_client.get("/weekly-summary?week_number=1")).json()
+    await analysing_client.put("/profile", json=FULL)
+    after = (await analysing_client.get("/weekly-summary?week_number=1")).json()
     assert after["sessions"][0]["actual"]["avgHrZone"] == "Z2"

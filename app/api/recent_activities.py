@@ -15,8 +15,7 @@ RECENT_ACTIVITIES = 10  # latest Activities listed in a prompt
 async def recent_activities(db: AsyncConnection, runner_id: UUID, source: RunSource) -> list[dict]:
     """The latest runs from the run source, so runs we never analysed count too.
 
-    Each carries our stored analysis (Match, Adherence) of that run when there is one. Stored
-    analyses are never listed on their own: some come from Strava data, which must not reach a model.
+    Each carries our stored analysis (Match, Adherence) of that run when there is one.
     """
     try:
         runs = await source.recent(RECENT_ACTIVITIES)

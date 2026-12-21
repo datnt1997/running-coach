@@ -48,15 +48,15 @@ This is a **Python/FastAPI** backend. The current implementation uses Anthropic 
 1. `POST /goal` → validates a `GoalRequest` (distance, target time, race date, weekly availability, `vdot`, current `weeklyKm` and `longestRunKm`) and checks it against the scope bounds
 2. `app/agent/planner.py:generate_plan()` builds the Skeleton (`app/agent/skeleton.py:build_skeleton`, pure Python: phase, Weekly volume, Long run limit and kind for every week up to the race, never a row past the race week: with fewer weeks than the taper needs, taper weeks are dropped and the race week stays last). `create_goal` takes the server's date once and uses it for both the 6-week lead-time check (`validate_goal`) and the skeleton (`generate_plan(today=)`), so they cannot disagree across midnight, then makes one small AI call with the `detail_plan_weeks` tool that details weeks 1 and 2 only (`DETAIL_WEEKS`), given those weeks' volume and limits (ADR 0003)
 3. The tool call is parsed into a `PlanResponse` holding every week (weeks 3 onward skeleton-only: `detailed` false, no workouts); a malformed answer, or weeks other than the two asked for, raises `PlanGenerationError` and the Goal is marked `failed`. `log_intensity_breaches()` and `log_volume_breaches()` (a detailed week more than 10% off its skeleton volume) only log, never refuse. The Plan is persisted via `PlanRepository`: `training_plans`, one `plan_weeks` row per week (`insert_week`), workouts and `mark_detailed` for the two detailed weeks
-4. Strava sends activity webhooks → `POST /strava/webhook` → background task fetches the full activity, matches it to a planned workout, calls AI with `analyze_activity` tool, and stores an `ActivityAnalysis`
+4. A run arrives as a FIT file (`POST /runs/upload`, or the Garmin pull) → `ingest_run` stores it, matches it to a planned workout, calls AI with the `analyze_activity` tool when matched, and stores an `ActivityAnalysis`
 5. After a matched activity, a weekly summary is generated with a plain text AI call (no tool)
 
 ### Stored runs (#99)
 
 - `app/runs/fit.py:parse_run_file(data, default_tz)` reads a FIT file, or a ZIP holding exactly one, into a `ParsedRun` (running sessions only; `RunFileError.code` says why not). `day` is the watch's local date (`activity.local_timestamp`), else the date in `default_tz`. Library: `fitdecode` (MIT licence, decode only). Test files are synthetic (`tests/fit_files.py`), never real Runner data.
-- `app/api/ingest.py:ingest_run()` is the one way a run gets in (upload, and later Garmin): stores `runs` + `run_laps` (migration 026; unique per Runner and start time) and commits, then matches and analyses under a row lock and writes the Weekly summary. Once per run: a run received again changes nothing; one whose analysis failed (or that had no Plan) is analysed when received again.
+- `app/api/ingest.py:ingest_run()` is the one way a run gets in (upload and Garmin): stores `runs` + `run_laps` (migration 026; unique per Runner and start time) and commits, then matches and analyses under a row lock and writes the Weekly summary. Once per run: a run received again changes nothing; one whose analysis failed (or that had no Plan) is analysed when received again.
 - `POST /runs/upload` (the request body is the file; 422 with the code, 502 `analysis_failed`), `GET /runs`; SPA page `pages/Runs.jsx`.
-- `app/runs/stored.py:StoredRunSource` is the app's `RunSource` (`app/runs/factory.py`). `activity_analyses` holds `run_id` (stored run) or `strava_activity_id` (Strava webhook and sync, `store_analysis(..., strava=True)`), never both. Only `run_id` rows reach a prompt: Strava-derived rows are not listed by `recent_activities`, and the upload's Weekly summary leaves them out.
+- `app/runs/stored.py:StoredRunSource` is the app's `RunSource` (`app/runs/factory.py`). `activity_analyses.run_id` names the stored run. Strava was removed with its stored data by migration 028 (ADR 0004; irreversible, run it only with the owner's go-ahead).
 
 ### Fitness assessment (`app/vdot.py` + `app/api/fitness_chat.py`)
 
@@ -125,10 +125,10 @@ Built (see Request flow, Lazy week detailing, Rebase). The design: a Python-buil
 ### Sign-in (`app/auth.py` + `app/api/auth.py`)
 
 - `POST /auth/google` takes a Google ID token (`credential`), checks it through `GoogleVerifier` (tokeninfo endpoint; tests inject a fake through `get_google_verifier`), checks the email against `ALLOWED_EMAILS`, and sets a signed session cookie. `GET /auth/me` says who is signed in; `POST /auth/logout` clears it. The session is stateless (no table); the allowlist is re-checked on every request.
-- Ownership: the `runners` table (one row per email, created on first request after sign-in) owns every Goal, Plan, stored run, Strava connection, Activity analysis and Weekly summary through a NOT NULL `runner_id`. Every repository takes `runner_id` in its constructor and scopes all SQL by it; routes get it from the `require_runner` dependency. The Strava webhook finds the Runner with `RunnerRepository.find_by_strava_athlete`; an unknown athlete gets a 200 and nothing changes. A new owned table needs `runner_id`, scoped repository queries and a case in `tests/test_runner_ownership.py`.
+- Ownership: the `runners` table (one row per email, created on first request after sign-in) owns every Goal, Plan, stored run, Activity analysis and Weekly summary through a NOT NULL `runner_id`. Every repository takes `runner_id` in its constructor and scopes all SQL by it; routes get it from the `require_runner` dependency. A new owned table needs `runner_id`, scoped repository queries and a case in `tests/test_runner_ownership.py`.
 - Migration 009 backfills the first Runner from `app.owner_email` (required when the database already has rows). Run `scripts/migrate_owner.sh` (reads `DATABASE_URL` and `ALLOWED_EMAILS` from the environment or `.env`): it runs `scripts/migrate.sh` with the owner taken from the first `ALLOWED_EMAILS` entry, so the owner cannot silently differ from the allowlist. Raw alternative: `PGOPTIONS="-c app.owner_email=you@example.com" scripts/migrate.sh`.
-- `require_session` guards every data, chat and Strava status/connect/callback/disconnect route (401 without a session). Open: `/health`, `/`, `/auth/google`, `/auth/logout`, and the Strava webhook (GET challenge and POST). `tests/test_auth.py` enumerates the OpenAPI paths, so a new route must be guarded or added to its `OPEN_ROUTES` list.
-- Tests: the `client` and `webhook_client` fixtures are signed in as an allowlisted fake runner; `anon_client` and `anon_webhook_client` have no session.
+- `require_session` guards every data and chat route (401 without a session). Open: `/health`, `/`, `/auth/google`, `/auth/logout`. `tests/test_auth.py` enumerates the OpenAPI paths, so a new route must be guarded or added to its `OPEN_ROUTES` list.
+- Tests: the `client` and `analysing_client` fixtures are signed in as an allowlisted fake runner; `anon_client` and `anon_analysing_client` have no session.
 
 ### AI abstraction (`app/ai/`)
 
@@ -142,7 +142,7 @@ Built (see Request flow, Lazy week detailing, Rebase). The design: a Python-buil
 - `prompt.py` — builds all message lists (system + user) for plan generation, activity analysis, and weekly summaries
 - `planner.py` — orchestrates plan generation; raises `PlanGenerationError` on malformed tool output
 - `analyzer.py` — orchestrates activity analysis and weekly summary generation
-- `matching.py` — pure logic (no AI) to match an incoming Strava activity to a planned workout by date + distance (±30% tolerance)
+- `matching.py` — pure logic (no AI) to match an incoming run to a planned workout by date + distance (±30% tolerance)
 - `validation.py` — scope bounds: fastest supported time per distance, minimum weeks to the race (`specs/mission.md`)
 
 ### Database (`app/db/`)
@@ -152,19 +152,12 @@ Built (see Request flow, Lazy week detailing, Rebase). The design: a Python-buil
 - Existing databases (deployed before the table) must be seeded once: the runner refuses when `schema_migrations` is empty but the schema already has tables, and prints a seed command listing the files now in the migrations directory. Check the database's real schema first, delete the lines for files it lacks, run the command, then re-run `scripts/migrate.sh`.
 - `repositories.py` — one repository class per table; all SQL lives here
 
-### Strava integration (`app/strava/` + `app/api/strava.py`)
-
-- OAuth2 PKCE flow: `/strava/connect` → Strava → `/strava/callback` → stores tokens in `strava_connections`
-- Webhook: Strava POSTs to `/strava/webhook`; validation challenge is at GET on the same path
-- Token refresh is handled transparently in `get_valid_access_token()`
-- To register the webhook subscription after deploy: `python scripts/register_strava_webhook.py`
-
 ### Testing patterns
 
 - `FakeAIClient` and `FakeAnalysisAIClient` in `conftest.py` return deterministic tool-call responses
-- `FakeStravaClient` returns a fixed `ActivityDetail`
+- `FakeRunSource` (`tests/fake_run_source.py`) and synthetic FIT files (`tests/fit_files.py`) stand in for real runs
 - `db_pool` fixture applies all migrations against a real database and tears down at end
-- `webhook_client` fixture wires both fakes together for end-to-end Strava webhook tests
+- `analysing_client` fixture uses the fake that also analyses runs, for tests that upload or pull one (`upload_todays_run`)
 
 ## Key env vars
 
@@ -178,9 +171,6 @@ Built (see Request flow, Lazy week detailing, Rebase). The design: a Python-buil
 | `DATABASE_URL` | `postgresql://user:pass@host:port/db` |
 | `AI_PROVIDER` | `anthropic` (default) or `gemini`. This and `CHAT_AI_PROVIDER` / `PLAN_EDIT_AI_PROVIDER` may name a model as `provider:model` (e.g. `gemini:gemini-4-neon`), which overrides `GEMINI_MODEL` / `ANTHROPIC_MODEL` for that role and travels with the provider through the fallback chain |
 | `GARMIN_PERSONAL_API_KEY` / `GARMIN_OWNER_EMAIL` | Optional. Garmin Personal API key and the one Runner it serves (default: the first `ALLOWED_EMAILS` entry) |
-| `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` | Strava app credentials |
-| `STRAVA_WEBHOOK_VERIFY_TOKEN` | Secret string for webhook handshake |
-| `STRAVA_REDIRECT_URI` | Must match Strava app's callback domain setting |
 | `GOOGLE_CLIENT_ID` | Google OAuth client id; the ID token's audience must match. The SPA reads the same value at build time as `VITE_GOOGLE_CLIENT_ID` |
 | `ALLOWED_EMAILS` | Comma-separated emails allowed to sign in (case-insensitive); others get 403 |
 | `SESSION_SECRET` | Signs the session cookie (HttpOnly, SameSite=Lax, one year); signing refuses an empty value |

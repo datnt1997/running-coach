@@ -27,12 +27,6 @@ COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").strip().lower() not in ("fals
 GARMIN_PERSONAL_API_KEY = (os.getenv("GARMIN_PERSONAL_API_KEY") or "").strip() or None
 GARMIN_OWNER_EMAIL = os.getenv("GARMIN_OWNER_EMAIL") or None
 
-STRAVA_CLIENT_ID = os.getenv("STRAVA_CLIENT_ID")
-STRAVA_CLIENT_SECRET = os.getenv("STRAVA_CLIENT_SECRET")
-STRAVA_WEBHOOK_VERIFY_TOKEN = os.getenv("STRAVA_WEBHOOK_VERIFY_TOKEN")
-STRAVA_REDIRECT_URI = os.getenv("STRAVA_REDIRECT_URI")
-
-
 def validate_config():
     from app.i18n import LANGUAGES
 
@@ -57,14 +51,6 @@ def validate_config():
         missing.append("ALLOWED_EMAILS")
     if not SESSION_SECRET:
         missing.append("SESSION_SECRET")
-    if not STRAVA_CLIENT_ID:
-        missing.append("STRAVA_CLIENT_ID")
-    if not STRAVA_CLIENT_SECRET:
-        missing.append("STRAVA_CLIENT_SECRET")
-    if not STRAVA_WEBHOOK_VERIFY_TOKEN:
-        missing.append("STRAVA_WEBHOOK_VERIFY_TOKEN")
-    if not STRAVA_REDIRECT_URI:
-        missing.append("STRAVA_REDIRECT_URI")
     if missing:
         raise RuntimeError(f"Missing required env vars: {', '.join(missing)}")
     if SESSION_SECRET == "change_me" or len(SESSION_SECRET) < 32:

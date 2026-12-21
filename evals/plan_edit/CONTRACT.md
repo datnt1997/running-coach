@@ -53,7 +53,7 @@ Seven cases, one or two per category:
 | `missed_easy_open_request` | `missed_easy` | edge | pending, several right answers |
 | `missed_quality_busy_moved` | `missed_quality` | edge | pending, one right answer |
 | `missed_quality_ill_open` | `missed_quality` | edge | pending, several right answers |
-| `matched_day_taper_illness` | `matched_day` | real (#55) | refused by Python (`matched_day`) |
+| `matched_day_short_long_run` | `matched_day` | edge (#102) | refused by Python (`matched_day`) |
 | `tempo_longer_keeps_warmup_easy` | `segments` | edge (#66) | pending, one right answer |
 | `tempo_far_over_limit_as_asked` | `intensity_limit` | edge (#67) | refused by Python (`limit_t`) |
 
@@ -120,7 +120,7 @@ tested with a scripted model in `tests/test_eval_plan_edit.py`.
 
 ## Baseline
 
-`gemini:gemini-4-hydrogen`, 3 repeats, 2026-12-01, all 5 cases on the prompt as of #63:
+`gemini:gemini-4-hydrogen`, 3 repeats, 2026-12-01, the cases of the prompt as of #63:
 `results/20261201T130539Z-gemini_gemini-4-hydrogen.jsonl`. A candidate is compared against this file.
 
 | Case | Passed | Answers | Latency (s) | Output tokens |
@@ -129,13 +129,9 @@ tested with a scripted model in `tests/test_eval_plan_edit.py`.
 | `missed_easy_open_request` | 3/3 | Wed rest + Fri easy 8 (×2); Wed rest + Sat easy 16 | 8.9–20.4 | 1,484–3,720 |
 | `missed_quality_busy_moved` | 3/3 | Wed rest + Fri tempo 10 (×3) | 3.6–4.5 | 487–658 |
 | `missed_quality_ill_open` | 3/3 | Wed rest (×2); Wed rest + Thu easy 5 | 11.5–24.6 | 1,940–4,433 |
-| `matched_day_taper_illness` | 3/3 | Tue rest, refused `matched_day` (×3) | 9.1–12.4 | 2,040–2,335 |
 
-15/15. Input tokens are 1,651–1,901 per call. Open requests (several right answers) take two to five times
-the output tokens and latency of clear ones.
+12/12. Open requests (several right answers) take two to five times the output tokens and latency of clear ones.
 
-In `matched_day_taper_illness`, every answer also changed Thursday and Friday although they stay easy 3 km:
-same type and distance, so only the pace zone differs (the real plan stores paces such as `6:03-6:46/km`
-where the edit tool expects a zone). Within the case's bounds, but in the app it would show as a change
-nobody asked for. This baseline file does not store the proposal, so the zone sent is not recorded; runs made
-since keep the `proposal` and a `prompt_sha` in each row.
+Removed with #102: `matched_day_taper_illness`, the one case built from a real run, and its three rows in the
+baseline file. `matched_day_short_long_run` (invented) has no baseline result yet: run the baseline again
+before comparing a candidate.

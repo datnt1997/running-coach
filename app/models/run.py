@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 
 class Run(BaseModel):
-    """One run as recorded, whatever the source (Strava, a FIT file)."""
+    """One run as recorded, whatever the source."""
 
     id: int  # the source's own id; a stored Activity analysis is found again by it
     day: date  # in the runner's local time

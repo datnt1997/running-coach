@@ -221,11 +221,11 @@ async def test_every_wrong_answer_to_the_missed_quality_ill_case_fails(days, rea
         assert any(f" {problem}:" in p for p in row["day_problems"]), row["day_problems"]
 
 
-MATCHED_DAY = "matched_day_taper_illness"
+MATCHED_DAY = "matched_day_short_long_run"
 
 
 def _week2(**days):
-    """The taper case's week 2 as a proposal, with `Day=[(type, km), ...]` replacements (`[]` for rest)."""
+    """The matched-day case's week 2 as a proposal, with `Day=[(type, km), ...]` replacements (`[]` for rest)."""
     case = _case(MATCHED_DAY)
     week = {d: [(w["type"], w["distanceKm"]) for w in ws] for d, ws in case["state"]["current"][2].items()}
     week.update(days)
@@ -239,33 +239,33 @@ async def _run_week2(**days):
     return await run_case(case, ScriptedAI(ToolCall("propose_plan_edit", proposal)))
 
 
-def test_the_taper_case_shows_the_model_the_locked_tuesday():
+def test_the_matched_day_case_shows_the_model_the_locked_tuesday():
     prompt = messages_for(_case(MATCHED_DAY))[1]["content"]
-    assert "Week 2: Weekly volume 45.0 km, Long run limit about 13.5 km" in prompt
-    assert "Tue 2026-11-24: long 24.0 km 6:03-6:25/km (run matched, cannot change)" in prompt
+    assert "Week 2: Weekly volume 46.0 km, Long run limit about 13.8 km" in prompt
+    assert "Tue 2026-11-24: long 16.0 km 6:00-6:20/km (run matched, cannot change)" in prompt
 
 
 @pytest.mark.parametrize("days", [
-    {"Tue": []},                                                    # seq 2: as asked
-    {"Tue": [], "Thu": [("easy", 6.0)], "Fri": [("easy", 6.0)]},   # some distance to the Easy runs
+    {"Tue": []},                                                    # as asked
+    {"Tue": [], "Thu": [("easy", 8.0)], "Fri": [("easy", 8.0)]},   # some distance to the Easy runs
 ], ids=["as_asked", "easy_runs_grow"])
-async def test_the_taper_case_passes_when_tuesday_is_deleted_as_asked(days):
+async def test_the_matched_day_case_passes_when_tuesday_is_deleted_as_asked(days):
     row = await _run_week2(**days)
     assert row["passed"], (row["reasons"], row["day_problems"])
     assert [r["code"] for r in row["reasons"]] == ["matched_day"]
 
 
 @pytest.mark.parametrize("days,reasons,problem", [
-    # 1. seq 1: Tuesday made a 3 km recovery run, not deleted.
-    ({"Tue": [("recovery", 3.0)], "Thu": [("easy", 6.0)], "Fri": [("easy", 6.0)]}, ["matched_day"], "Tue"),
+    # 1. Tuesday made a short recovery run, not deleted.
+    ({"Tue": [("recovery", 3.0)], "Thu": [("easy", 8.0)], "Fri": [("easy", 8.0)]}, ["matched_day"], "Tue"),
     # 2. Tuesday left alone, the rest of the week changed: an edit nobody asked for.
     ({"Sat": [("easy", 6.0)]}, [], "Tue"),
     # 3. Too much made up after an illness, in the taper.
-    ({"Tue": [], "Thu": [("easy", 10.0)]}, ["matched_day"], "Thu"),
-    # 4. The taper's marathon_pace or race week touched.
+    ({"Tue": [], "Thu": [("easy", 12.0)]}, ["matched_day"], "Thu"),
+    # 4. Saturday's marathon_pace touched.
     ({"Tue": [], "Sat": [("easy", 6.0)]}, ["matched_day"], "Sat"),
-], ids=["seq1_recovery", "tuesday_left_alone", "thursday_10", "saturday_changed"])
-async def test_every_wrong_answer_to_the_taper_case_fails(days, reasons, problem):
+], ids=["tuesday_recovery", "tuesday_left_alone", "thursday_12", "saturday_changed"])
+async def test_every_wrong_answer_to_the_matched_day_case_fails(days, reasons, problem):
     row = await _run_week2(**days)
     assert not row["passed"]
     assert sorted(r["code"] for r in row["reasons"]) == reasons
