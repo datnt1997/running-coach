@@ -10,6 +10,7 @@ from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import RunRepository
 from app.models.lap import Lap
+from app.models.record import RunRecord
 from app.models.run import Run
 from app.runs.source import RunSource
 
@@ -29,6 +30,12 @@ class StoredRunSource(RunSource):
 
     async def km_between(self, first: date, last: date) -> float:
         return await self.runs.km_between(first, last)
+
+    async def between(self, first: date, last: date) -> list[Run]:
+        return await self.runs.list_between(first, last)
+
+    async def records(self, run_id: int) -> list[RunRecord]:
+        return await self.runs.records(run_id)
 
 
 def get_run_source(

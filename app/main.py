@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app.api import activities, auth as auth_api, fitness_chat, goals, plan_chat, plan_edits, plans, profile, profile_facts, runs, summaries
+from app.api import activities, auth as auth_api, fitness_chat, goals, plan_chat, plan_edits, plans, profile, profile_facts, runs, summaries, week_progress
 from app.api import garmin
 from app.api import ui
 from app import config
@@ -45,6 +45,7 @@ app.include_router(garmin.router, dependencies=_session_required)
 app.include_router(ui.router)
 app.include_router(activities.router, dependencies=_session_required)
 app.include_router(summaries.router, dependencies=_session_required)
+app.include_router(week_progress.router, dependencies=_session_required)
 
 
 @app.get("/health")

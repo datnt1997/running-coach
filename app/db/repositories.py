@@ -880,6 +880,16 @@ class RunRepository:
             )
             return await cur.fetchall()
 
+    async def list_between(self, first: date, last: date) -> list[Run]:
+        """The Runner's runs from `first` to `last`, both included, oldest first."""
+        async with self.conn.cursor(row_factory=class_row(Run)) as cur:
+            await cur.execute(
+                f"SELECT {self._COLUMNS} FROM runs WHERE runner_id = %s AND day BETWEEN %s AND %s"
+                " ORDER BY started_at",
+                (self.runner_id, first, last),
+            )
+            return await cur.fetchall()
+
     async def laps(self, run_id: int) -> list[Lap]:
         async with self.conn.cursor(row_factory=class_row(Lap)) as cur:
             await cur.execute(

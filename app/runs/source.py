@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from datetime import date
 
 from app.models.lap import Lap
+from app.models.record import RunRecord
 from app.models.run import Run
 
 
@@ -25,3 +26,11 @@ class RunSource(ABC):
     @abstractmethod
     async def km_between(self, first: date, last: date) -> float:
         """Distance run from `first` to `last`, both included."""
+
+    @abstractmethod
+    async def between(self, first: date, last: date) -> list[Run]:
+        """The runs whose local day is from `first` to `last`, both included, oldest first."""
+
+    @abstractmethod
+    async def records(self, run_id: int) -> list[RunRecord]:
+        """The run's time and distance records in order; empty for a run stored without any."""

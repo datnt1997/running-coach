@@ -123,6 +123,10 @@ _Avoid_: Stage, block, cycle, base/build/peak/taper
 How closely a matched Activity followed its Planned workout, judged on pace, heart rate and load. Applies only to matched Activities.
 _Avoid_: Compliance, score
 
+**Week progress**:
+What of the current Plan week's targets the stored runs have done: distance against the Weekly volume (met from 90%), Quality workouts and the Long run. It ignores which day a run happened on, one run counts for one Quality workout or the Long run, and heart rate plays no part. Computed on every read, never stored; independent of Match and Adherence.
+_Avoid_: Weekly score, completion rate
+
 **Weekly summary**:
 A plain-text recap of one Plan week, one per Plan and week.
 _Avoid_: Weekly report, digest

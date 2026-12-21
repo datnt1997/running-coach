@@ -58,6 +58,13 @@ This is a **Python/FastAPI** backend. The current implementation uses Anthropic 
 - `POST /runs/upload` (the request body is the file; 422 with the code, 502 `analysis_failed`), `GET /runs`; SPA page `pages/Runs.jsx`.
 - `app/runs/stored.py:StoredRunSource` is the app's `RunSource`. `activity_analyses.run_id` names the stored run. Strava was removed (ADR 0004).
 
+### Week progress (`app/agent/week_progress.py` pure, `app/api/week_progress.py`, #95)
+
+- `GET /week-progress` returns `{"progress": null}` without a Plan, before it starts or after it ends; else `weekNumber`, `noRunsStored` (then every line is null), `distance` `{targetKm, doneKm, met}`, `quality` `{target, done, met, cannotJudge}`, `longRun` `{target, targetKm, done, met}` (null when the week has none; a Skeleton week has only `distance`), `met` (every shown line) and `runsWithoutRecords`. Computed on read through `RunSource` (`between`, `records`); no AI or Garmin call, nothing stored.
+- The week is the Plan week (7 days from the Plan's start date) holding `runner_today`; the distance target is the volume `week_anchors` gives.
+- Quality: every planned M, T, I or R intensity needs `DONE_SHARE` (90%) of its km at `training_paces` + `PACE_SLACK_SEC` (5 s/km) or faster, fastest first, a stretch counting once; pace is read over at least `PACE_WINDOW_SEC` (10 s) of records, against GPS noise. Hardest workout first, each takes the shortest run that satisfies it; then the Long run (a workout of type `long`), at 90% of its km, with the same pace rule only when it has fast segments. A Quality workout without fast segments sets `cannotJudge` (`done` null when none can be judged).
+- Tests: `tests/test_week_progress.py`.
+
 ### Fitness assessment (`app/vdot.py` + `app/api/fitness_chat.py`)
 
 - `POST /fitness-chat`: the first turn is a fixed question asking the race distance (no model call). The model then asks the finish time for that distance and collects the other signals, ending with a JSON block (`race_distance`, `race_time`, `weekly_km`, `longest_run_km`). `assess()` validates them (the same limits as `GoalRequest`) and Python computes VDOT and the predicted times; an incomplete block returns `done: false` naming what is missing.
