@@ -39,12 +39,8 @@ async def _seed_one_of_each(conn):
         " VALUES ('00000000-0000-0000-0000-000000000002', 1, 'base', 'Mon', 'easy', 8)"
     )
     await conn.execute(
-        "INSERT INTO strava_connections (strava_athlete_id, access_token, refresh_token, expires_at)"
-        " VALUES (12345, 'a', 'r', '2099-01-01')"
-    )
-    await conn.execute(
-        "INSERT INTO activity_analyses (strava_activity_id, activity_date, distance_km)"
-        " VALUES (777, '2027-01-01', 8)"
+        "INSERT INTO activity_analyses (activity_date, distance_km)"
+        " VALUES ('2027-01-01', 8)"
     )
     await conn.execute(
         "INSERT INTO weekly_summaries (plan_id, week_number, summary)"
@@ -52,7 +48,7 @@ async def _seed_one_of_each(conn):
     )
 
 
-_OWNED = ("user_goals", "training_plans", "strava_connections", "activity_analyses", "weekly_summaries")
+_OWNED = ("user_goals", "training_plans", "activity_analyses", "weekly_summaries")
 
 
 @pytest.mark.asyncio
@@ -77,10 +73,8 @@ async def test_existing_rows_land_on_the_first_runner_unchanged():
         assert await cur.fetchall() == [("half_marathon", pytest.approx(42.0))]
         cur = await conn.execute("SELECT summary FROM training_plans")
         assert await cur.fetchall() == [("Plan",)]
-        cur = await conn.execute("SELECT strava_athlete_id FROM strava_connections")
-        assert await cur.fetchall() == [(12345,)]
-        cur = await conn.execute("SELECT strava_activity_id FROM activity_analyses")
-        assert await cur.fetchall() == [(777,)]
+        cur = await conn.execute("SELECT distance_km FROM activity_analyses")
+        assert await cur.fetchall() == [(8,)]
         cur = await conn.execute("SELECT summary FROM weekly_summaries")
         assert await cur.fetchall() == [("Good week",)]
 
@@ -100,8 +94,8 @@ async def test_ownership_is_mandatory_after_the_migration():
             )
         with pytest.raises(errors.NotNullViolation):
             await conn.execute(
-                "INSERT INTO activity_analyses (strava_activity_id, activity_date, distance_km)"
-                " VALUES (1, '2027-01-01', 8)"
+                "INSERT INTO activity_analyses (activity_date, distance_km)"
+                " VALUES ('2027-01-01', 8)"
             )
 
 

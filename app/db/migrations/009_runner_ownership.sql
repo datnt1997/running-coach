@@ -1,5 +1,5 @@
--- Runner ownership: every Goal, Plan, Strava connection, Activity analysis and
--- Weekly summary belongs to exactly one Runner.
+-- Runner ownership: every Goal, Plan, Activity analysis and Weekly
+-- summary belongs to exactly one Runner.
 --
 -- Expand (runners table, nullable runner_id), backfill (the first Runner owns
 -- every existing row), contract (runner_id NOT NULL).
@@ -19,7 +19,6 @@ CREATE TABLE runners (
 -- expand
 ALTER TABLE user_goals         ADD COLUMN runner_id UUID REFERENCES runners(id);
 ALTER TABLE training_plans     ADD COLUMN runner_id UUID REFERENCES runners(id);
-ALTER TABLE strava_connections ADD COLUMN runner_id UUID REFERENCES runners(id);
 ALTER TABLE activity_analyses  ADD COLUMN runner_id UUID REFERENCES runners(id);
 ALTER TABLE weekly_summaries   ADD COLUMN runner_id UUID REFERENCES runners(id);
 
@@ -32,7 +31,6 @@ DECLARE
 BEGIN
     SELECT EXISTS (SELECT 1 FROM user_goals)
         OR EXISTS (SELECT 1 FROM training_plans)
-        OR EXISTS (SELECT 1 FROM strava_connections)
         OR EXISTS (SELECT 1 FROM activity_analyses)
         OR EXISTS (SELECT 1 FROM weekly_summaries)
     INTO has_rows;
@@ -50,7 +48,6 @@ BEGIN
 
     UPDATE user_goals         SET runner_id = first_runner;
     UPDATE training_plans     SET runner_id = first_runner;
-    UPDATE strava_connections SET runner_id = first_runner;
     UPDATE activity_analyses  SET runner_id = first_runner;
     UPDATE weekly_summaries   SET runner_id = first_runner;
 END $$;
@@ -58,12 +55,8 @@ END $$;
 -- contract
 ALTER TABLE user_goals         ALTER COLUMN runner_id SET NOT NULL;
 ALTER TABLE training_plans     ALTER COLUMN runner_id SET NOT NULL;
-ALTER TABLE strava_connections ALTER COLUMN runner_id SET NOT NULL;
 ALTER TABLE activity_analyses  ALTER COLUMN runner_id SET NOT NULL;
 ALTER TABLE weekly_summaries   ALTER COLUMN runner_id SET NOT NULL;
-
--- one Strava connection per Runner (an athlete is already unique)
-ALTER TABLE strava_connections ADD CONSTRAINT strava_connections_runner_key UNIQUE (runner_id);
 
 CREATE INDEX user_goals_runner_idx        ON user_goals (runner_id);
 CREATE INDEX training_plans_runner_idx    ON training_plans (runner_id);

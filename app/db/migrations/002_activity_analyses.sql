@@ -1,17 +1,7 @@
 ALTER TABLE training_plans ADD COLUMN start_date DATE NOT NULL DEFAULT CURRENT_DATE;
 
-CREATE TABLE strava_connections (
-    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    strava_athlete_id BIGINT NOT NULL UNIQUE,
-    access_token      TEXT NOT NULL,
-    refresh_token     TEXT NOT NULL,
-    expires_at        TIMESTAMPTZ NOT NULL,
-    created_at        TIMESTAMPTZ DEFAULT now()
-);
-
 CREATE TABLE activity_analyses (
     id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    strava_activity_id BIGINT NOT NULL UNIQUE,
     matched_workout_id UUID REFERENCES workout_sessions(id),
     activity_date      DATE NOT NULL,
     distance_km        NUMERIC(5,2) NOT NULL,

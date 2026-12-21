@@ -56,7 +56,7 @@ This is a **Python/FastAPI** backend. The current implementation uses Anthropic 
 - `app/runs/fit.py:parse_run_file(data, default_tz)` reads a FIT file, or a ZIP holding exactly one, into a `ParsedRun` (running sessions only; `RunFileError.code` says why not). `day` is the watch's local date (`activity.local_timestamp`), else the date in `default_tz`. Library: `fitdecode` (MIT licence, decode only). Test files are synthetic (`tests/fit_files.py`), never real Runner data.
 - `app/api/ingest.py:ingest_run()` is the one way a run gets in (upload and Garmin): stores `runs` + `run_laps` (migration 026; unique per Runner and start time) and commits, then matches and analyses under a row lock and writes the Weekly summary. Once per run: a run received again changes nothing; one whose analysis failed (or that had no Plan) is analysed when received again.
 - `POST /runs/upload` (the request body is the file; 422 with the code, 502 `analysis_failed`), `GET /runs`; SPA page `pages/Runs.jsx`.
-- `app/runs/stored.py:StoredRunSource` is the app's `RunSource`. `activity_analyses.run_id` names the stored run. Strava was removed with its stored data by migration 028 (ADR 0004; irreversible, run it only with the owner's go-ahead).
+- `app/runs/stored.py:StoredRunSource` is the app's `RunSource`. `activity_analyses.run_id` names the stored run. Strava was removed (ADR 0004).
 
 ### Fitness assessment (`app/vdot.py` + `app/api/fitness_chat.py`)
 

@@ -63,7 +63,7 @@ _FOUR_DAY_AVAILABILITY = [
 ]
 
 _ALL_TABLES = (  # also tables a later migration drops, for tests that apply a prefix of them
-    "garmin_activities, garmin_syncs, plan_rebases, plan_weeks, plan_edits, chat_summaries, profile_facts, chat_messages, weekly_summaries, activity_analyses, run_laps, runs, strava_connections, "
+    "garmin_activities, garmin_syncs, plan_rebases, plan_weeks, plan_edits, chat_summaries, profile_facts, chat_messages, weekly_summaries, activity_analyses, run_laps, runs, "
     "workout_sessions, training_plans, user_goals, runner_profiles, runners, schema_migrations"
 )
 

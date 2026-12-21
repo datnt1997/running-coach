@@ -23,8 +23,6 @@ CREATE TABLE run_laps (
     PRIMARY KEY (run_id, position)
 );
 
--- An analysis is of a stored run or, until Strava is removed, of a Strava activity.
+-- An analysis is of a stored run.
 ALTER TABLE activity_analyses
-    ALTER COLUMN strava_activity_id DROP NOT NULL,
-    ADD COLUMN run_id BIGINT UNIQUE REFERENCES runs(id),
-    ADD CONSTRAINT activity_analyses_one_origin CHECK ((strava_activity_id IS NULL) <> (run_id IS NULL));
+    ADD COLUMN run_id BIGINT NOT NULL UNIQUE REFERENCES runs(id);
