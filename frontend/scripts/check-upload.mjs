@@ -4,7 +4,7 @@ import { createServer } from 'vite'
 
 // Through Vite: the dictionaries are collected with import.meta.glob.
 const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' })
-const { uploadRunFile } = await vite.ssrLoadModule('/src/lib/runs.js')
+const { uploadRunFile, onRunStored } = await vite.ssrLoadModule('/src/lib/runs.js')
 
 const answer = (ok, body) => {
   globalThis.fetch = async () => ({ ok, json: async () => body })
@@ -22,5 +22,20 @@ globalThis.fetch = async () => {
   throw new Error('offline')
 }
 assert.equal((await uploadRunFile('file')).ok, false)
+
+// Whoever shows stored runs is told when an upload may have stored one, even if its analysis failed.
+let stored = 0
+const stop = onRunStored(() => stored++)
+answer(true, { duplicate: false, matched: false })
+await uploadRunFile('file')
+answer(false, { detail: 'analysis_failed' })
+await uploadRunFile('file')
+answer(false, { detail: 'not_a_run' })
+await uploadRunFile('file')
+assert.equal(stored, 2)
+stop()
+answer(true, { duplicate: false, matched: false })
+await uploadRunFile('file')
+assert.equal(stored, 2)
 console.log('upload results ok')
 await vite.close()

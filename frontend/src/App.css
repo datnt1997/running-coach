@@ -831,6 +831,13 @@ tr:hover td { background: #f8f9fa; }
 .source-card p { margin: 0; }
 .source-card__ok { color: #15803d; font-weight: 600; }
 
+/* ── Week progress ── */
+.week-progress { margin-bottom: 1.5rem; }
+.week-progress h2 { font-size: 1.05rem; margin-bottom: .5rem; }
+.week-progress p { margin: .5rem 0 0; }
+.week-progress__met { color: #15803d; font-weight: 600; }
+.week-progress__warning { color: #856404; font-size: .85rem; }
+
 /* ── Weekly availability ── */
 .availability { display: flex; flex-direction: column; gap: .6rem; }
 .availability__head { display: flex; justify-content: space-between; align-items: baseline; }

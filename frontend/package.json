@@ -14,7 +14,8 @@
     "check:strides": "node scripts/check-strides.mjs",
     "check:planweeks": "node scripts/check-planweeks.mjs",
     "check:garmin": "node scripts/check-garmin.mjs",
-    "check:upload": "node scripts/check-upload.mjs"
+    "check:upload": "node scripts/check-upload.mjs",
+    "check:weekprogress": "node scripts/check-week-progress.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
