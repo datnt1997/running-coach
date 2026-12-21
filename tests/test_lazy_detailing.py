@@ -1,15 +1,16 @@
 """Lazy week detailing when the Plan is read (#80, ADR 0003)."""
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
 from app.ai.factory import get_ai_client_dep
-from app.api.strava import get_strava_client
 from app.db.connection import get_pool
-from app.db.repositories import ChatMessageRepository, ProfileFactRepository, StravaConnectionRepository
+from app.db.repositories import ChatMessageRepository, ProfileFactRepository
 from app.main import app
-from tests.conftest import FakeAIClient, FakeStravaClient
+from app.models.run import Run
+from tests.conftest import FakeAIClient
+from tests.fake_run_source import FakeRunSource, use_run_source
 from tests.test_goal_endpoint import _goal_payload, _submit_and_fetch_plan
 
 
@@ -205,10 +206,10 @@ async def test_another_runners_plan_cannot_be_detailed(client, ai):
 async def test_the_prompt_has_actuals_the_current_vdot_and_reported_pain(client, ai, runner_id):
     goal_id, plan = await _create(client, ai)
     await _shift_start(plan["planId"], 30)
-    app.dependency_overrides[get_strava_client] = lambda: FakeStravaClient()
+    use_run_source(FakeRunSource([
+        Run(id=777, day=date.today() - timedelta(days=1), distance_m=10000, moving_s=3000, average_heartrate=150),
+    ]))
     async with get_pool().connection() as conn:
-        await StravaConnectionRepository(conn, runner_id).upsert(
-            1, "tok", "ref", datetime.now(timezone.utc) + timedelta(days=1))
         await conn.execute("UPDATE user_goals SET vdot = 47.5 WHERE id = %s", (goal_id,))
         await ChatMessageRepository(conn, runner_id).add("user", "My left knee hurts after long runs")
         await ProfileFactRepository(conn, runner_id).add("Works night shifts")
@@ -217,7 +218,7 @@ async def test_the_prompt_has_actuals_the_current_vdot_and_reported_pain(client,
     messages = ai.last_messages
     user = messages[1]["content"]
     assert "47.5" in user  # the Goal's current VDOT, not the one from creation
-    assert "10.0 km" in user and "RECENT ACTIVITIES" in user and "150 bpm" in user  # the run from Strava
+    assert "10.0 km" in user and "RECENT ACTIVITIES" in user and "150 bpm" in user  # the run from the source
     assert "left knee hurts" in user and "Works night shifts" in user
     section = user.split("Weeks to detail now:", 1)[1].split("\n\n", 1)[0]
     assert section.count("- Week ") == 2  # weeks 3 and 4, the two earliest due

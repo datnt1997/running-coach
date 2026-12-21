@@ -18,9 +18,10 @@ from app.ai.factory import get_chat_ai_client_dep, get_plan_edit_ai_client_dep
 from app.api.plan_edits import EditConflict, apply_edit, edit_out, propose_edit
 from app.api.profile_facts import fact_out
 from app.api.recent_activities import recent_activities
-from app.api.strava import get_strava_client
 from app.auth import require_runner
 from app.i18n import pace_warning
+from app.runs.factory import get_run_source
+from app.runs.source import RunSource
 from app.timezone import runner_today
 from app.db.connection import get_db
 from app.db.repositories import (
@@ -28,7 +29,6 @@ from app.db.repositories import (
     ProfileRepository,
     RollingSummaryRepository,
 )
-from app.strava.client import StravaClient, get_valid_access_token
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/plan-chat")
@@ -163,24 +163,23 @@ async def _check_paces(
 
 
 async def _recent_laps(
-    db: AsyncConnection, runner_id: UUID, strava_client: StravaClient, activities: list[dict],
+    run_source: RunSource, activities: list[dict],
     plan: dict | None, goal: dict | None, today: date,
 ) -> str | None:
     """The LAPS block of the prompt, read live. A failed read is said in the block and never fails the turn."""
     runs = []
     for activity, workout in structured_runs(activities, plan, today):
         try:
-            token = await get_valid_access_token(db, runner_id, strava_client)
-            laps = await strava_client.get_activity_laps(activity["strava_id"], token)
+            laps = await run_source.laps(activity["run_id"])
         except Exception:
-            logger.warning("Could not read the laps of activity %s", activity["strava_id"], exc_info=True)
+            logger.warning("Could not read the laps of activity %s", activity["run_id"], exc_info=True)
             laps = None
         runs.append((activity, workout, laps))
     return laps_block(runs, goal.get("vdot") if goal else None)
 
 
 async def _reply(
-    db: AsyncConnection, runner_id: UUID, ai_client: AIClient, answering: UUID, strava_client: StravaClient,
+    db: AsyncConnection, runner_id: UUID, ai_client: AIClient, answering: UUID, run_source: RunSource,
     edit_ai: AIClient, today: date,
 ) -> dict:
     """Ask the model to answer the stored conversation and store its reply.
@@ -197,8 +196,8 @@ async def _reply(
     summary, history = await _roll_summary(db, runner_id, ai_client)
     facts = await ProfileFactRepository(db, runner_id).list_all()
     declined = await ChatMessageRepository(db, runner_id).recent_declined_facts(DECLINED_LIMIT)
-    activities = await recent_activities(db, runner_id, strava_client)
-    laps = await _recent_laps(db, runner_id, strava_client, activities, plan, goal, today)
+    activities = await recent_activities(db, runner_id, run_source)
+    laps = await _recent_laps(run_source, activities, plan, goal, today)
     edits_block = recent_edits_block(await PlanEditRepository(db, runner_id).list_recent(RECENT_EDITS))
     volumes = (await PlanEditRepository(db, runner_id).plan_history(plan["id"]))[0] if plan else {}
     await db.commit()
@@ -244,7 +243,7 @@ async def send_message(
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
     ai_client: AIClient = Depends(get_chat_ai_client_dep),
-    strava_client: StravaClient = Depends(get_strava_client),
+    run_source: RunSource = Depends(get_run_source),
     edit_ai: AIClient = Depends(get_plan_edit_ai_client_dep),
     today: date = Depends(runner_today),
 ) -> dict:
@@ -252,7 +251,7 @@ async def send_message(
     async with _turn_lock(db, runner_id):
         stored = await ChatMessageRepository(db, runner_id).add("user", req.message)
         await db.commit()
-        reply = await _reply(db, runner_id, ai_client, stored["id"], strava_client, edit_ai, today)
+        reply = await _reply(db, runner_id, ai_client, stored["id"], run_source, edit_ai, today)
         out = await _outs(db, runner_id, [stored, reply])
     return {"messages": out}
 
@@ -262,7 +261,7 @@ async def retry(
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
     ai_client: AIClient = Depends(get_chat_ai_client_dep),
-    strava_client: StravaClient = Depends(get_strava_client),
+    run_source: RunSource = Depends(get_run_source),
     edit_ai: AIClient = Depends(get_plan_edit_ai_client_dep),
     today: date = Depends(runner_today),
 ) -> dict:
@@ -272,7 +271,7 @@ async def retry(
         await db.commit()
         if last is None or last["role"] != "user":
             raise HTTPException(status_code=409, detail="Nothing to answer")
-        reply = await _reply(db, runner_id, ai_client, last["id"], strava_client, edit_ai, today)
+        reply = await _reply(db, runner_id, ai_client, last["id"], run_source, edit_ai, today)
         out = await _outs(db, runner_id, [reply])
     return {"messages": out}
 

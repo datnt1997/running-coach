@@ -25,7 +25,6 @@ MAX_SUMMARY_CHARS = 4000
 MAX_VERBATIM = HISTORY_LIMIT + SUMMARY_BATCH  # most messages ever sent verbatim in one prompt
 MAX_LAP_RUNS = 2  # runs whose laps are read in one turn, to spare Strava's rate limit
 LAP_WINDOW_DAYS = 14
-STRAVA_WORKOUT_TAG = 3  # undocumented; reported to be the runner's "workout" tag on a run
 
 SUMMARY_SYSTEM_PROMPT = """\
 ROLLING SUMMARY TASK. You compress a running coach's conversation with a runner. \
@@ -377,18 +376,18 @@ def structured_runs(activities: list[dict], plan: dict | None, today: date) -> l
     """The latest runs whose laps are worth reading, each with the structured workout planned that day, if any.
 
     A run is structured when that day's planned workout has a non-E segment (or a Quality type and no
-    segments), or the runner tagged it a workout on Strava. A planned workout answers to one run of its
+    segments), or the runner tagged it a workout. A planned workout answers to one run of its
     date (a tagged one, else the fastest), so a warm-up or cool-down saved on its own is left out. Only the
     conversation's date and data decide, so a follow-up turn picks the same runs.
     """
     by_date: dict[date, list[dict]] = {}
     for a in activities:  # newest first
-        if a.get("strava_id") and (today - a["activity_date"]).days <= LAP_WINDOW_DAYS:
+        if a.get("run_id") and (today - a["activity_date"]).days <= LAP_WINDOW_DAYS:
             by_date.setdefault(a["activity_date"], []).append(a)
     picked = []
     for day, runs in by_date.items():
         workout = next((w for w in _plan_workouts_on(plan, day) if _is_structured(w)), None)
-        tagged = [a for a in runs if a.get("strava_tag") == STRAVA_WORKOUT_TAG]
+        tagged = [a for a in runs if a.get("tagged_workout")]
         if workout:
             main = min(tagged or runs, key=lambda a: a.get("pace_sec_per_km") or float("inf"))
             picked.append((main, workout))

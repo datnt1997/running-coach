@@ -2,12 +2,15 @@
 import asyncio
 from datetime import date
 
+import pytest
 import pytest_asyncio
 
 from app.agent.plan_chat import MAX_FOLD_BATCH, MAX_VERBATIM
 from app.ai.factory import get_chat_ai_client_dep
 from app.main import app
+from app.models.run import Run
 from tests.conftest import FakePlanChatAIClient
+from tests.fake_run_source import FakeRunSource, use_run_source
 
 
 @pytest_asyncio.fixture
@@ -371,28 +374,23 @@ def test_matched_workout_without_distance_omits_zero_km():
     assert "0.0 km" not in system and "mismatched" not in system
 
 
-async def test_live_strava_runs_reach_the_prompt_without_a_stored_analysis(
-    client, chat_ai, fake_strava_client, seeded_strava_connection, seeded_plan
-):
-    from app.api.strava import get_strava_client
-    app.dependency_overrides[get_strava_client] = lambda: fake_strava_client
+async def test_runs_of_the_source_reach_the_prompt_without_a_stored_analysis(client, chat_ai, seeded_plan):
+    use_run_source(FakeRunSource([
+        Run(id=777, day=date(2026, 11, 20), distance_m=10000, moving_s=3000, average_heartrate=150),
+        Run(id=779, day=date(2026, 11, 18), distance_m=5000, moving_s=1800),
+    ]))
     await _say(client, "Lấy tracklog ngày 20/11")
     system = _prompt_text(chat_ai.calls[-1], "system")
     assert "2026-11-20: 10.0 km" in system and "pace 5:00/km" in system
     assert "average heart rate 150 bpm" in system
-    assert "2026-11-18: 5.0 km" in system  # the second run; the ride is left out
-    assert "20.0 km" not in system
+    assert "2026-11-18: 5.0 km" in system
 
 
-async def test_a_strava_outage_falls_back_to_stored_analyses(
-    client, chat_ai, fake_strava_client, seeded_strava_connection, seeded_plan, runner_id
+@pytest.mark.parametrize("source", [{"fail_recent": True}, {"connected": False}], ids=["outage", "not connected"])
+async def test_stored_analyses_are_listed_when_the_source_has_no_live_runs(
+    client, chat_ai, seeded_plan, runner_id, source
 ):
-    from app.api.strava import get_strava_client
-
-    async def boom(access_token, limit=10):
-        raise RuntimeError("down")
-    fake_strava_client.list_activities = boom
-    app.dependency_overrides[get_strava_client] = lambda: fake_strava_client
+    use_run_source(FakeRunSource(**source))
     await _log_activity(runner_id, 9, seeded_plan["date"], 7.7, seeded_plan["workout_id"], avg_hr=140)
     resp = await client.post("/plan-chat/messages", json={"message": "Hi"})
     assert resp.status_code == 200

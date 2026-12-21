@@ -44,7 +44,7 @@ def test_analysis_prompt_has_instruction():
         workout_type, distance_km, pace_zone = "easy", 5, "Z2"
 
     class A:
-        distance, moving_time, average_heartrate = 5000, 1800, None
+        distance_m, moving_s, average_heartrate = 5000, 1800, None
 
     messages = build_activity_analysis_messages(P, A)
     assert i18n.language_instruction() in messages[0]["content"]
@@ -55,7 +55,7 @@ def _analysis_text(profile):
         workout_type, distance_km, pace_zone = "tempo", 8, "T"
 
     class A:
-        distance, moving_time, average_heartrate = 8000, 2400, 168
+        distance_m, moving_s, average_heartrate = 8000, 2400, 168
 
     return "\n".join(m["content"] for m in build_activity_analysis_messages(P, A, profile))
 
