@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 
 from app.models.goal import GoalRequest
 from app.models.lap import Lap
+from app.models.record import RunRecord
 from app.models.run import Run
 from app.models.plan import PlannedWorkout
 
@@ -776,7 +777,7 @@ class ActivityAnalysisRepository:
 
 
 class RunRepository:
-    """The Runner's stored runs and their laps."""
+    """The Runner's stored runs, their laps and records."""
 
     _COLUMNS = "id, day, distance_m, moving_s, average_heartrate"
 
@@ -785,7 +786,8 @@ class RunRepository:
         self.runner_id = runner_id
 
     async def save(self, parsed) -> tuple[int, bool]:
-        """Store a `ParsedRun` and its laps. Returns its id and whether it is new."""
+        """Store a `ParsedRun` with its laps and records. Returns its id and whether it is new.
+        A run already stored stays as it is, but gets the records if it has none."""
         async with self.conn.cursor() as cur:
             await cur.execute(
                 """
@@ -803,8 +805,11 @@ class RunRepository:
                     "SELECT id FROM runs WHERE runner_id = %s AND started_at = %s",
                     (self.runner_id, parsed.started_at),
                 )
-                return (await cur.fetchone())[0], False
+                run_id = (await cur.fetchone())[0]
+                await self._save_records(run_id, parsed.records)
+                return run_id, False
             run_id = row[0]
+            await self._save_records(run_id, parsed.records)
             await cur.executemany(
                 "INSERT INTO run_laps (run_id, runner_id, position, distance_m, moving_s, elapsed_s,"
                 " average_heartrate) VALUES (%s, %s, %s, %s, %s, %s, %s)",
@@ -815,6 +820,27 @@ class RunRepository:
                 ],
             )
         return run_id, True
+
+    async def _save_records(self, run_id: int, records: list[RunRecord]) -> None:
+        if not records:
+            return
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "INSERT INTO run_records (run_id, runner_id, time_s, distance_m) VALUES (%s, %s, %s, %s)"
+                " ON CONFLICT (run_id) DO NOTHING",
+                (run_id, self.runner_id, [r.time_s for r in records], [r.distance_m for r in records]),
+            )
+
+    async def records(self, run_id: int) -> list[RunRecord]:
+        """In order; empty for a run stored without records."""
+        async with self.conn.cursor(row_factory=class_row(RunRecord)) as cur:
+            await cur.execute(
+                "SELECT t.time_s, t.distance_m FROM run_records,"
+                " unnest(time_s, distance_m) WITH ORDINALITY AS t(time_s, distance_m, position)"
+                " WHERE run_id = %s AND runner_id = %s ORDER BY t.position",
+                (run_id, self.runner_id),
+            )
+            return await cur.fetchall()
 
     async def lock(self, run_id: int) -> None:
         """Hold this run until the transaction ends."""

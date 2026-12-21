@@ -6,6 +6,7 @@ import pytest
 
 from app.ai.factory import get_ai_client_dep, get_chat_ai_client_dep
 from app.db.connection import get_pool
+from app.db.repositories import RunRepository
 from app.main import app
 from app.runs.stored import StoredRunSource
 from tests.conftest import FakeAnalysisAIClient, FakePlanChatAIClient
@@ -177,3 +178,33 @@ async def test_laps_are_stored_and_reach_the_run_source(client, runner_id):
             (2000, 720, 130), (1000, 240, None)]
         assert await source.has_runs()
         assert await source.km_between(date(2026, 3, 1), date(2026, 3, 7)) == 3.0
+
+
+async def _stored_records(runner_id):
+    """Each stored run's (moving seconds, metres) records; no endpoint shows them."""
+    async with get_pool().connection() as conn:
+        repo = RunRepository(conn, runner_id)
+        return [[(r.time_s, r.distance_m) for r in await repo.records(run.id)] for run in await repo.list_recent(10)]
+
+
+async def test_an_uploaded_run_keeps_its_records(analysing_client, seeded_plan, runner_id):
+    start = _today_at_seven(seeded_plan)
+
+    await upload(analysing_client, fit_file(start, [(400, 120, None)], records=[(0, 0), (60, 200), (120, 400)]))
+
+    assert await _stored_records(runner_id) == [[(0, 0), (60, 200), (120, 400)]]
+
+
+async def test_a_run_received_again_gets_the_records_it_lacked(analysing_client, seeded_plan, runner_id):
+    ai = _record_ai()
+    start = _today_at_seven(seeded_plan)
+    await upload(analysing_client, fit_file(start))  # stored before records were read
+    calls = ai.calls
+
+    again = await upload(analysing_client, fit_file(start, records=[(0, 0), (2400, 8000)]))
+    await upload(analysing_client, fit_file(start, records=[(0, 0), (10, 30)]))  # the first records stay
+
+    assert again.json() == {"duplicate": True, "matched": False}
+    assert await _stored_records(runner_id) == [[(0, 0), (2400, 8000)]]
+    assert len((await analysing_client.get("/activities")).json()["activities"]) == 1
+    assert ai.calls == calls

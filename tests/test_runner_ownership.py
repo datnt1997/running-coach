@@ -135,7 +135,7 @@ async def test_plan_rebases_are_invisible_to_another_runner(friend_client, seede
 async def test_uploaded_runs_are_private_to_their_runner(analysing_client, friend_client, runner_id):
     from tests.fit_files import fit_file
 
-    data = fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc))
+    data = fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc), records=[(0, 0), (60, 200)])
     await analysing_client.post("/runs/upload", content=data)
 
     assert (await friend_client.get("/runs")).json() == {"runs": []}
@@ -149,6 +149,7 @@ async def test_uploaded_runs_are_private_to_their_runner(analysing_client, frien
         theirs = RunRepository(conn, await make_runner(FRIEND))
         assert await theirs.get(mine.id) is None
         assert await theirs.laps(mine.id) == []
+        assert await theirs.records(mine.id) == []
 
 
 async def test_garmin_pull_state_is_private_to_its_runner(runner_id):
