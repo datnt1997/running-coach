@@ -28,7 +28,7 @@ class RunSource(ABC):
         """Distance run from `first` to `last`, both included."""
 
     @abstractmethod
-    async def between(self, first: date, last: date) -> list[Run]:
+    async def runs_between(self, first: date, last: date) -> list[Run]:
         """The runs whose local day is from `first` to `last`, both included, oldest first."""
 
     @abstractmethod

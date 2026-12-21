@@ -3,8 +3,10 @@
 The sample week: Weekly volume 55 km, one tempo (5 km at T pace 5:15/km for VDOT 38.5, so the slowest
 accepted pace is 5:20/km) and one Long run of 16 km. Runs are synthetic FIT files.
 """
+import random
 from datetime import datetime, time, timedelta, timezone
 
+import pytest
 from psycopg.types.json import Jsonb
 
 from app.db.connection import get_pool
@@ -32,12 +34,12 @@ def long_run(km=16.0, day="Sat", parts=None):
     return (day, "long", km, parts or segments(("E", km)))
 
 
-async def seed_week(runner_id, *workouts, volume=55.0, start=START, total_weeks=4, detailed=True):
+async def seed_week(runner_id, *workouts, volume=55.0, start=START, total_weeks=4, detailed=True, vdot=VDOT):
     async with get_pool().connection() as conn:
         goal_id = (await (await conn.execute(
             "INSERT INTO user_goals (distance, target_time, race_date, vdot, weekly_availability, runner_id)"
             " VALUES ('half_marathon', '2:00:00', %s, %s, %s, %s) RETURNING id",
-            (start + timedelta(weeks=total_weeks), VDOT, Jsonb([]), runner_id),
+            (start + timedelta(weeks=total_weeks), vdot, Jsonb([]), runner_id),
         )).fetchone())[0]
         plan_id = (await (await conn.execute(
             "INSERT INTO training_plans (goal_id, total_weeks, summary, start_date, runner_id)"
@@ -67,6 +69,25 @@ def steady(*parts, step=200):
             seconds += step * pace / 1000
             metres += step
             records.append((round(seconds), metres))
+    return records
+
+
+def watch(*parts, noise=0.0, seed=1):
+    """One record a second of a run made of (km, sec per km) parts. `noise` is the standard deviation of the
+    GPS speed error, as a share of the speed; like a watch's, it carries over from one second to the next."""
+    rng = random.Random(seed)
+    legs = [(0.0, 0.0)]
+    for km, pace in parts:
+        legs.append((legs[-1][0] + km * pace, legs[-1][1] + km * 1000))
+    records, error, true_before, leg = [(0, 0.0)], 0.0, 0.0, 1
+    for second in range(1, round(legs[-1][0]) + 1):
+        while leg < len(legs) - 1 and second > legs[leg][0]:
+            leg += 1
+        (t0, d0), (t1, d1) = legs[leg - 1], legs[leg]
+        true = d0 + (d1 - d0) * min((second - t0) / (t1 - t0), 1)
+        error = 0.7 * error + rng.gauss(0, noise * (1 - 0.7**2) ** 0.5)
+        records.append((second, records[-1][1] + max((true - true_before) * (1 + error), 0)))
+        true_before = true
     return records
 
 
@@ -327,6 +348,67 @@ async def test_a_skeleton_week_has_only_the_distance_line(analysing_client, runn
     body = await progress(analysing_client)
 
     assert (body["quality"], body["longRun"], body["met"]) == (None, None, True)
+
+
+# ---- records a second apart: short repeats keep their edges, GPS noise is not held against the Runner ----
+
+# VDOT 45: M 4:57, T 4:38, I 4:16, R 3:57 per km
+def repeats(count, metres, pace, jog=420):
+    return [(metres / 1000, pace), (metres / 1000, jog)] * (count - 1) + [(metres / 1000, pace)]
+
+
+def with_warm_up(parts):
+    return [(2, 360), *parts, (2, 360)]
+
+
+def session(kind, intensity, km):
+    return ("Thu", kind, km + 4, segments(("E", 2), (intensity, km), ("E", 2)))
+
+
+@pytest.mark.parametrize("noise", [0.0, 0.03])
+@pytest.mark.parametrize("warm_up", [False, True])
+@pytest.mark.parametrize("count,metres", [(8, 200), (6, 400)])
+async def test_short_repeats_at_r_pace_count(analysing_client, runner_id, count, metres, warm_up, noise):
+    await seed_week(runner_id, session("repetition", "R", count * metres / 1000), vdot=45)
+    parts = repeats(count, metres, 237)
+    await upload(analysing_client, records=watch(*(with_warm_up(parts) if warm_up else parts), noise=noise))
+
+    assert line(await progress(analysing_client), "quality") == (1, 1)
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+@pytest.mark.parametrize("intensity,pace", [("T", 278), ("M", 297)])
+async def test_a_run_exactly_on_target_with_gps_noise_counts(analysing_client, runner_id, intensity, pace, seed):
+    await seed_week(runner_id, session("tempo", intensity, 5), vdot=45)
+    await upload(analysing_client, records=watch(*with_warm_up([(5, pace)]), noise=0.05, seed=seed))
+
+    assert line(await progress(analysing_client), "quality") == (1, 1)
+
+
+@pytest.mark.parametrize("noise", [0.0, 0.08])
+@pytest.mark.parametrize("parts", [
+    [(8, 360)],
+    [(2, 360), (4, 278), (2, 360)],
+    [(2, 310), (4, 278), (2, 310)],
+    [(4, 278), (4, 360)],
+], ids=["steady", "4 km of 5", "4 km of 5 among near-fast running", "4 km of 5 then easy"])
+async def test_too_little_at_t_pace_does_not_count_however_it_is_recorded(analysing_client, runner_id, parts, noise):
+    await seed_week(runner_id, session("tempo", "T", 5), vdot=45)
+    await upload(analysing_client, records=watch(*parts, noise=noise))
+
+    assert line(await progress(analysing_client), "quality") == (0, 1)
+
+
+async def test_the_faster_intensity_uses_up_all_that_was_run_for_it(analysing_client, runner_id):
+    mixed = ("Thu", "interval", 10, segments(("E", 2), ("I", 3), ("T", 3), ("E", 2)))
+    await seed_week(runner_id, mixed, vdot=45)
+    await upload(analysing_client, records=watch(*with_warm_up([(3, 256), (0.5, 420), (2.5, 278)])), day=0)
+
+    assert line(await progress(analysing_client), "quality") == (0, 1)  # 2.5 km of T 3 is short of 90%
+
+    await upload(analysing_client, records=watch(*with_warm_up([(2.75, 256), (0.5, 420), (2.75, 278)])), day=1)
+
+    assert line(await progress(analysing_client), "quality") == (1, 1)  # each just over 90%
 
 
 # ---- ownership ----

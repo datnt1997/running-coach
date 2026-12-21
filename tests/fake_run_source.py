@@ -39,7 +39,7 @@ class FakeRunSource(RunSource):
     async def km_between(self, first: date, last: date) -> float:
         return sum(r.distance_m for r in self.runs if first <= r.day <= last) / 1000
 
-    async def between(self, first: date, last: date) -> list[Run]:
+    async def runs_between(self, first: date, last: date) -> list[Run]:
         return [r for r in reversed(self.runs) if first <= r.day <= last]
 
     async def records(self, run_id: int) -> list[RunRecord]:

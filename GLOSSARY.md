@@ -124,7 +124,7 @@ How closely a matched Activity followed its Planned workout, judged on pace, hea
 _Avoid_: Compliance, score
 
 **Week progress**:
-What of the current Plan week's targets the stored runs have done: distance against the Weekly volume (met from 90%), Quality workouts and the Long run. It ignores which day a run happened on, one run counts for one Quality workout or the Long run, and heart rate plays no part. Computed on every read, never stored; independent of Match and Adherence.
+What of the current Plan week's targets the stored runs have done: distance against the Weekly volume (met from 90%), Quality workouts and the Long run. The Long run line is the Planned workout of type long (the longest of them); one with faster running is also a Quality workout, but is shown and counted on the Long run line only, never on the Quality line. Week progress ignores which day a run happened on, one run counts for one Quality workout or the Long run, and heart rate plays no part. Computed on every read, never stored; independent of Match and Adherence.
 _Avoid_: Weekly score, completion rate
 
 **Weekly summary**:
