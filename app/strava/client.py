@@ -118,7 +118,6 @@ class StravaClient:
                     moving_time=a["moving_time"],
                     average_heartrate=a.get("average_heartrate"),
                     type=a["type"],
-                    workout_type=a.get("workout_type"),
                 )
                 for a in resp.json()
             ]

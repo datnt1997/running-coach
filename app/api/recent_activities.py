@@ -32,7 +32,6 @@ async def recent_activities(db: AsyncConnection, runner_id: UUID, source: RunSou
         km = r.distance_m / 1000
         out.append({
             "run_id": r.id,  # laps are read by it
-            "tagged_workout": r.tagged_workout,  # the runner's own tag, not the planned type below
             "activity_date": r.day,
             "distance_km": km,
             "pace_sec_per_km": round(r.moving_s / km) if km > 0 else None,
