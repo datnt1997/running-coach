@@ -95,6 +95,9 @@ a Quality workout.
 """.replace("STRIDES", strides_text())
 
 
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
 def _weeks_until_race(race_date: date, today: date) -> int:
     return max((race_date - today).days // 7, 0)
 
@@ -166,6 +169,14 @@ def build_user_prompt(
         f"longest recent run {goal.longest_run_km:g} km\n"
     )
 
+    passed = WEEKDAYS[:today.weekday()]
+    passed_text = (
+        f"{', '.join(passed)} of week 1 have already passed: make those days rest, and do not move "
+        "their distance onto the remaining days.\n\n"
+        if passed
+        else ""
+    )
+
     skeleton = skeleton or []
     arc = "\n".join(_week_line(w) for w in skeleton[detail_weeks:])
     skeleton_text = (
@@ -189,6 +200,7 @@ def build_user_prompt(
         f"{_availability_lines(goal)}\n"
         f"- Injury history: {injury}\n\n"
         f"{skeleton_text}"
+        f"{passed_text}"
         "Apply the periodization and zone guidelines from your instructions to the weeks "
         "you write. Never break the weekly availability limits or a week's Long run "
         "limit, and respect injury history."

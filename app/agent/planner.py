@@ -2,7 +2,7 @@ import logging
 from datetime import date
 
 from app.agent.prompt import build_messages
-from app.agent.skeleton import PHASE_NAMES, SkeletonWeek, build_skeleton
+from app.agent.skeleton import PHASE_NAMES, SkeletonWeek, build_skeleton, monday_of
 from app.agent.validation import intensity_reasons, reason_text
 from app.ai.client import AIClient
 from app.ai.factory import get_ai_client
@@ -49,7 +49,7 @@ def parse_detailed_weeks(arguments: dict, wanted: list[int]) -> dict[int, list[W
     return detailed
 
 
-def _parse_detail_arguments(arguments: dict, skeleton: list[SkeletonWeek], goal: GoalRequest, today: date) -> PlanResponse:
+def _parse_detail_arguments(arguments: dict, skeleton: list[SkeletonWeek], goal: GoalRequest, start: date) -> PlanResponse:
     """The whole Plan: every skeleton week, with workouts for the weeks the AI detailed."""
     try:
         detailed = parse_detailed_weeks(arguments, [w.week_number for w in skeleton[:DETAIL_WEEKS]])
@@ -75,7 +75,7 @@ def _parse_detail_arguments(arguments: dict, skeleton: list[SkeletonWeek], goal:
             plan_id="",
             goal_id="",
             summary=arguments["summary"],
-            start_date=today,
+            start_date=start,
             language=get_language(),
             total_weeks=len(weeks),
             phase_breakdown=phase_breakdown,
@@ -129,6 +129,7 @@ async def generate_plan(
     if client is None:
         client = get_ai_client()
     today = today or date.today()
+    start = monday_of(today)
     skeleton = build_skeleton(
         distance=goal.distance,
         race_date=goal.race_date,
@@ -136,7 +137,7 @@ async def generate_plan(
         weekly_availability=[d.model_dump(by_alias=True) for d in goal.weekly_availability],
         weekly_km=goal.weekly_km,
         longest_run_km=goal.longest_run_km,
-        today=today,
+        today=start,
     )
     messages = build_messages(goal, today=today, profile=profile, skeleton=skeleton, detail_weeks=DETAIL_WEEKS)
 
@@ -147,7 +148,7 @@ async def generate_plan(
             "AI did not return a detail_plan_weeks tool call."
         )
 
-    plan = _parse_detail_arguments(response.tool_calls[0].arguments, skeleton, goal, today)
+    plan = _parse_detail_arguments(response.tool_calls[0].arguments, skeleton, goal, start)
     log_intensity_breaches(plan, goal.vdot)
     log_volume_breaches(plan)
     return plan
