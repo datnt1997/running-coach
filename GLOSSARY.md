@@ -1,6 +1,6 @@
 # Running Coach
 
-A personal AI running coach: a runner sets a race goal, receives a training plan, and the plan adapts week by week from their Strava activity.
+A personal AI running coach: a runner sets a race goal, receives a training plan, and the plan adapts week by week from the runs their watch records.
 
 ## Language
 
@@ -47,7 +47,7 @@ A Planned workout at conversational effort, used for recovery and to build weekl
 _Avoid_: Recovery run, filler
 
 **Active Goal**:
-The Goal currently being trained for. Creating a new Goal replaces it: the old Goal and its Plan are kept as history but no longer drive Strava matching or the dashboard.
+The Goal currently being trained for. Creating a new Goal replaces it: the old Goal and its Plan are kept as history but no longer drive the Match of new runs or the dashboard.
 _Avoid_: Current goal, archived (for the replaced one, say "inactive")
 
 **Plan**:
@@ -97,7 +97,7 @@ The target total distance of one Plan week, set when the Plan is generated and s
 _Avoid_: Weekly mileage, weekly load, weekly total
 
 **Activity**:
-A run the runner actually recorded, stored from the FIT file of their watch (uploaded, or downloaded from Garmin). Strava activities are still matched until Strava is removed, but never reach a model.
+A run the runner actually recorded, stored from the FIT file of their watch (uploaded, or downloaded from Garmin).
 _Avoid_: Run, workout (reserved for the prescribed one)
 
 **Match**:
@@ -153,7 +153,7 @@ A signed cookie proving the browser holds an allowlisted Google identity. It is 
 _Avoid_: Login token, user session
 
 **Runner**:
-An account, identified by its Google email. Every Goal, Plan, Strava connection, Activity analysis and Weekly summary belongs to exactly one Runner and is invisible to every other. The first Runner is the allowlisted owner, who receives all data that existed before accounts. A Strava webhook reaches a Runner through the athlete on their connection; an unknown athlete is ignored.
+An account, identified by its Google email. Every Goal, Plan, Activity, Activity analysis and Weekly summary belongs to exactly one Runner and is invisible to every other. The first Runner is the allowlisted owner, who receives all data that existed before accounts.
 _Avoid_: User, account holder
 
 ### Fitness assessment

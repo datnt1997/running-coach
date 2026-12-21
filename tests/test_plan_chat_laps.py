@@ -75,7 +75,7 @@ def _lap_block(system):
 
 
 @pytest_asyncio.fixture
-async def connected(seeded_strava_connection, seeded_plan):
+async def connected(seeded_plan):
     return seeded_plan
 
 

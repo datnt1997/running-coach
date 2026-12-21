@@ -9,7 +9,6 @@ from app.db.connection import get_pool
 from app.main import app
 from app.runs.stored import StoredRunSource
 from tests.conftest import FakeAnalysisAIClient, FakePlanChatAIClient
-from tests.fake_run_source import FakeRunSource, use_run_source
 from tests.fit_files import CYCLING, fit_file, zipped
 
 
@@ -22,12 +21,12 @@ async def upload(client, data: bytes):
     return await client.post("/runs/upload", content=data, headers={"Content-Type": "application/octet-stream"})
 
 
-async def test_an_uploaded_run_shows_up_matched_with_feedback(webhook_client, seeded_plan):
-    resp = await upload(webhook_client, fit_file(_today_at_seven(seeded_plan), [(8200, 2460, 145)], heart_rate=145))
+async def test_an_uploaded_run_shows_up_matched_with_feedback(analysing_client, seeded_plan):
+    resp = await upload(analysing_client, fit_file(_today_at_seven(seeded_plan), [(8200, 2460, 145)], heart_rate=145))
 
     assert resp.status_code == 200, resp.text
     assert resp.json() == {"duplicate": False, "matched": True}
-    (run,) = (await webhook_client.get("/runs")).json()["runs"]
+    (run,) = (await analysing_client.get("/runs")).json()["runs"]
     assert run["date"] == seeded_plan["date"].isoformat()
     assert (run["distanceKm"], run["paceSecPerKm"], run["avgHrBpm"]) == (8.2, 300, 145)
     assert run["match"]["workoutType"] == "easy"
@@ -35,36 +34,16 @@ async def test_an_uploaded_run_shows_up_matched_with_feedback(webhook_client, se
     assert run["match"]["paceAdherence"] == "on_target"
 
 
-async def test_the_plan_chat_reads_the_uploaded_run_and_no_strava_analysis(
-    webhook_client, seeded_plan, seeded_strava_connection
-):
+async def test_the_plan_chat_reads_the_uploaded_run(analysing_client, seeded_plan):
     chat_ai = FakePlanChatAIClient()
     app.dependency_overrides[get_chat_ai_client_dep] = lambda: chat_ai
-    # A Strava-derived analysis from before (the webhook's run is 8.2 km).
-    await webhook_client.post("/strava/webhook", json={
-        "object_type": "activity", "object_id": 555, "aspect_type": "create", "owner_id": 12345})
-    await upload(webhook_client, fit_file(_today_at_seven(seeded_plan), [(7300, 2190, 151)], heart_rate=151))
+    await upload(analysing_client, fit_file(_today_at_seven(seeded_plan), [(7300, 2190, 151)], heart_rate=151))
 
-    await webhook_client.post("/plan-chat/messages", json={"message": "Buổi hôm nay thế nào?"})
+    await analysing_client.post("/plan-chat/messages", json={"message": "Buổi hôm nay thế nào?"})
 
     system = chat_ai.chat_calls[-1][0]["content"]
     assert f"{seeded_plan['date'].isoformat()}: 7.3 km, matched to easy" in system
     assert "pace 5:00/km; average heart rate 151 bpm" in system
-    assert "8.2 km" not in system
-
-
-async def test_no_strava_analysis_is_listed_when_the_runs_cannot_be_read(
-    webhook_client, seeded_plan, seeded_strava_connection
-):
-    chat_ai = FakePlanChatAIClient()
-    app.dependency_overrides[get_chat_ai_client_dep] = lambda: chat_ai
-    use_run_source(FakeRunSource(fail_recent=True))
-    await webhook_client.post("/strava/webhook", json={
-        "object_type": "activity", "object_id": 555, "aspect_type": "create", "owner_id": 12345})
-
-    await webhook_client.post("/plan-chat/messages", json={"message": "Hi"})
-
-    assert "8.2 km" not in chat_ai.chat_calls[-1][0]["content"]
 
 
 class _RecordingAI(FakeAnalysisAIClient):
@@ -87,89 +66,84 @@ def _record_ai() -> _RecordingAI:
     return ai
 
 
-async def test_the_weekly_summary_is_written_from_uploaded_runs_only(
-    webhook_client, seeded_plan, seeded_strava_connection
-):
+async def test_the_weekly_summary_is_written_from_the_uploaded_run(analysing_client, seeded_plan):
     ai = _record_ai()
-    await webhook_client.post("/strava/webhook", json={
-        "object_type": "activity", "object_id": 555, "aspect_type": "create", "owner_id": 12345})
 
-    await upload(webhook_client, fit_file(_today_at_seven(seeded_plan), [(7300, 2190, 151)]))
+    await upload(analysing_client, fit_file(_today_at_seven(seeded_plan), [(7300, 2190, 151)]))
 
     assert "actual 7.3 km" in ai.summary_prompts[-1]
-    assert "actual 8.2 km" not in ai.summary_prompts[-1]
-    assert (await webhook_client.get("/weekly-summary", params={"week_number": 1})).status_code == 200
+    assert (await analysing_client.get("/weekly-summary", params={"week_number": 1})).status_code == 200
 
 
-async def test_the_same_run_received_again_changes_nothing(webhook_client, seeded_plan):
+async def test_the_same_run_received_again_changes_nothing(analysing_client, seeded_plan):
     ai = _record_ai()
     data = fit_file(_today_at_seven(seeded_plan), [(8200, 2460, 145)])
-    await upload(webhook_client, data)
-    runs, calls = (await webhook_client.get("/runs")).json(), ai.calls
+    await upload(analysing_client, data)
+    runs, calls = (await analysing_client.get("/runs")).json(), ai.calls
 
-    again = await upload(webhook_client, data)
-    as_zip = await upload(webhook_client, zipped(("123_ACTIVITY.fit", data)))
+    again = await upload(analysing_client, data)
+    as_zip = await upload(analysing_client, zipped(("123_ACTIVITY.fit", data)))
 
     assert again.json() == as_zip.json() == {"duplicate": True, "matched": False}
-    assert (await webhook_client.get("/runs")).json() == runs
-    assert len((await webhook_client.get("/activities")).json()["activities"]) == 1
+    assert (await analysing_client.get("/runs")).json() == runs
+    assert len((await analysing_client.get("/activities")).json()["activities"]) == 1
     assert ai.calls == calls
 
 
-async def test_a_run_received_twice_at_once_is_analysed_once(webhook_client, seeded_plan):
+async def test_a_run_received_twice_at_once_is_analysed_once(analysing_client, seeded_plan):
     ai = _record_ai()
     data = fit_file(_today_at_seven(seeded_plan))
 
-    first, second = await asyncio.gather(upload(webhook_client, data), upload(webhook_client, data))
+    first, second = await asyncio.gather(upload(analysing_client, data), upload(analysing_client, data))
 
     assert sorted(r.json()["matched"] for r in (first, second)) == [False, True]
-    assert len((await webhook_client.get("/runs")).json()["runs"]) == 1
+    assert len((await analysing_client.get("/runs")).json()["runs"]) == 1
     assert ai.calls == 2  # one analysis, one Weekly summary
 
 
-async def test_a_zip_holding_the_fit_file_is_read(webhook_client, seeded_plan):
+async def test_a_zip_holding_the_fit_file_is_read(analysing_client, seeded_plan):
     data = zipped(("123_ACTIVITY.fit", fit_file(_today_at_seven(seeded_plan), [(8200, 2460, 145)])),
                   ("__MACOSX/._123_ACTIVITY.fit", b"added by macOS when it zips a file"))
 
-    resp = await upload(webhook_client, data)
+    resp = await upload(analysing_client, data)
 
     assert resp.json() == {"duplicate": False, "matched": True}
 
 
-async def test_a_failed_analysis_keeps_the_run_and_is_redone_on_the_next_upload(webhook_client, seeded_plan):
+async def test_a_failed_analysis_keeps_the_run_and_is_redone_on_the_next_upload(analysing_client, seeded_plan):
     class Down:
         async def generate(self, *args, **kwargs):
             raise RuntimeError("model down")
 
     data = fit_file(_today_at_seven(seeded_plan), [(8200, 2460, 145)])
     app.dependency_overrides[get_ai_client_dep] = Down
-    failed = await upload(webhook_client, data)
+    failed = await upload(analysing_client, data)
     assert (failed.status_code, failed.json()["detail"]) == (502, "analysis_failed")
-    (run,) = (await webhook_client.get("/runs")).json()["runs"]
+    (run,) = (await analysing_client.get("/runs")).json()["runs"]
     assert run["match"] is None
 
     _record_ai()
-    retried = await upload(webhook_client, data)
+    retried = await upload(analysing_client, data)
 
     assert retried.json() == {"duplicate": True, "matched": True}
-    (run,) = (await webhook_client.get("/runs")).json()["runs"]
+    (run,) = (await analysing_client.get("/runs")).json()["runs"]
     assert run["match"]["loadAdherence"] == "on_target"
 
 
-async def test_a_run_uploaded_without_a_plan_is_stored(webhook_client):
-    resp = await upload(webhook_client, fit_file(datetime(2026, 3, 1, 0, tzinfo=timezone.utc)))
+async def test_a_run_uploaded_without_a_plan_is_stored(analysing_client):
+    resp = await upload(analysing_client, fit_file(datetime(2026, 3, 1, 0, tzinfo=timezone.utc)))
 
     assert resp.json() == {"duplicate": False, "matched": False}
-    assert [r["date"] for r in (await webhook_client.get("/runs")).json()["runs"]] == ["2026-03-01"]
+    assert [r["date"] for r in (await analysing_client.get("/runs")).json()["runs"]] == ["2026-03-01"]
 
 
-async def test_the_day_is_the_watchs_local_day_else_the_browsers(webhook_client):
+async def test_the_day_is_the_watchs_local_day_else_the_browsers(analysing_client):
     late = datetime(2026, 3, 1, 22, 0, tzinfo=timezone.utc)
-    await upload(webhook_client, fit_file(late, utc_offset_hours=7))
-    webhook_client.headers["X-Timezone"] = "Etc/GMT+12"
-    await upload(webhook_client, fit_file(late + timedelta(days=10), utc_offset_hours=None))
+    await upload(analysing_client, fit_file(late, utc_offset_hours=7))
+    analysing_client.headers["X-Timezone"] = "Etc/GMT+12"
+    await upload(analysing_client, fit_file(late + timedelta(days=10), utc_offset_hours=None))
 
-    days = [r["date"] for r in (await webhook_client.get("/runs")).json()["runs"]]
+    days = [r["date"] for r in (await analysing_client.get("/runs")).json()["runs"]]
 
     assert days == ["2026-03-11", "2026-03-02"]
 

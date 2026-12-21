@@ -2,7 +2,7 @@ from pydantic import BaseModel
 
 
 class Lap(BaseModel):
-    """One lap of a run as the watch recorded it, whatever the source (Strava, a FIT file)."""
+    """One lap of a run as the watch recorded it, whatever the source (today a FIT file)."""
 
     distance_m: float
     moving_s: int

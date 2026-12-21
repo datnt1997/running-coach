@@ -10,7 +10,7 @@ from app.ai.factory import get_ai_client_dep
 from app.db.connection import get_pool
 from app.db.repositories import PlanEditRepository
 from app.main import app
-from tests.conftest import FakeAIClient, store_run
+from tests.conftest import FakeAIClient, store_run, analyse_run
 from tests.test_goal_endpoint import _goal_payload, _submit_and_fetch_plan
 
 REFRESH = {"vdot": 50.0, "weeklyKm": 25, "longestRunKm": 12}
@@ -112,11 +112,7 @@ async def _match_run(plan_id, week):
             (plan_id, week),
         )
         workout, runner = await cur.fetchone()
-        await conn.execute(
-            "INSERT INTO activity_analyses (strava_activity_id, activity_date, distance_km, runner_id,"
-            " matched_workout_id) VALUES (7001, CURRENT_DATE, 5, %s, %s)",
-            (runner, workout),
-        )
+        await analyse_run(conn, runner, date.today(), 5, workout)
         await conn.commit()
 
 

@@ -2,11 +2,9 @@
 from datetime import date
 
 from app.ai.factory import get_chat_ai_client_dep
-from app.db.connection import get_pool
 from app.main import app
 from app.models.run import Run
-from app.strava.source import StravaRunSource
-from tests.conftest import FakePlanChatAIClient, FakeStravaClient
+from tests.conftest import FakePlanChatAIClient
 from tests.fake_run_source import FakeRunSource, use_run_source
 
 
@@ -24,18 +22,3 @@ async def test_plan_chat_lists_the_runs_of_the_source(client, seeded_plan):
     assert f"{date.today().isoformat()}: 7.3 km, unmatched" in system
     assert "pace 5:00/km; average heart rate 151 bpm" in system
 
-
-async def test_strava_lists_runs_only_newest_first(seeded_strava_connection, runner_id):
-    async with get_pool().connection() as conn:
-        source = StravaRunSource(conn, runner_id, FakeStravaClient())
-
-        runs = await source.recent(10)
-
-    assert [(r.id, r.day) for r in runs] == [
-        (777, date(2026, 11, 20)), (779, date(2026, 11, 18)),  # the ride between is left out
-    ]
-
-
-async def test_strava_without_a_connection_has_no_live_runs(db_pool, runner_id):
-    async with get_pool().connection() as conn:
-        assert await StravaRunSource(conn, runner_id, FakeStravaClient()).recent(10) is None

@@ -37,9 +37,10 @@ told it before (what annoys me today).
 
 ### What are the real constraints?
 
-Budget, running cost per runner, devices, Strava access, language, privacy.
+Budget, running cost per runner, devices, Garmin access, language, privacy.
 
-From the repo: Vietnamese first; activity data comes from Strava.
+From the repo: Vietnamese first; activity data comes from FIT files (uploaded, or pulled
+from Garmin).
 
 My answer: I ask the coach from my computer. I will spend at most 500,000 VND a
 month on AI and hosting together, since only I use it.
@@ -93,15 +94,12 @@ Each one must be concrete enough that a stranger can judge pass or fail.
   FM 3:59:00 or slower)? Experienced runners may be faster.
 - Decided (2026-12-18): me first, then many people if it works well for me. The
   mission still says "a single user" and lists multi-user as out of scope.
-- Blocker to resolve: Strava's API Policy 5.3 (effective 2026-06-01) forbids using
-  Strava data in the operation of an AI application, including putting it in a
-  context window. No personal-use exception was found there; only Strava's own MCP
-  is excluded. The app sends Strava API data to an AI model. See
-  https://www.strava.com/legal/api_policy
-  These terms are the latest and override Strava's 2024 announcement that coaching
-  platforms were still allowed: plan on the app not using Strava API data with AI.
-- Replacement for my own use: Garmin's Personal API (own data, JSON and FIT, pull
-  only; https://developer.garmin.com/gc-developer-program/overview/). Its
+- Resolved (2026-12-21, ADR 0004): Strava's API Policy 5.3 (effective 2026-06-01)
+  forbids using Strava data in the operation of an AI application
+  (https://www.strava.com/legal/api_policy), so Strava is removed and its stored
+  data deleted.
+- The replacement for my own use: Garmin's Personal API (own data, JSON and FIT,
+  pull only; https://developer.garmin.com/gc-developer-program/overview/). Its
   Supplemental Terms (updated 2026-10-01) allow apps I develop or run for my own
   use, forbid sharing the key, and say nothing about AI. They supplement the Garmin
   Terms of Use. Many users would need Garmin's business programme.
@@ -111,9 +109,8 @@ Each one must be concrete enough that a stranger can judge pass or fail.
 
 ## Roadmap (decided 2026-12-18)
 
-1. Now: build for myself, keeping the Strava API for its webhook. I know this is
-   against Strava API Policy 5.3 even with one user and no money, and that Strava
-   can cut my access or claim against me. Only my own data goes through it.
+1. Now: build for myself. Runs come from FIT files and my Garmin Personal API key;
+   the Strava API is gone (replaces the 2026-12-18 choice to keep its webhook).
 2. After 1-2 months of real use: do I still open the app after each run? If not, it
    stays a personal tool.
 3. If so: let a few runners I know try it by uploading FIT files.

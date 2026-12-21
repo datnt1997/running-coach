@@ -41,29 +41,29 @@ export default function Runs() {
   }
 
   return (
-    <div className="strava-page">
+    <div className="run-page">
       <h1>{t('runs.title')}</h1>
-      <p className="strava-page__intro">{t('runs.intro')}</p>
+      <p className="run-page__intro">{t('runs.intro')}</p>
 
       <label>
         {t('runs.upload')} <input type="file" accept=".fit,.zip" multiple disabled={busy} onChange={upload} />
       </label>
       {busy && <p>{t('runs.uploading')}</p>}
       {results.map((line, i) => (
-        <p key={i} className="strava-runs__msg">{line}</p>
+        <p key={i} className="run-list__msg">{line}</p>
       ))}
 
       {error && <p className="error-msg">{error}</p>}
       {!runs && !error && <p>{t('common.loading')}</p>}
 
       {runs && (
-        <section className="strava-runs">
+        <section className="run-list">
           <h2>{t('runs.recent')}</h2>
           {runs.length === 0 ? (
             <p>{t('runs.none')}</p>
           ) : (
-            <div className="strava-runs__scroll">
-              <table className="strava-runs__table">
+            <div className="run-list__scroll">
+              <table className="run-list__table">
                 <thead>
                   <tr>
                     <th>{t('runs.col.date')}</th>

@@ -252,7 +252,7 @@ async def test_a_backlog_after_failed_summaries_is_folded_oldest_first(client, c
     assert "đau gót chân" in _prompt_text(chat_ai.chat_calls[-1], "system")
 
 
-# ---- Strava log and taper (#37) ----
+# ---- Run log and taper (#37) ----
 
 async def _log_activity(runner_id, day, km, matched_workout_id=None, avg_hr=None,
                         hr_adherence=None, pace_adherence=None, load_adherence=None):

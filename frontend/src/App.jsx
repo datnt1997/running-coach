@@ -10,7 +10,6 @@ import PlanView from './pages/PlanView.jsx'
 import Profile from './pages/Profile.jsx'
 import ProfileFacts from './pages/ProfileFacts.jsx'
 import Runs from './pages/Runs.jsx'
-import Strava from './pages/Strava.jsx'
 import { AUTH_EXPIRED_EVENT, fetchMe, installUnauthorizedHandler, signOut } from './lib/auth.js'
 import { forgetGarminSync, syncGarmin } from './lib/garmin.js'
 import { t } from './i18n/index.js'
@@ -49,7 +48,6 @@ export default function App() {
           <NavLink to="/profile">{t('nav.profile')}</NavLink>
           <NavLink to="/runs">{t('nav.runs')}</NavLink>
           <NavLink to="/garmin">{t('nav.garmin')}</NavLink>
-          <NavLink to="/strava">{t('nav.strava')}</NavLink>
           <NavLink to="/" end>{t('nav.thisWeek')}</NavLink>
           <button
             type="button"
@@ -72,7 +70,6 @@ export default function App() {
           <Route path="/profile" element={<Profile />} />
           <Route path="/runs" element={<Runs />} />
           <Route path="/garmin" element={<Garmin />} />
-          <Route path="/strava" element={<Strava />} />
         </Routes>
       </main>
     </BrowserRouter>

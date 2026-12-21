@@ -89,8 +89,6 @@ OPEN_ROUTES = {
     ("GET", "/app/{full_path}"),
     ("POST", "/auth/google"),  # this is the sign-in itself
     ("POST", "/auth/logout"),
-    ("GET", "/strava/webhook"),  # Strava's verification challenge
-    ("POST", "/strava/webhook"),  # Strava's events
 }
 
 
@@ -112,23 +110,7 @@ async def test_every_other_endpoint_requires_a_session(anon_client, method, path
 async def test_protected_route_list_covers_the_known_endpoints():
     found = {p for _, p in _protected_routes()}
     assert {"/goal", "/goals", "/goal/{goal_id}", "/goal/{goal_id}/plan", "/plan/{plan_id}",
-            "/fitness-chat", "/activities", "/weekly-summary", "/strava/status",
-            "/strava/disconnect", "/strava/connect", "/strava/callback", "/auth/me"} <= found
-
-
-async def test_webhook_and_challenge_reachable_without_a_session(anon_webhook_client):
-    challenge = await anon_webhook_client.get(
-        "/strava/webhook",
-        params={"hub.mode": "subscribe", "hub.verify_token": "test_verify_token", "hub.challenge": "abc"},
-    )
-    assert challenge.status_code == 200
-    assert challenge.json() == {"hub.challenge": "abc"}
-
-    event = await anon_webhook_client.post(
-        "/strava/webhook",
-        json={"object_type": "athlete", "object_id": 1, "aspect_type": "update", "owner_id": 1},
-    )
-    assert event.status_code == 200
+            "/fitness-chat", "/activities", "/weekly-summary", "/runs", "/garmin/sync", "/auth/me"} <= found
 
 
 async def test_health_is_open(anon_client):
@@ -229,10 +211,6 @@ def valid_config(monkeypatch):
         "DATABASE_URL": "postgresql://u:p@localhost/db_test",
         "GOOGLE_CLIENT_ID": "client-id",
         "ALLOWED_EMAILS": "runner@example.com",
-        "STRAVA_CLIENT_ID": "id",
-        "STRAVA_CLIENT_SECRET": "secret",
-        "STRAVA_WEBHOOK_VERIFY_TOKEN": "token",
-        "STRAVA_REDIRECT_URI": "http://localhost:8000/strava/callback",
         "SESSION_SECRET": "x" * 32,
     }.items():
         monkeypatch.setattr(config, name, value)

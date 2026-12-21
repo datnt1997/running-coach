@@ -207,7 +207,10 @@ def build_edit_messages(
 
 
 def recent_edits_block(edits: list[dict]) -> str | None:
-    """Plan chat prompt block: the latest edit proposals and what became of them."""
+    """Plan chat prompt block: the latest edit proposals and what became of them.
+
+    An edit without a request has no wording left (migration 028 removed it) and is left out."""
+    edits = [e for e in edits if e["request"]]
     if not edits:
         return None
     lines = ["RECENT PLAN EDITS (newest first; the app's decisions, relay refusals honestly)"]

@@ -1,7 +1,7 @@
-"""Real Plan edit eval cases against the app's own reading of the database.
+"""Plan edit eval cases against the app's own reading of the database.
 
-A real case is a snapshot copied by hand from a session. Seed that snapshot into the test database
-once, let `_rule_inputs()` read it, and compare: a wrong copy, or a change to what the app reads,
+A case's state is written by hand (or copied from a real edit's snapshot). Seed it into the test database
+once, let `_rule_inputs()` read it, and compare: a wrong case, or a change to what the app reads,
 fails here instead of silently showing the model a state the app never would.
 """
 
@@ -12,8 +12,9 @@ from app.api.plan_edits import _rule_inputs
 from app.db.connection import get_pool
 from app.db.repositories import GoalRepository, PlanRepository
 from evals.plan_edit.grade import load_cases
+from tests.conftest import analyse_run
 
-REAL_CASES = [c for c in load_cases() if c["source"] == "real"]
+CASES = load_cases("matched_day_short_long_run")
 
 
 async def _seed(conn, runner_id, case) -> tuple[dict, dict]:
@@ -44,12 +45,8 @@ async def _seed(conn, runner_id, case) -> tuple[dict, dict]:
                      Jsonb(w["segments"]) if w["segments"] else None, bool(w["strides"])),
                 )
                 first_workout.setdefault((week, day), (await cur.fetchone())[0])
-    for n, (week, day) in enumerate(sorted(s["locked_days"])):
-        await conn.execute(
-            "INSERT INTO activity_analyses (strava_activity_id, matched_workout_id, activity_date, distance_km, runner_id)"
-            " VALUES (%s, %s, %s, 3.0, %s)",
-            (9000 + n, first_workout[(week, day)], s["start_date"], runner_id),
-        )
+    for week, day in sorted(s["locked_days"]):
+        await analyse_run(conn, runner_id, s["start_date"], 3.0, first_workout[(week, day)])
     for week, km in s["weekly_volumes"].items():
         override = Jsonb({"week": week}) if week in s["override_weeks_used"] else None
         await conn.execute(
@@ -62,8 +59,8 @@ async def _seed(conn, runner_id, case) -> tuple[dict, dict]:
     return plan, await GoalRepository(conn, runner_id).get(goal_id)
 
 
-@pytest.mark.parametrize("case", REAL_CASES, ids=[c["name"] for c in REAL_CASES])
-async def test_a_real_case_is_what_the_app_reads_from_its_rows(db_pool, runner_id, case):
+@pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
+async def test_a_case_is_what_the_app_reads_from_its_rows(db_pool, runner_id, case):
     async with get_pool().connection() as conn:
         plan, goal = await _seed(conn, runner_id, case)
         inputs = await _rule_inputs(conn, runner_id, plan, goal)
