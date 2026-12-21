@@ -14,6 +14,9 @@ os.environ.setdefault("SESSION_SECRET", "test-session-secret-not-for-production"
 os.environ["COOKIE_SECURE"] = "false"  # TestClient talks plain http, so a Secure cookie would not come back
 os.environ.setdefault("GOOGLE_CLIENT_ID", "test-google-client-id")
 os.environ["ALLOWED_EMAILS"] = "runner@example.com, Friend@Example.com"
+# Never the real key from .env: a test must not reach Garmin.
+os.environ["GARMIN_PERSONAL_API_KEY"] = ""
+os.environ["GARMIN_OWNER_EMAIL"] = ""
 
 # Tests DROP all tables, so they must never see the dev DATABASE_URL from .env.
 # Point the app at TEST_DATABASE_URL (which must name a *_test database), or at
@@ -66,7 +69,7 @@ _FOUR_DAY_AVAILABILITY = [
 ]
 
 _ALL_TABLES = (
-    "plan_rebases, plan_weeks, plan_edits, chat_summaries, profile_facts, chat_messages, weekly_summaries, activity_analyses, run_laps, runs, strava_connections, "
+    "garmin_activities, garmin_syncs, plan_rebases, plan_weeks, plan_edits, chat_summaries, profile_facts, chat_messages, weekly_summaries, activity_analyses, run_laps, runs, strava_connections, "
     "workout_sessions, training_plans, user_goals, runner_profiles, runners, schema_migrations"
 )
 

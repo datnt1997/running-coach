@@ -327,3 +327,19 @@ async def test_uploaded_runs_are_private_to_their_runner(webhook_client, friend_
         theirs = RunRepository(conn, await make_runner(FRIEND))
         assert await theirs.get(mine.id) is None
         assert await theirs.laps(mine.id) == []
+
+
+async def test_garmin_pull_state_is_private_to_its_runner(runner_id):
+    from app.db.connection import get_pool
+    from app.db.repositories import GarminSyncRepository
+
+    async with get_pool().connection() as conn:
+        mine = GarminSyncRepository(conn, runner_id)
+        theirs = GarminSyncRepository(conn, await make_runner(FRIEND))
+        assert await mine.claim(600)
+        await mine.finish("key_rejected", 600)
+        await mine.take(101)
+
+        assert await theirs.state() == (None, None)
+        assert await theirs.taken([101]) == set()
+        assert await theirs.claim(600)  # my wait does not hold them back

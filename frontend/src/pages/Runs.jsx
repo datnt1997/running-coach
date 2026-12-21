@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { t } from '../i18n/index.js'
 import { adherenceLabel, typeLabel } from '../lib/labels.js'
+import { syncGarmin } from '../lib/garmin.js'
 import { pace, uploadRunFile } from '../lib/runs.js'
 
 export default function Runs() {
@@ -21,6 +22,7 @@ export default function Runs() {
 
   useEffect(() => {
     load()
+    syncGarmin().then(answer => answer?.synced > 0 && load())
   }, [])
 
   async function upload(event) {
