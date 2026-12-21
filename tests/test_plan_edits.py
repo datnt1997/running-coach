@@ -12,7 +12,7 @@ from app.api import plan_chat as plan_chat_api
 from app.db.connection import get_pool
 from app.db.repositories import MatchedDayError, PlanRepository
 from app.main import app
-from tests.conftest import FakePlanChatAIClient
+from tests.conftest import FakePlanChatAIClient, analyse_run
 
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
@@ -230,11 +230,7 @@ async def test_a_day_with_a_matched_run_is_never_altered(client, chat_ai, plan_e
         row = await cur.fetchone()
         if row is None:  # Friday is a rest day in this Plan
             pytest.skip("no Planned workout today")
-        await conn.execute(
-            "INSERT INTO activity_analyses (strava_activity_id, matched_workout_id, activity_date, distance_km, runner_id)"
-            " VALUES (4242, %s, %s, 5.0, %s)",
-            (row[0], today_in(None), runner_id),
-        )
+        await analyse_run(conn, runner_id, today_in(None), 5.0, row[0])
         await conn.commit()
     kind, km = next((k, d) for d_, k, d in WEEK if d_ == today)
     reply = await _ask_for_edit(client, chat_ai, plan_edit_ai, _edit(2, **{today: (kind, km - 1)}))
@@ -319,11 +315,7 @@ async def test_replacing_a_day_refuses_one_that_has_a_matched_run(client, plan, 
             (plan["plan_id"],),
         )
         workout_id = (await cur.fetchone())[0]
-        await conn.execute(
-            "INSERT INTO activity_analyses (strava_activity_id, matched_workout_id, activity_date, distance_km, runner_id)"
-            " VALUES (4343, %s, %s, 5.0, %s)",
-            (workout_id, today_in(None), runner_id),
-        )
+        await analyse_run(conn, runner_id, today_in(None), 5.0, workout_id)
         await conn.commit()
         with pytest.raises(MatchedDayError):
             await PlanRepository(conn, runner_id).replace_day(
@@ -541,11 +533,7 @@ async def test_an_edit_stores_what_the_edit_model_was_given_so_it_replays_as_an_
             "SELECT id FROM workout_sessions WHERE plan_id = %s AND week_number = 1 AND day_of_week = 'Mon'",
             (plan["plan_id"],),
         )
-        await conn.execute(
-            "INSERT INTO activity_analyses (strava_activity_id, matched_workout_id, activity_date, distance_km, runner_id)"
-            " VALUES (4444, %s, %s, 5.0, %s)",
-            ((await cur.fetchone())[0], plan["start"], runner_id),
-        )
+        await analyse_run(conn, runner_id, plan["start"], 5.0, (await cur.fetchone())[0])
         await conn.commit()
     first = await _ask_for_edit(client, chat_ai, plan_edit_ai, SHORTER_THURSDAY)
     assert (await client.post(f"/plan-chat/messages/{first['id']}/edit/confirm")).status_code == 200

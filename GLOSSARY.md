@@ -1,6 +1,6 @@
 # Running Coach
 
-A personal AI running coach: a runner sets a race goal, receives a training plan, and the plan adapts week by week from their Strava activity.
+A personal AI running coach: a runner sets a race goal, receives a training plan, and the plan adapts week by week from the runs their watch records.
 
 ## Language
 
@@ -39,7 +39,7 @@ The lap or adjacent laps of an Activity that the app reads as one fast effort, c
 _Avoid_: Interval split
 
 **Structured run**:
-An Activity whose laps the Plan chat reads: its day's Planned workout has a non-E Intensity segment (or a Quality type and no segments), or the runner tagged it a workout on Strava.
+An Activity whose laps the Plan chat reads: its day's Planned workout has a non-E Intensity segment (or a Quality type and no segments). When a day has several Activities, the fastest is the Structured run.
 _Avoid_: Interval activity
 
 **Easy run**:
@@ -47,7 +47,7 @@ A Planned workout at conversational effort, used for recovery and to build weekl
 _Avoid_: Recovery run, filler
 
 **Active Goal**:
-The Goal currently being trained for. Creating a new Goal replaces it: the old Goal and its Plan are kept as history but no longer drive Strava matching or the dashboard.
+The Goal currently being trained for. Creating a new Goal replaces it: the old Goal and its Plan are kept as history but no longer drive the Match of new runs or the dashboard.
 _Avoid_: Current goal, archived (for the replaced one, say "inactive")
 
 **Plan**:
@@ -97,8 +97,11 @@ The target total distance of one Plan week, set when the Plan is generated and s
 _Avoid_: Weekly mileage, weekly load, weekly total
 
 **Activity**:
-A run the runner actually recorded on Strava.
-_Avoid_: Run, workout (reserved for the prescribed one)
+One recorded effort of running: what the runner actually did, stored from the FIT file of their watch (uploaded, or downloaded from Garmin). This is the term in documents about the domain.
+_Avoid_: Workout (reserved for the prescribed one)
+
+**Run**:
+The same thing as an Activity, under the name the code, the API and the screens use (`Run`, the `runs` table, `/runs`, "buổi chạy"). "Run" also names a kind of Planned workout in Easy run and Long run; on its own it never means a prescribed one.
 
 **Match**:
 The pairing of an Activity with the Planned workout it fulfils: same day, and where the day holds several Planned workouts, the one whose distance is nearest to the Activity's.
@@ -153,7 +156,7 @@ A signed cookie proving the browser holds an allowlisted Google identity. It is 
 _Avoid_: Login token, user session
 
 **Runner**:
-An account, identified by its Google email. Every Goal, Plan, Strava connection, Activity analysis and Weekly summary belongs to exactly one Runner and is invisible to every other. The first Runner is the allowlisted owner, who receives all data that existed before accounts. A Strava webhook reaches a Runner through the athlete on their connection; an unknown athlete is ignored.
+An account, identified by its Google email. Every Goal, Plan, Activity, Activity analysis and Weekly summary belongs to exactly one Runner and is invisible to every other. The first Runner is the allowlisted owner, who receives all data that existed before accounts.
 _Avoid_: User, account holder
 
 ### Fitness assessment

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import GarminStatus from '../components/GarminStatus.jsx'
 import SkeletonWeek from '../components/SkeletonWeek.jsx'
 import RebaseNotice from '../components/RebaseNotice.jsx'
 import { weekState, retryWeekDetail, dismissRebaseNotice } from '../lib/planWeeks.js'
@@ -19,6 +20,15 @@ const PHASE_CLASS = {
 }
 
 export default function Dashboard() {
+  return (
+    <>
+      <GarminStatus />
+      <ThisWeek />
+    </>
+  )
+}
+
+function ThisWeek() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [goal, setGoal] = useState(null) // the chosen goal row from /goals

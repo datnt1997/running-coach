@@ -15,11 +15,12 @@ from app.ai.factory import get_ai_client_dep
 from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import GoalRepository, PlanRepository, ProfileRepository
+from app.api.ingest import analyse_waiting
 from app.api.plans import build_plan_response
-from app.api.strava import get_strava_client
 from app.api.rebase import VDOT_EPSILON, rebase_if_diverged
 from app.api.week_detailing import bring_up_to_date
-from app.strava.client import StravaClient
+from app.runs.stored import get_run_source
+from app.runs.source import RunSource
 from app.timezone import runner_today
 from app.hr_zones import profile_zones
 from app.models.goal import MAX_LONGEST_RUN_KM, MAX_WEEKLY_KM, DayAvailability, GoalRequest, count_training_days
@@ -62,6 +63,8 @@ async def _generate_plan_background(
     async with pool.connection() as conn:
         try:
             profile = await ProfileRepository(conn, runner_id).get()
+            # So the Plan is dated after the model answered: a run received meanwhile is older than it.
+            await conn.commit()
             plan = await generate_plan(goal, client=ai_client, profile=profile, today=today)
             plan_repo = PlanRepository(conn, runner_id)
             plan_id = await plan_repo.insert_plan(
@@ -92,6 +95,7 @@ async def _generate_plan_background(
                     await plan_repo.mark_detailed(plan_id, week.week_number)
             await GoalRepository(conn, runner_id).update_status(goal_id, "ready")
             await conn.commit()
+            await analyse_waiting(conn, runner_id, ai_client)
         except PlanGenerationError as exc:
             logger.error("Plan generation failed for goal %s: %s", goal_id, exc)
             try:
@@ -141,7 +145,7 @@ async def get_goal_plan(
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
     ai_client: AIClient = Depends(get_ai_client_dep),
-    strava_client: StravaClient = Depends(get_strava_client),
+    run_source: RunSource = Depends(get_run_source),
     today: date = Depends(runner_today),
 ) -> JSONResponse:
     goal_row = await GoalRepository(db, runner_id).get(goal_id)
@@ -173,7 +177,7 @@ async def get_goal_plan(
     plan = await PlanRepository(db, runner_id).get_plan_by_goal_id(goal_id)
     if plan is None:
         raise HTTPException(status_code=500, detail="Plan marked ready but not found in DB")
-    plan = await bring_up_to_date(db, runner_id, plan, ai_client, strava_client, today)
+    plan = await bring_up_to_date(db, runner_id, plan, ai_client, run_source, today)
 
     zones = profile_zones(await ProfileRepository(db, runner_id).get())
     response_data = build_plan_response(plan, zones).model_dump(mode="json", by_alias=True)
@@ -202,6 +206,7 @@ async def refresh_goal_vdot(
     body: FitnessRefresh,
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
+    run_source: RunSource = Depends(get_run_source),
     today: date = Depends(runner_today),
 ) -> dict:
     """Runner-initiated VDOT refresh (the fitness chat's result): update the Goal's VDOT and current load, then
@@ -219,7 +224,7 @@ async def refresh_goal_vdot(
     rebased = False
     if plan is not None:
         known = (plan["rebase_notice"] or {}).get("id")
-        after = (await rebase_if_diverged(db, runner_id, plan, today))["rebase_notice"]
+        after = (await rebase_if_diverged(db, runner_id, plan, run_source, today))["rebase_notice"]
         rebased = after is not None and after["id"] != known
     return {"goalId": str(goal_id), "vdot": body.vdot, "rebased": rebased}
 

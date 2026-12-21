@@ -18,7 +18,7 @@ from app.db.repositories import (
 )
 from app.models.goal import goal_request_from_row
 from app.models.plan import WorkoutSession
-from app.strava.client import StravaClient
+from app.runs.source import RunSource
 
 logger = logging.getLogger(__name__)
 
@@ -27,13 +27,13 @@ RUNNER_MESSAGES = 10  # latest runner chat messages the prompt shows, for report
 
 async def _generate_details(
     db: AsyncConnection, runner_id: UUID, plan: dict, weeks: list[dict], ai_client: AIClient,
-    strava_client: StravaClient, today: date,
+    run_source: RunSource, today: date,
 ) -> dict[int, list[WorkoutSession]]:
     """One AI call for the workouts of `weeks`. Raises on an AI error or malformed output."""
     goal_row = await GoalRepository(db, runner_id).get(plan["goal_id"])
     goal = goal_request_from_row(goal_row)
     profile = await ProfileRepository(db, runner_id).get()
-    activities = await recent_activities(db, runner_id, strava_client)
+    activities = await recent_activities(db, runner_id, run_source)
     messages = await ChatMessageRepository(db, runner_id).list_recent_runner(RUNNER_MESSAGES)
     facts = await ProfileFactRepository(db, runner_id).list_all()
     for w in weeks:  # a backfilled week has no stored Long run limit: the formula on its volume holds
@@ -59,7 +59,7 @@ async def _insert(repo: PlanRepository, plan_id: UUID, week: dict, runs: list[Wo
 
 
 async def redo_weeks(
-    db: AsyncConnection, runner_id: UUID, plan: dict, ai_client: AIClient, strava_client: StravaClient, today: date,
+    db: AsyncConnection, runner_id: UUID, plan: dict, ai_client: AIClient, run_source: RunSource, today: date,
 ) -> dict:
     """Rewrite one batch of the Detailed weeks a VDOT refresh asked to redo (#87), then return the Plan as it
     is now.
@@ -87,7 +87,7 @@ async def redo_weeks(
             numbers = [w["week_number"] for w in weeks]
             try:
                 async with db.transaction():  # a savepoint: a failure is recorded with the weeks still locked
-                    details = await _generate_details(db, runner_id, plan, weeks, ai_client, strava_client, today)
+                    details = await _generate_details(db, runner_id, plan, weeks, ai_client, run_source, today)
                     # An edit or a run may have landed while the model was writing: check again under the
                     # Plan's lock, which an edit confirm also takes.
                     await repo.lock_plan(plan_id)
@@ -111,7 +111,7 @@ async def redo_weeks(
 
 async def detail_weeks(
     db: AsyncConnection, runner_id: UUID, plan: dict, wanted: list[int], ai_client: AIClient,
-    strava_client: StravaClient, today: date,
+    run_source: RunSource, today: date,
 ) -> bool:
     """Write the skeleton-only weeks among `wanted` in one AI call; True when they are now detailed.
 
@@ -126,7 +126,7 @@ async def detail_weeks(
         if not weeks:
             await db.rollback()
             return True
-        details = await _generate_details(db, runner_id, plan, weeks, ai_client, strava_client, today)
+        details = await _generate_details(db, runner_id, plan, weeks, ai_client, run_source, today)
         for w in weeks:
             await _insert(repo, plan_id, w, details[w["week_number"]])
             await repo.mark_detailed(plan_id, w["week_number"])
@@ -146,22 +146,22 @@ async def detail_weeks(
 
 
 async def detail_due_weeks(
-    db: AsyncConnection, runner_id: UUID, plan: dict, ai_client: AIClient, strava_client: StravaClient, today: date,
+    db: AsyncConnection, runner_id: UUID, plan: dict, ai_client: AIClient, run_source: RunSource, today: date,
 ) -> dict:
     """Detail the Plan's due weeks, then return the Plan as it is now. Called when the Plan is read."""
     wanted = due_weeks(plan["weeks"], plan["start_date"], today)
     if not wanted:
         return plan
     await db.rollback()  # end the read's transaction; the weeks are locked in a fresh one
-    await detail_weeks(db, runner_id, plan, wanted, ai_client, strava_client, today)
+    await detail_weeks(db, runner_id, plan, wanted, ai_client, run_source, today)
     return await PlanRepository(db, runner_id).get_plan(plan["id"])
 
 
 async def bring_up_to_date(
-    db: AsyncConnection, runner_id: UUID, plan: dict, ai_client: AIClient, strava_client: StravaClient, today: date,
+    db: AsyncConnection, runner_id: UUID, plan: dict, ai_client: AIClient, run_source: RunSource, today: date,
 ) -> dict:
     """What a read of the Plan does before showing it: rebase, detail the due weeks, redo the weeks a VDOT
     refresh asked for. Returns the Plan as it is now."""
-    plan = await rebase_if_diverged(db, runner_id, plan, today)
-    plan = await detail_due_weeks(db, runner_id, plan, ai_client, strava_client, today)
-    return await redo_weeks(db, runner_id, plan, ai_client, strava_client, today)
+    plan = await rebase_if_diverged(db, runner_id, plan, run_source, today)
+    plan = await detail_due_weeks(db, runner_id, plan, ai_client, run_source, today)
+    return await redo_weeks(db, runner_id, plan, ai_client, run_source, today)

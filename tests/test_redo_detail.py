@@ -2,6 +2,7 @@
 (#87, ADR 0003). Week 1 of each Plan here is the current week, week 2 has not started."""
 import asyncio
 import re
+from datetime import date, timedelta
 
 import pytest
 
@@ -9,7 +10,7 @@ from app.ai.factory import get_ai_client_dep
 from app.db.connection import get_pool
 from app.db.repositories import PlanEditRepository
 from app.main import app
-from tests.conftest import FakeAIClient
+from tests.conftest import FakeAIClient, store_run, analyse_run
 from tests.test_goal_endpoint import _goal_payload, _submit_and_fetch_plan
 
 REFRESH = {"vdot": 50.0, "weeklyKm": 25, "longestRunKm": 12}
@@ -111,11 +112,7 @@ async def _match_run(plan_id, week):
             (plan_id, week),
         )
         workout, runner = await cur.fetchone()
-        await conn.execute(
-            "INSERT INTO activity_analyses (strava_activity_id, activity_date, distance_km, runner_id,"
-            " matched_workout_id) VALUES (7001, CURRENT_DATE, 5, %s, %s)",
-            (runner, workout),
-        )
+        await analyse_run(conn, runner, date.today(), 5, workout)
         await conn.commit()
 
 
@@ -254,10 +251,8 @@ async def test_an_adherence_rebase_redoes_no_detailed_week(client, ai):
     await _read(client, goal_id)
     before = await _read(client, goal_id)  # weeks 1-6 detailed; weeks 3 and 4 completed with no run in them
     async with get_pool().connection() as conn:
-        await conn.execute(
-            "INSERT INTO activity_analyses (strava_activity_id, activity_date, distance_km, runner_id)"
-            " SELECT 7002, CURRENT_DATE - 400, 1, runner_id FROM training_plans"
-        )
+        runner = (await (await conn.execute("SELECT runner_id FROM training_plans")).fetchone())[0]
+        await store_run(conn, runner, date.today() - timedelta(days=400), 1)
         await conn.commit()
     calls = ai.call_count
     after = await _read(client, goal_id)

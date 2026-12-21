@@ -1,0 +1,179 @@
+"""A Runner uploads a FIT file: the run is stored, matched and analysed once (#99)."""
+import asyncio
+from datetime import date, datetime, time, timedelta, timezone
+
+import pytest
+
+from app.ai.factory import get_ai_client_dep, get_chat_ai_client_dep
+from app.db.connection import get_pool
+from app.main import app
+from app.runs.stored import StoredRunSource
+from tests.conftest import FakeAnalysisAIClient, FakePlanChatAIClient
+from tests.fit_files import CYCLING, fit_file, zipped
+
+
+def _today_at_seven(seeded_plan) -> datetime:
+    """07:00 in the watch's zone (UTC+7) on the day of the seeded 8 km workout."""
+    return datetime.combine(seeded_plan["date"], time(0, 0), tzinfo=timezone.utc)
+
+
+async def upload(client, data: bytes):
+    return await client.post("/runs/upload", content=data, headers={"Content-Type": "application/octet-stream"})
+
+
+async def test_an_uploaded_run_shows_up_matched_with_feedback(analysing_client, seeded_plan):
+    resp = await upload(analysing_client, fit_file(_today_at_seven(seeded_plan), [(8200, 2460, 145)], heart_rate=145))
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"duplicate": False, "matched": True}
+    (run,) = (await analysing_client.get("/runs")).json()["runs"]
+    assert run["date"] == seeded_plan["date"].isoformat()
+    assert (run["distanceKm"], run["paceSecPerKm"], run["avgHrBpm"]) == (8.2, 300, 145)
+    assert run["match"]["workoutType"] == "easy"
+    assert run["match"]["loadAdherence"] == "on_target"
+    assert run["match"]["paceAdherence"] == "on_target"
+
+
+async def test_the_plan_chat_reads_the_uploaded_run(analysing_client, seeded_plan):
+    chat_ai = FakePlanChatAIClient()
+    app.dependency_overrides[get_chat_ai_client_dep] = lambda: chat_ai
+    await upload(analysing_client, fit_file(_today_at_seven(seeded_plan), [(7300, 2190, 151)], heart_rate=151))
+
+    await analysing_client.post("/plan-chat/messages", json={"message": "Buổi hôm nay thế nào?"})
+
+    system = chat_ai.chat_calls[-1][0]["content"]
+    assert f"{seeded_plan['date'].isoformat()}: 7.3 km, matched to easy" in system
+    assert "pace 5:00/km; average heart rate 151 bpm" in system
+
+
+class _RecordingAI(FakeAnalysisAIClient):
+    """Keeps the weekly-summary prompts and counts every call."""
+
+    def __init__(self):
+        self.calls = 0
+        self.summary_prompts: list[str] = []
+
+    async def generate(self, messages, tools=None, response_format=None):
+        self.calls += 1
+        if not tools:
+            self.summary_prompts.append(messages[-1]["content"])
+        return await super().generate(messages, tools, response_format)
+
+
+def _record_ai() -> _RecordingAI:
+    ai = _RecordingAI()
+    app.dependency_overrides[get_ai_client_dep] = lambda: ai
+    return ai
+
+
+async def test_the_weekly_summary_is_written_from_the_uploaded_run(analysing_client, seeded_plan):
+    ai = _record_ai()
+
+    await upload(analysing_client, fit_file(_today_at_seven(seeded_plan), [(7300, 2190, 151)]))
+
+    assert "actual 7.3 km" in ai.summary_prompts[-1]
+    assert (await analysing_client.get("/weekly-summary", params={"week_number": 1})).status_code == 200
+
+
+async def test_the_same_run_received_again_changes_nothing(analysing_client, seeded_plan):
+    ai = _record_ai()
+    data = fit_file(_today_at_seven(seeded_plan), [(8200, 2460, 145)])
+    await upload(analysing_client, data)
+    runs, calls = (await analysing_client.get("/runs")).json(), ai.calls
+
+    again = await upload(analysing_client, data)
+    as_zip = await upload(analysing_client, zipped(("123_ACTIVITY.fit", data)))
+
+    assert again.json() == as_zip.json() == {"duplicate": True, "matched": False}
+    assert (await analysing_client.get("/runs")).json() == runs
+    assert len((await analysing_client.get("/activities")).json()["activities"]) == 1
+    assert ai.calls == calls
+
+
+async def test_a_run_received_twice_at_once_is_analysed_once(analysing_client, seeded_plan):
+    ai = _record_ai()
+    data = fit_file(_today_at_seven(seeded_plan))
+
+    first, second = await asyncio.gather(upload(analysing_client, data), upload(analysing_client, data))
+
+    assert sorted(r.json()["matched"] for r in (first, second)) == [False, True]
+    assert len((await analysing_client.get("/runs")).json()["runs"]) == 1
+    assert ai.calls == 2  # one analysis, one Weekly summary
+
+
+async def test_a_zip_holding_the_fit_file_is_read(analysing_client, seeded_plan):
+    data = zipped(("123_ACTIVITY.fit", fit_file(_today_at_seven(seeded_plan), [(8200, 2460, 145)])),
+                  ("__MACOSX/._123_ACTIVITY.fit", b"added by macOS when it zips a file"))
+
+    resp = await upload(analysing_client, data)
+
+    assert resp.json() == {"duplicate": False, "matched": True}
+
+
+async def test_a_failed_analysis_keeps_the_run_and_is_redone_on_the_next_upload(analysing_client, seeded_plan):
+    class Down:
+        async def generate(self, *args, **kwargs):
+            raise RuntimeError("model down")
+
+    data = fit_file(_today_at_seven(seeded_plan), [(8200, 2460, 145)])
+    app.dependency_overrides[get_ai_client_dep] = Down
+    failed = await upload(analysing_client, data)
+    assert (failed.status_code, failed.json()["detail"]) == (502, "analysis_failed")
+    (run,) = (await analysing_client.get("/runs")).json()["runs"]
+    assert run["match"] is None
+
+    _record_ai()
+    retried = await upload(analysing_client, data)
+
+    assert retried.json() == {"duplicate": True, "matched": True}
+    (run,) = (await analysing_client.get("/runs")).json()["runs"]
+    assert run["match"]["loadAdherence"] == "on_target"
+
+
+async def test_a_run_uploaded_without_a_plan_is_stored(analysing_client):
+    resp = await upload(analysing_client, fit_file(datetime(2026, 3, 1, 0, tzinfo=timezone.utc)))
+
+    assert resp.json() == {"duplicate": False, "matched": False}
+    assert [r["date"] for r in (await analysing_client.get("/runs")).json()["runs"]] == ["2026-03-01"]
+
+
+async def test_the_day_is_the_watchs_local_day_else_the_browsers(analysing_client):
+    late = datetime(2026, 3, 1, 22, 0, tzinfo=timezone.utc)
+    await upload(analysing_client, fit_file(late, utc_offset_hours=7))
+    analysing_client.headers["X-Timezone"] = "Etc/GMT+12"
+    await upload(analysing_client, fit_file(late + timedelta(days=10), utc_offset_hours=None))
+
+    days = [r["date"] for r in (await analysing_client.get("/runs")).json()["runs"]]
+
+    assert days == ["2026-03-11", "2026-03-02"]
+
+
+@pytest.mark.parametrize("data,code", [
+    (b"not a fit file", "unreadable"),
+    (b"PK not a zip", "unreadable"),
+    (fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc))[:-9], "unreadable"),  # cut off
+    (zipped(("notes.txt", b"x")), "zip_without_one_fit"),
+    (zipped(("big.fit", b"0" * (10 * 1024 * 1024 + 1))), "too_large"),
+    (b"0" * (10 * 1024 * 1024 + 1), "too_large"),
+    (fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc), sport=CYCLING), "not_a_run"),
+    (fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc), distance_m=0), "no_distance"),
+], ids=["garbage", "bad zip", "truncated", "zip without fit", "zip bomb", "huge", "ride", "no distance"])
+async def test_a_file_that_is_not_a_readable_run_is_refused(client, data, code):
+    resp = await upload(client, data)
+
+    assert (resp.status_code, resp.json()["detail"]) == (422, code)
+    assert (await client.get("/runs")).json() == {"runs": []}
+
+
+async def test_laps_are_stored_and_reach_the_run_source(client, runner_id):
+    await upload(client, fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc), [(2000, 720, 130), (1000, 240, None)]))
+    async with get_pool().connection() as conn:
+        source = StoredRunSource(conn, runner_id)
+        (run,) = await source.recent(10)
+
+        laps = await source.laps(run.id)
+
+        assert [(lap.distance_m, lap.moving_s, lap.average_heartrate) for lap in laps] == [
+            (2000, 720, 130), (1000, 240, None)]
+        assert await source.has_runs()
+        assert await source.km_between(date(2026, 3, 1), date(2026, 3, 7)) == 3.0

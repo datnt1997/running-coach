@@ -2,10 +2,12 @@ from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from psycopg import AsyncConnection
-from psycopg.rows import dict_row
+from psycopg.rows import class_row, dict_row
 from psycopg.types.json import Jsonb
 
 from app.models.goal import GoalRequest
+from app.models.lap import Lap
+from app.models.run import Run
 from app.models.plan import PlannedWorkout
 
 
@@ -657,61 +659,6 @@ class PlanRepository:
             )
 
 
-class StravaConnectionRepository:
-    def __init__(self, conn: AsyncConnection, runner_id: UUID):
-        self.conn = conn
-        self.runner_id = runner_id
-
-    async def upsert(
-        self,
-        athlete_id: int,
-        access_token: str,
-        refresh_token: str,
-        expires_at: datetime,
-    ) -> None:
-        async with self.conn.cursor() as cur:
-            await cur.execute(
-                """
-                INSERT INTO strava_connections
-                    (strava_athlete_id, access_token, refresh_token, expires_at, runner_id)
-                VALUES (%s, %s, %s, %s, %s)
-                ON CONFLICT (runner_id) DO UPDATE SET
-                    strava_athlete_id = EXCLUDED.strava_athlete_id,
-                    access_token = EXCLUDED.access_token,
-                    refresh_token = EXCLUDED.refresh_token,
-                    expires_at = EXCLUDED.expires_at
-                """,
-                (athlete_id, access_token, refresh_token, expires_at, self.runner_id),
-            )
-
-    async def get(self) -> dict | None:
-        async with self.conn.cursor(row_factory=dict_row) as cur:
-            await cur.execute(
-                "SELECT * FROM strava_connections WHERE runner_id = %s", (self.runner_id,)
-            )
-            return await cur.fetchone()
-
-    async def update_tokens(
-        self,
-        access_token: str,
-        refresh_token: str,
-        expires_at: datetime,
-    ) -> None:
-        async with self.conn.cursor() as cur:
-            await cur.execute(
-                """
-                UPDATE strava_connections
-                SET access_token = %s, refresh_token = %s, expires_at = %s
-                WHERE runner_id = %s
-                """,
-                (access_token, refresh_token, expires_at, self.runner_id),
-            )
-
-    async def delete(self) -> None:
-        async with self.conn.cursor() as cur:
-            await cur.execute("DELETE FROM strava_connections WHERE runner_id = %s", (self.runner_id,))
-
-
 class ActivityAnalysisRepository:
     def __init__(self, conn: AsyncConnection, runner_id: UUID):
         self.conn = conn
@@ -719,7 +666,7 @@ class ActivityAnalysisRepository:
 
     async def insert(
         self,
-        strava_activity_id: int,
+        run_id: int,
         matched_workout_id: UUID | None,
         activity_date: date,
         distance_km: float,
@@ -735,7 +682,7 @@ class ActivityAnalysisRepository:
             await cur.execute(
                 """
                 INSERT INTO activity_analyses
-                    (strava_activity_id, matched_workout_id, activity_date,
+                    (run_id, matched_workout_id, activity_date,
                      distance_km, avg_pace_per_km, avg_hr_zone,
                      pace_adherence, hr_adherence, load_adherence, mismatch, runner_id,
                      avg_hr_bpm)
@@ -743,7 +690,7 @@ class ActivityAnalysisRepository:
                 RETURNING id
                 """,
                 (
-                    strava_activity_id,
+                    run_id,
                     matched_workout_id,
                     activity_date,
                     distance_km,
@@ -760,69 +707,25 @@ class ActivityAnalysisRepository:
             row = await cur.fetchone()
             return row[0]
 
-    async def get_by_strava_id(self, strava_activity_id: int) -> dict | None:
-        async with self.conn.cursor(row_factory=dict_row) as cur:
-            await cur.execute(
-                "SELECT * FROM activity_analyses WHERE strava_activity_id = %s AND runner_id = %s",
-                (strava_activity_id, self.runner_id),
-            )
-            return await cur.fetchone()
-
-    async def by_strava_ids(self, strava_activity_ids: list[int]) -> dict[int, dict]:
-        """Analyses for these Strava activities, keyed by Strava id, with the matched workout's type."""
-        if not strava_activity_ids:
+    async def by_run_ids(self, run_ids: list[int]) -> dict[int, dict]:
+        """Analyses of these stored runs, keyed by run id, with the matched workout's type."""
+        if not run_ids:
             return {}
         async with self.conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
                 """
-                SELECT aa.strava_activity_id, aa.pace_adherence, aa.hr_adherence, aa.load_adherence,
+                SELECT aa.run_id, aa.pace_adherence, aa.hr_adherence, aa.load_adherence,
                        aa.mismatch, aa.matched_workout_id, ws.workout_type,
                        ws.distance_km AS planned_distance_km
                 FROM activity_analyses aa
                 LEFT JOIN workout_sessions ws ON aa.matched_workout_id = ws.id
-                WHERE aa.runner_id = %s AND aa.strava_activity_id = ANY(%s)
+                WHERE aa.runner_id = %s AND aa.run_id = ANY(%s)
                 """,
-                (self.runner_id, strava_activity_ids),
+                (self.runner_id, run_ids),
             )
-            return {r["strava_activity_id"]: r for r in await cur.fetchall()}
+            return {r["run_id"]: r for r in await cur.fetchall()}
 
-    async def list_recent(self, limit: int) -> list[dict]:
-        """The Runner's latest Activities, newest first, with their Match (if any)."""
-        async with self.conn.cursor(row_factory=dict_row) as cur:
-            await cur.execute(
-                """
-                SELECT aa.activity_date, aa.distance_km, aa.avg_hr_bpm, aa.pace_adherence,
-                       aa.hr_adherence, aa.load_adherence, aa.mismatch,
-                       aa.matched_workout_id, ws.workout_type,
-                       ws.distance_km AS planned_distance_km
-                FROM activity_analyses aa
-                LEFT JOIN workout_sessions ws ON aa.matched_workout_id = ws.id
-                WHERE aa.runner_id = %s
-                ORDER BY aa.activity_date DESC, aa.created_at DESC
-                LIMIT %s
-                """,
-                (self.runner_id, limit),
-            )
-            return await cur.fetchall()
-
-    async def has_any(self) -> bool:
-        async with self.conn.cursor() as cur:
-            await cur.execute("SELECT EXISTS (SELECT 1 FROM activity_analyses WHERE runner_id = %s)", (self.runner_id,))
-            return (await cur.fetchone())[0]
-
-    async def km_between(self, first: date, last: date) -> float:
-        """Total km of the Runner's analysed Activities from `first` to `last`, both included."""
-        async with self.conn.cursor() as cur:
-            await cur.execute(
-                "SELECT COALESCE(sum(distance_km), 0) FROM activity_analyses"
-                " WHERE runner_id = %s AND activity_date BETWEEN %s AND %s",
-                (self.runner_id, first, last),
-            )
-            return float((await cur.fetchone())[0])
-
-    async def list_for_week(
-        self, plan_id: UUID, week_number: int | None = None
-    ) -> list[dict]:
+    async def list_for_week(self, plan_id: UUID, week_number: int | None = None) -> list[dict]:
         async with self.conn.cursor(row_factory=dict_row) as cur:
             if week_number is not None:
                 await cur.execute(
@@ -838,7 +741,7 @@ class ActivityAnalysisRepository:
 
                 await cur.execute(
                     """
-                    SELECT aa.id, aa.strava_activity_id, aa.matched_workout_id,
+                    SELECT aa.id, aa.run_id, aa.matched_workout_id,
                            aa.activity_date, aa.distance_km, aa.avg_pace_per_km,
                            aa.avg_hr_zone, aa.avg_hr_bpm, aa.pace_adherence, aa.hr_adherence,
                            aa.load_adherence, aa.mismatch, aa.created_at,
@@ -855,7 +758,7 @@ class ActivityAnalysisRepository:
             else:
                 await cur.execute(
                     """
-                    SELECT aa.id, aa.strava_activity_id, aa.matched_workout_id,
+                    SELECT aa.id, aa.run_id, aa.matched_workout_id,
                            aa.activity_date, aa.distance_km, aa.avg_pace_per_km,
                            aa.avg_hr_zone, aa.avg_hr_bpm, aa.pace_adherence, aa.hr_adherence,
                            aa.load_adherence, aa.mismatch, aa.created_at,
@@ -870,6 +773,110 @@ class ActivityAnalysisRepository:
                     (self.runner_id,),
                 )
             return await cur.fetchall()
+
+
+class RunRepository:
+    """The Runner's stored runs and their laps."""
+
+    _COLUMNS = "id, day, distance_m, moving_s, average_heartrate"
+
+    def __init__(self, conn: AsyncConnection, runner_id: UUID):
+        self.conn = conn
+        self.runner_id = runner_id
+
+    async def save(self, parsed) -> tuple[int, bool]:
+        """Store a `ParsedRun` and its laps. Returns its id and whether it is new."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                INSERT INTO runs (runner_id, started_at, day, distance_m, moving_s, average_heartrate)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                ON CONFLICT (runner_id, started_at) DO NOTHING
+                RETURNING id
+                """,
+                (self.runner_id, parsed.started_at, parsed.day, parsed.distance_m, parsed.moving_s,
+                 parsed.average_heartrate),
+            )
+            row = await cur.fetchone()
+            if row is None:
+                await cur.execute(
+                    "SELECT id FROM runs WHERE runner_id = %s AND started_at = %s",
+                    (self.runner_id, parsed.started_at),
+                )
+                return (await cur.fetchone())[0], False
+            run_id = row[0]
+            await cur.executemany(
+                "INSERT INTO run_laps (run_id, runner_id, position, distance_m, moving_s, elapsed_s,"
+                " average_heartrate) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                [
+                    (run_id, self.runner_id, position, lap.distance_m, lap.moving_s, lap.elapsed_s,
+                     lap.average_heartrate)
+                    for position, lap in enumerate(parsed.laps, 1)
+                ],
+            )
+        return run_id, True
+
+    async def lock(self, run_id: int) -> None:
+        """Hold this run until the transaction ends."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT 1 FROM runs WHERE id = %s AND runner_id = %s FOR UPDATE", (run_id, self.runner_id)
+            )
+
+    async def stored_before_the_latest_plan_without_analysis(self) -> list[int]:
+        """Oldest first."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                """
+                SELECT r.id FROM runs r
+                WHERE r.runner_id = %s
+                  AND r.created_at < (SELECT max(created_at) FROM training_plans WHERE runner_id = r.runner_id)
+                  AND NOT EXISTS (SELECT 1 FROM activity_analyses aa WHERE aa.run_id = r.id)
+                ORDER BY r.started_at
+                """,
+                (self.runner_id,),
+            )
+            return [row[0] for row in await cur.fetchall()]
+
+    async def get(self, run_id: int) -> Run | None:
+        async with self.conn.cursor(row_factory=class_row(Run)) as cur:
+            await cur.execute(
+                f"SELECT {self._COLUMNS} FROM runs WHERE id = %s AND runner_id = %s", (run_id, self.runner_id)
+            )
+            return await cur.fetchone()
+
+    async def list_recent(self, limit: int) -> list[Run]:
+        """The Runner's latest runs, newest first."""
+        async with self.conn.cursor(row_factory=class_row(Run)) as cur:
+            await cur.execute(
+                f"SELECT {self._COLUMNS} FROM runs WHERE runner_id = %s ORDER BY started_at DESC LIMIT %s",
+                (self.runner_id, limit),
+            )
+            return await cur.fetchall()
+
+    async def laps(self, run_id: int) -> list[Lap]:
+        async with self.conn.cursor(row_factory=class_row(Lap)) as cur:
+            await cur.execute(
+                "SELECT distance_m, moving_s, elapsed_s, average_heartrate FROM run_laps"
+                " WHERE run_id = %s AND runner_id = %s ORDER BY position",
+                (run_id, self.runner_id),
+            )
+            return await cur.fetchall()
+
+    async def has_any(self) -> bool:
+        async with self.conn.cursor() as cur:
+            await cur.execute("SELECT EXISTS (SELECT 1 FROM runs WHERE runner_id = %s)", (self.runner_id,))
+            return (await cur.fetchone())[0]
+
+    async def km_between(self, first: date, last: date) -> float:
+        """Total km of the Runner's runs from `first` to `last`, both included."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT COALESCE(sum(distance_m), 0) / 1000 FROM runs"
+                " WHERE runner_id = %s AND day BETWEEN %s AND %s",
+                (self.runner_id, first, last),
+            )
+            return float((await cur.fetchone())[0])
 
 
 class WeeklySummaryRepository:
@@ -1241,11 +1248,63 @@ class RunnerRepository:
                 row = await cur.fetchone()
             return row[0]
 
-    async def find_runner_id_by_strava_athlete(self, athlete_id: int) -> UUID | None:
+class GarminSyncRepository:
+    """The Runner's pulls from Garmin: which activities were taken in, and how the last pull went."""
+
+    def __init__(self, conn: AsyncConnection, runner_id: UUID):
+        self.conn = conn
+        self.runner_id = runner_id
+
+    async def claim(self, lease_seconds: int) -> bool:
+        """Start a pull, unless one is running or the next is not due yet."""
         async with self.conn.cursor() as cur:
             await cur.execute(
-                "SELECT runner_id FROM strava_connections WHERE strava_athlete_id = %s",
-                (athlete_id,),
+                """
+                INSERT INTO garmin_syncs (runner_id, next_sync_at)
+                VALUES (%s, now() + %s * interval '1 second')
+                ON CONFLICT (runner_id) DO UPDATE SET next_sync_at = EXCLUDED.next_sync_at
+                    WHERE garmin_syncs.next_sync_at <= now()
+                RETURNING 1
+                """,
+                (self.runner_id, lease_seconds),
             )
-            row = await cur.fetchone()
-            return row[0] if row else None
+            return await cur.fetchone() is not None
+
+    async def finish(self, error: str | None, wait_seconds: int) -> None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE garmin_syncs SET error = %s, next_sync_at = now() + %s * interval '1 second',"
+                " synced_at = CASE WHEN %s::text IS NULL THEN now() ELSE synced_at END WHERE runner_id = %s",
+                (error, wait_seconds, error, self.runner_id),
+            )
+
+    async def state(self) -> tuple[str | None, datetime | None]:
+        """The last pull's error code, and when a pull last worked."""
+        async with self.conn.cursor() as cur:
+            await cur.execute("SELECT error, synced_at FROM garmin_syncs WHERE runner_id = %s", (self.runner_id,))
+            return await cur.fetchone() or (None, None)
+
+    async def attempted(self, activity_ids: list[int]) -> dict[int, datetime | None]:
+        """Those of `activity_ids` already tried: when each last failed, None once taken in."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT activity_id, failed_at FROM garmin_activities"
+                " WHERE runner_id = %s AND activity_id = ANY(%s)",
+                (self.runner_id, activity_ids),
+            )
+            return dict(await cur.fetchall())
+
+    async def take(self, activity_id: int) -> None:
+        await self._record(activity_id, failed=False)
+
+    async def fail(self, activity_id: int) -> None:
+        await self._record(activity_id, failed=True)
+
+    async def _record(self, activity_id: int, failed: bool) -> None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "INSERT INTO garmin_activities (runner_id, activity_id, failed_at)"
+                " VALUES (%s, %s, CASE WHEN %s THEN clock_timestamp() END)"
+                " ON CONFLICT (runner_id, activity_id) DO UPDATE SET failed_at = EXCLUDED.failed_at",
+                (self.runner_id, activity_id, failed),
+            )

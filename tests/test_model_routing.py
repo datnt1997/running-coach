@@ -88,8 +88,7 @@ def _set(monkeypatch, provider, chat, anthropic_key, gemini_key):
     monkeypatch.setattr(config, "PLAN_EDIT_AI_PROVIDER", None)
     monkeypatch.setattr(config, "ANTHROPIC_API_KEY", anthropic_key)
     monkeypatch.setattr(config, "GEMINI_API_KEY", gemini_key)
-    for n in ("DATABASE_URL", "STRAVA_CLIENT_ID", "STRAVA_CLIENT_SECRET",
-              "STRAVA_WEBHOOK_VERIFY_TOKEN", "STRAVA_REDIRECT_URI"):
+    for n in ("DATABASE_URL",):
         monkeypatch.setattr(config, n, "x")
 
 

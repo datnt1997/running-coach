@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from app.models.plan import PlannedWorkout
-from app.strava.models import ActivityDetail
+from app.models.run import Run
 
 DISTANCE_TOLERANCE = 0.30  # ±30%
 
@@ -14,7 +14,7 @@ class MatchResult:
 
 
 def match_activity_to_workout(
-    activity: ActivityDetail,
+    activity: Run,
     candidates: list[PlannedWorkout],
 ) -> MatchResult:
     """Match an activity to a planned workout by date + distance plausibility.
@@ -31,7 +31,7 @@ def match_activity_to_workout(
     if workout.distance_km == 0:
         return MatchResult(matched=True, workout=workout, mismatch=False)
 
-    activity_km = activity.distance / 1000
+    activity_km = activity.distance_m / 1000
     lower = workout.distance_km * (1 - DISTANCE_TOLERANCE)
     upper = workout.distance_km * (1 + DISTANCE_TOLERANCE)
     mismatch = not (lower <= activity_km <= upper)

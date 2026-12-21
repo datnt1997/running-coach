@@ -5,8 +5,9 @@ from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app.api import activities, auth as auth_api, fitness_chat, goals, plan_chat, plan_edits, plans, profile, profile_facts, summaries
-from app.api import strava, ui
+from app.api import activities, auth as auth_api, fitness_chat, goals, plan_chat, plan_edits, plans, profile, profile_facts, runs, summaries
+from app.api import garmin
+from app.api import ui
 from app import config
 from app.auth import require_session
 from app.config import FRONTEND_DIST, validate_config
@@ -29,8 +30,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Running Coach", version="0.2.0", lifespan=lifespan)
 
-# Every data and chat router needs a session. The Strava router mixes open routes
-# (the webhook) with protected ones, so it protects itself per endpoint.
+# Every data and chat router needs a session.
 _session_required = [Depends(require_session)]
 app.include_router(auth_api.router)
 app.include_router(goals.router, dependencies=_session_required)
@@ -40,7 +40,8 @@ app.include_router(plans.router, dependencies=_session_required)
 app.include_router(profile.router, dependencies=_session_required)
 app.include_router(profile_facts.router, dependencies=_session_required)
 app.include_router(plan_edits.router, dependencies=_session_required)
-app.include_router(strava.router)
+app.include_router(runs.router, dependencies=_session_required)
+app.include_router(garmin.router, dependencies=_session_required)
 app.include_router(ui.router)
 app.include_router(activities.router, dependencies=_session_required)
 app.include_router(summaries.router, dependencies=_session_required)

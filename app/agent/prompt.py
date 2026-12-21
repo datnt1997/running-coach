@@ -266,9 +266,8 @@ def build_activity_analysis_messages(
     from datetime import timedelta
 
     pace_str = "unknown"
-    if actual.distance > 0:
-        pace_secs = actual.moving_time / (actual.distance / 1000)
-        t = timedelta(seconds=int(pace_secs))
+    if actual.pace_sec_per_km is not None:
+        t = timedelta(seconds=int(actual.pace_sec_per_km))
         mins, secs = divmod(int(t.total_seconds()), 60)
         pace_str = f"{mins}:{secs:02d} /km"
 
@@ -280,8 +279,8 @@ def build_activity_analysis_messages(
         f"- {_target_hr_text(planned.workout_type, profile)}\n"
         f"{_lactate_threshold_text(profile)}\n"
         f"Actual activity:\n"
-        f"- Distance: {actual.distance / 1000:.2f} km\n"
-        f"- Moving time: {timedelta(seconds=actual.moving_time)}\n"
+        f"- Distance: {actual.distance_m / 1000:.2f} km\n"
+        f"- Moving time: {timedelta(seconds=actual.moving_s)}\n"
         f"- Avg pace: {pace_str}\n"
         f"- Avg heart rate: {actual.average_heartrate if actual.average_heartrate else 'not recorded'} bpm\n"
     )

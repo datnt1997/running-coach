@@ -9,14 +9,17 @@ from psycopg import AsyncConnection
 
 from app.agent.skeleton import week_start
 from app.agent.rebase import adherence_diverged, completed_detailed_weeks, rebase_reasons, rebase_weeks
-from app.db.repositories import ActivityAnalysisRepository, GoalRepository, PlanRepository
+from app.db.repositories import GoalRepository, PlanRepository
+from app.runs.source import RunSource
 
 logger = logging.getLogger(__name__)
 
 VDOT_EPSILON = 0.001  # the VDOT is stored as REAL: anything beyond float noise is a change
 
 
-async def _trigger(db: AsyncConnection, runner_id: UUID, plan: dict, goal: dict, today: date) -> dict | None:
+async def _trigger(
+    db: AsyncConnection, runner_id: UUID, plan: dict, goal: dict, run_source: RunSource, today: date
+) -> dict | None:
     """Which rule fires now, with the current weekly distance to rebase from; None when neither does."""
     vdot, built_on = goal["vdot"], plan["skeleton_vdot"]
     if vdot is not None and (built_on is None or abs(vdot - built_on) > VDOT_EPSILON):
@@ -25,13 +28,12 @@ async def _trigger(db: AsyncConnection, runner_id: UUID, plan: dict, goal: dict,
     done = completed_detailed_weeks(plan["weeks"], plan["start_date"], today)
     if not done or done[-1]["week_number"] <= await PlanRepository(db, runner_id).last_adherence_week(plan["id"]):
         return None
-    activities = ActivityAnalysisRepository(db, runner_id)
-    if not await activities.has_any():  # no runs known at all (no Strava): actual km cannot be measured
+    if not await run_source.has_runs():  # no runs known at all: actual km cannot be measured
         return None
     actual = 0.0
     for w in done:
         first = week_start(plan["start_date"], w["week_number"])
-        actual += await activities.km_between(first, first + timedelta(days=6))
+        actual += await run_source.km_between(first, first + timedelta(days=6))
     diverged, ratio = adherence_diverged(done, actual)
     if not diverged:
         return None
@@ -54,7 +56,9 @@ def _fingerprint(plan: dict, goal: dict, fired: dict) -> str:
     return hashlib.sha256(json.dumps(inputs, sort_keys=True, default=str).encode()).hexdigest()
 
 
-async def rebase_if_diverged(db: AsyncConnection, runner_id: UUID, plan: dict, today: date) -> dict:
+async def rebase_if_diverged(
+    db: AsyncConnection, runner_id: UUID, plan: dict, run_source: RunSource, today: date
+) -> dict:
     """Rebase the Plan's skeleton-only weeks when the Goal's VDOT was refreshed or the recent actual km drifted
     from the Weekly volume, then return the Plan as it is now. Never fails the read; a failure is logged."""
     if all(w["detailed"] for w in plan["weeks"]):
@@ -62,7 +66,7 @@ async def rebase_if_diverged(db: AsyncConnection, runner_id: UUID, plan: dict, t
     plans = PlanRepository(db, runner_id)
     try:
         goal = await GoalRepository(db, runner_id).get(plan["goal_id"])
-        fired = await _trigger(db, runner_id, plan, goal, today) if goal is not None else None
+        fired = await _trigger(db, runner_id, plan, goal, run_source, today) if goal is not None else None
         if fired is None:
             return plan
         last = await plans.last_rebase(plan["id"])
@@ -72,7 +76,7 @@ async def rebase_if_diverged(db: AsyncConnection, runner_id: UUID, plan: dict, t
         await plans.lock_plan(plan["id"])
         plan = await plans.get_plan(plan["id"])
         goal = await GoalRepository(db, runner_id).get(plan["goal_id"])
-        fired = await _trigger(db, runner_id, plan, goal, today)
+        fired = await _trigger(db, runner_id, plan, goal, run_source, today)
         if fired is not None:
             await _apply(plans, plan, goal, fired)
         await db.commit()

@@ -1,18 +1,17 @@
 import asyncio
+import itertools
 import json
 import os
 import re
 
-# Provide test defaults for Strava env vars BEFORE any app module is imported,
-# so validate_config() does not reject them during lifespan startup.
-os.environ.setdefault("STRAVA_CLIENT_ID", "test_client_id")
-os.environ.setdefault("STRAVA_CLIENT_SECRET", "test_client_secret")
-os.environ.setdefault("STRAVA_WEBHOOK_VERIFY_TOKEN", "test_verify_token")
-os.environ.setdefault("STRAVA_REDIRECT_URI", "http://localhost:8000/strava/callback")
+# Set BEFORE any app module is imported, so validate_config() passes at lifespan startup.
 os.environ.setdefault("SESSION_SECRET", "test-session-secret-not-for-production")
 os.environ["COOKIE_SECURE"] = "false"  # TestClient talks plain http, so a Secure cookie would not come back
 os.environ.setdefault("GOOGLE_CLIENT_ID", "test-google-client-id")
 os.environ["ALLOWED_EMAILS"] = "runner@example.com, Friend@Example.com"
+# Never the real key from .env: a test must not reach Garmin.
+os.environ["GARMIN_PERSONAL_API_KEY"] = ""
+os.environ["GARMIN_OWNER_EMAIL"] = ""
 
 # Tests DROP all tables, so they must never see the dev DATABASE_URL from .env.
 # Point the app at TEST_DATABASE_URL (which must name a *_test database), or at
@@ -48,8 +47,7 @@ from app.auth import GoogleIdentity, InvalidGoogleToken, get_google_verifier
 from app.config import DATABASE_URL
 from app.db import connection as db_connection
 from app.main import app
-from app.models.lap import Lap
-from app.strava.models import ActivityDetail, AthleteProfile, RecentActivity, TokenSet
+from tests.fit_files import fit_file
 
 MIGRATE_SCRIPT = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "migrate.sh"
 
@@ -64,8 +62,8 @@ _FOUR_DAY_AVAILABILITY = [
     for d in ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 ]
 
-_ALL_TABLES = (
-    "plan_rebases, plan_weeks, plan_edits, chat_summaries, profile_facts, chat_messages, weekly_summaries, activity_analyses, strava_connections, "
+_ALL_TABLES = (  # also tables a later migration drops, for tests that apply a prefix of them
+    "garmin_activities, garmin_syncs, plan_rebases, plan_weeks, plan_edits, chat_summaries, profile_facts, chat_messages, weekly_summaries, activity_analyses, run_laps, runs, strava_connections, "
     "workout_sessions, training_plans, user_goals, runner_profiles, runners, schema_migrations"
 )
 
@@ -233,61 +231,6 @@ class FakeAnalysisAIClient:
 
 
 # ---------------------------------------------------------------------------
-# Fake Strava client
-# ---------------------------------------------------------------------------
-
-class FakeStravaClient:
-    def __init__(self, laps: dict[int, list[Lap]] | None = None, workout_types: dict[int, int] | None = None):
-        self.laps = laps or {}
-        self.workout_types = workout_types or {}
-        self.lap_calls: list[int] = []
-
-    async def get_activity_laps(self, activity_id: int, access_token: str) -> list[Lap]:
-        self.lap_calls.append(activity_id)
-        return self.laps.get(activity_id, [])
-
-    async def exchange_code(self, code: str) -> TokenSet:
-        return TokenSet(
-            access_token="fake_access",
-            refresh_token="fake_refresh",
-            expires_at=9999999999,
-            athlete_id=12345,
-        )
-
-    async def refresh_token(self, refresh_token_value: str) -> TokenSet:
-        return TokenSet(
-            access_token="fake_access_new",
-            refresh_token="fake_refresh_new",
-            expires_at=9999999999,
-        )
-
-    async def get_athlete(self, access_token: str) -> AthleteProfile:
-        return AthleteProfile(name="An Nguyen", profile_url="https://example.com/a.jpg")
-
-    async def list_activities(self, access_token: str, limit: int = 10) -> list[RecentActivity]:
-        runs = [
-            RecentActivity(id=777, name="Morning Run", start_date_local="2026-11-20T06:00:00Z",
-                           distance=10000.0, moving_time=3000, average_heartrate=150.0, type="Run"),
-            RecentActivity(id=778, name="Lunch Ride", start_date_local="2026-11-19T12:00:00Z",
-                           distance=20000.0, moving_time=3600, average_heartrate=None, type="Ride"),
-            RecentActivity(id=779, name="Easy jog", start_date_local="2026-11-18T06:00:00Z",
-                           distance=5000.0, moving_time=1800, average_heartrate=None, type="Run"),
-        ]
-        return [r.model_copy(update={"workout_type": self.workout_types.get(r.id)}) for r in runs][:limit]
-
-    async def get_activity(self, activity_id: int, access_token: str) -> ActivityDetail:
-        today = date.today()
-        return ActivityDetail(
-            id=activity_id,
-            start_date_local=today.isoformat() + "T07:30:00Z",
-            distance=8200.0,
-            moving_time=2460,
-            average_heartrate=145.0,
-            type="Run",
-        )
-
-
-# ---------------------------------------------------------------------------
 # Fake Google token verifier
 # ---------------------------------------------------------------------------
 
@@ -347,11 +290,6 @@ async def fake_analysis_ai_client():
     return FakeAnalysisAIClient()
 
 
-@pytest_asyncio.fixture
-async def fake_strava_client():
-    return FakeStravaClient()
-
-
 async def sign_in(ac: httpx.AsyncClient, email: str = ALLOWED_EMAIL) -> httpx.Response:
     resp = await ac.post("/auth/google", json={"credential": f"fake:{email}"})
     assert resp.status_code == 200, resp.text
@@ -383,11 +321,10 @@ async def client(anon_client):
 
 
 @pytest_asyncio.fixture
-async def anon_webhook_client(db_pool, fake_analysis_ai_client, fake_strava_client, plan_edit_ai):
-    from app.api.strava import get_strava_client
+async def anon_analysing_client(db_pool, fake_analysis_ai_client, plan_edit_ai):
+    """Its model also analyses runs, for tests that upload or pull one."""
     app.dependency_overrides[get_ai_client_dep] = lambda: fake_analysis_ai_client
     app.dependency_overrides[get_plan_edit_ai_client_dep] = lambda: plan_edit_ai
-    app.dependency_overrides[get_strava_client] = lambda: fake_strava_client
     app.dependency_overrides[get_google_verifier] = lambda: FakeGoogleVerifier()
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
@@ -396,10 +333,42 @@ async def anon_webhook_client(db_pool, fake_analysis_ai_client, fake_strava_clie
 
 
 @pytest_asyncio.fixture
-async def webhook_client(anon_webhook_client):
-    """Webhook-wiring client that is also signed in, for reading results back."""
-    await sign_in(anon_webhook_client)
-    return anon_webhook_client
+async def analysing_client(anon_analysing_client):
+    """The analysing client, signed in."""
+    await sign_in(anon_analysing_client)
+    return anon_analysing_client
+
+
+async def store_run(conn, runner_id, day, km, avg_hr=None) -> int:
+    """A stored run at 6:00/km on `day`, as an upload leaves it. Returns its id; does not commit."""
+    cur = await conn.execute(
+        "INSERT INTO runs (runner_id, started_at, day, distance_m, moving_s, average_heartrate)"
+        " VALUES (%s, %s::date + %s * interval '1 second', %s, %s, %s, %s) RETURNING id",
+        # successive runs of one day start a second apart, so each is its own run
+        (runner_id, day, next(_started), day, float(km) * 1000, round(float(km) * 360), avg_hr),
+    )
+    return (await cur.fetchone())[0]
+
+
+_started = itertools.count()
+
+
+async def analyse_run(conn, runner_id, day, km, workout_id=None) -> None:
+    """A stored run with its Activity analysis, matched to `workout_id` if given; does not commit."""
+    run_id = await store_run(conn, runner_id, day, km)
+    await conn.execute(
+        "INSERT INTO activity_analyses (run_id, matched_workout_id, activity_date, distance_km, runner_id)"
+        " VALUES (%s, %s, %s, %s, %s)",
+        (run_id, workout_id, day, km, runner_id),
+    )
+
+
+async def upload_todays_run(client) -> httpx.Response:
+    """Upload today's run: 8.2 km in 41:00 at 145 bpm, from a watch on UTC+7."""
+    start = datetime.combine(date.today(), datetime.min.time(), tzinfo=timezone.utc)
+    resp = await client.post("/runs/upload", content=fit_file(start, [(8200, 2460, 145)], heart_rate=145))
+    assert resp.status_code == 200, resp.text
+    return resp
 
 
 async def make_runner(email: str):
@@ -414,24 +383,6 @@ async def make_runner(email: str):
 async def runner_id(db_pool):
     """The id of the signed-in fake runner (ALLOWED_EMAIL)."""
     return await make_runner(ALLOWED_EMAIL)
-
-
-@pytest_asyncio.fixture
-async def seeded_strava_connection(db_pool, runner_id):
-    """Insert a Strava connection that never expires, owned by the fake runner."""
-    from app.db.connection import get_pool
-    pool = get_pool()
-    async with pool.connection() as conn:
-        async with conn.cursor() as cur:
-            await cur.execute(
-                """
-                INSERT INTO strava_connections
-                    (strava_athlete_id, access_token, refresh_token, expires_at, runner_id)
-                VALUES (12345, 'test_access', 'test_refresh', %s, %s)
-                """,
-                (datetime(2099, 1, 1, tzinfo=timezone.utc), runner_id),
-            )
-        await conn.commit()
 
 
 @pytest_asyncio.fixture

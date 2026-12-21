@@ -8,14 +8,14 @@ from datetime import date
 from app.agent.week_detail import is_due
 from app.ai.client import AIClient
 from app.ai.factory import get_ai_client_dep
-from app.api.strava import get_strava_client
 from app.api.week_detailing import bring_up_to_date, detail_weeks, redo_weeks
 from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import PlanRepository, ProfileRepository
 from app.hr_zones import profile_zones, target_zone
 from app.models.plan import PlanRebase, PlanResponse, PlanWeek, WorkoutSession
-from app.strava.client import StravaClient
+from app.runs.stored import get_run_source
+from app.runs.source import RunSource
 from app.timezone import runner_today
 
 router = APIRouter()
@@ -83,7 +83,7 @@ async def get_plan(
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
     ai_client: AIClient = Depends(get_ai_client_dep),
-    strava_client: StravaClient = Depends(get_strava_client),
+    run_source: RunSource = Depends(get_run_source),
     today: date = Depends(runner_today),
 ) -> PlanResponse:
     repo = PlanRepository(db, runner_id)
@@ -93,7 +93,7 @@ async def get_plan(
             status_code=404,
             detail={"error": "plan_not_found", "message": "Plan not found"},
         )
-    plan = await bring_up_to_date(db, runner_id, plan, ai_client, strava_client, today)
+    plan = await bring_up_to_date(db, runner_id, plan, ai_client, run_source, today)
     zones = profile_zones(await ProfileRepository(db, runner_id).get())
     return build_plan_response(plan, zones)
 
@@ -105,7 +105,7 @@ async def retry_week_detail(
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
     ai_client: AIClient = Depends(get_ai_client_dep),
-    strava_client: StravaClient = Depends(get_strava_client),
+    run_source: RunSource = Depends(get_run_source),
     today: date = Depends(runner_today),
 ) -> PlanResponse:
     """Retry detailing one skeleton-only week by hand (the runner's Thử lại). A detailed week is left alone."""
@@ -124,7 +124,7 @@ async def retry_week_detail(
                 detail={"error": "week_not_due", "message": "This week is not due to be detailed yet."},
             )
         await db.rollback()
-        if not await detail_weeks(db, runner_id, plan, [week_number], ai_client, strava_client, today):
+        if not await detail_weeks(db, runner_id, plan, [week_number], ai_client, run_source, today):
             raise HTTPException(
                 status_code=502,
                 detail={"error": "week_detail_failed", "message": "The week could not be detailed. Try again."},
@@ -140,7 +140,7 @@ async def redo_next_weeks(
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
     ai_client: AIClient = Depends(get_ai_client_dep),
-    strava_client: StravaClient = Depends(get_strava_client),
+    run_source: RunSource = Depends(get_run_source),
     today: date = Depends(runner_today),
 ) -> PlanResponse:
     """Redo the next weeks a VDOT refresh is waiting on, and nothing else: the Plan page calls this while weeks
@@ -148,7 +148,7 @@ async def redo_next_weeks(
     plan = await PlanRepository(db, runner_id).get_plan(plan_id)
     if plan is None:
         raise HTTPException(status_code=404, detail={"error": "plan_not_found", "message": "Plan not found"})
-    plan = await redo_weeks(db, runner_id, plan, ai_client, strava_client, today)
+    plan = await redo_weeks(db, runner_id, plan, ai_client, run_source, today)
     zones = profile_zones(await ProfileRepository(db, runner_id).get())
     return build_plan_response(plan, zones)
 

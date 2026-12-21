@@ -7,8 +7,10 @@ from psycopg.types.json import Jsonb
 from app.ai.factory import get_ai_client_dep
 from app.db.connection import get_pool
 from app.main import app
+from app.models.run import Run
 from tests.availability import week_with_days
-from tests.conftest import FakeAIClient
+from tests.conftest import FakeAIClient, store_run
+from tests.fake_run_source import FakeRunSource, use_run_source
 from tests.test_goal_endpoint import _goal_payload, _submit_and_fetch_plan
 
 REFRESH = {"vdot": 50.0, "weeklyKm": 25, "longestRunKm": 12}
@@ -228,17 +230,13 @@ async def test_a_changed_weekly_availability_evaluates_a_refused_rebase_again(cl
     assert len(locks) == locked
 
 
-async def _run_in_week(plan_id, week_number, km, n):
+async def _run_in_week(plan_id, week_number, km):
     async with get_pool().connection() as conn:
         cur = await conn.execute("SELECT start_date FROM training_plans WHERE id = %s", (plan_id,))
         start = (await cur.fetchone())[0]
         cur = await conn.execute("SELECT runner_id FROM training_plans WHERE id = %s", (plan_id,))
         runner = (await cur.fetchone())[0]
-        await conn.execute(
-            "INSERT INTO activity_analyses (strava_activity_id, activity_date, distance_km, runner_id)"
-            " VALUES (%s, %s, %s, %s)",
-            (9000 + n, start + timedelta(days=7 * (week_number - 1) + 2), km, runner),
-        )
+        await store_run(conn, runner, start + timedelta(days=7 * (week_number - 1) + 2), km)
         await conn.commit()
 
 
@@ -249,8 +247,8 @@ async def _week_four_weeks_in(client, ai, share_of_plan, **goal):
     await _read(client, goal_id)  # weeks 3-4 (two per read)
     detailed = await _read(client, goal_id)  # weeks 5-6
     planned = _volumes(detailed)[3] + _volumes(detailed)[4]
-    await _run_in_week(plan["planId"], 3, round(planned * share_of_plan / 2, 2), 1)
-    await _run_in_week(plan["planId"], 4, round(planned * share_of_plan / 2, 2), 2)
+    await _run_in_week(plan["planId"], 3, round(planned * share_of_plan / 2, 2))
+    await _run_in_week(plan["planId"], 4, round(planned * share_of_plan / 2, 2))
     return goal_id, plan, detailed
 
 
@@ -270,6 +268,26 @@ async def test_adherence_above_115_percent_rebases_too(client, ai):
     assert any(_volumes(after)[n] != _volumes(before)[n] for n in range(7, len(after["weeks"])))
 
 
+async def test_the_actual_km_are_the_run_sources(client, ai):
+    goal_id, plan = await _create(client)
+    await _shift_start(plan["planId"], 30)
+    await _read(client, goal_id)
+    before = await _read(client, goal_id)
+    async with get_pool().connection() as conn:
+        cur = await conn.execute("SELECT start_date FROM training_plans WHERE id = %s", (plan["planId"],))
+        start = (await cur.fetchone())[0]
+    share = 0.70 * (_volumes(before)[3] + _volumes(before)[4]) / 2
+    use_run_source(FakeRunSource([
+        Run(id=n, day=start + timedelta(days=7 * (week - 1) + 2), distance_m=share * 1000, moving_s=3600)
+        for n, week in enumerate((4, 3))
+    ]))
+
+    after = await _read(client, goal_id)
+
+    assert await _rebase_rows() == [("adherence", "applied", 4)]
+    assert after["rebase"]["trigger"] == "adherence"
+
+
 @pytest.mark.parametrize("share", [0.80, 1.00, 1.10])
 async def test_adherence_inside_the_band_does_not_rebase(client, ai, share):
     goal_id, _, before = await _week_four_weeks_in(client, ai, share)
@@ -283,8 +301,8 @@ async def test_one_bad_week_does_not_trigger(client, ai):
     await _shift_start(plan["planId"], 30)
     await _read(client, goal_id)
     detailed = await _read(client, goal_id)
-    await _run_in_week(plan["planId"], 3, 0.5, 1)  # week 3 nearly empty, week 4 on target
-    await _run_in_week(plan["planId"], 4, _volumes(detailed)[4] * 1.2 + _volumes(detailed)[3] * 0.5, 2)
+    await _run_in_week(plan["planId"], 3, 0.5)  # week 3 nearly empty, week 4 on target
+    await _run_in_week(plan["planId"], 4, _volumes(detailed)[4] * 1.2 + _volumes(detailed)[3] * 0.5)
     await _read(client, goal_id)
     assert await _rebase_rows() == []
 

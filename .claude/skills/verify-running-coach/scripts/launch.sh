@@ -38,9 +38,7 @@ fi
 
 # Process env wins over .env (load_dotenv does not override), so the dev DB and real keys are never used.
 cd "$REPO"
-DATABASE_URL="$VERIFY_DATABASE_URL" ANTHROPIC_API_KEY=verify-unused AI_PROVIDER=anthropic APP_LANGUAGE=vi \
-STRAVA_CLIENT_ID=verify STRAVA_CLIENT_SECRET=verify STRAVA_WEBHOOK_VERIFY_TOKEN=verify \
-STRAVA_REDIRECT_URI="$BASE_URL/strava/callback" \
+DATABASE_URL="$VERIFY_DATABASE_URL" ANTHROPIC_API_KEY=verify-unused AI_PROVIDER=anthropic APP_LANGUAGE=vi GARMIN_PERSONAL_API_KEY= \
 nohup "$REPO/.venv/bin/python" -m uvicorn verify_app:app --app-dir "$SKILL/scripts" \
   --host 127.0.0.1 --port $APP_PORT >"$RUN/server.log" 2>&1 &
 echo $! >"$RUN/server.pid"

@@ -42,7 +42,7 @@ AIClient (abstract)
 ## Agent Orchestration
 
 - **Anthropic tool use (function calling)** — native, no orchestration framework needed for v1.
-- Tools defined: `get_strava_activities`, `get_training_load`, `generate_plan`, `update_plan_week`.
+- Tools defined (`app/ai/tools.py`): `detail_plan_weeks`, `analyze_activity`, `propose_plan_edit`.
 
 ## Data & Memory
 
@@ -51,12 +51,12 @@ AIClient (abstract)
 
 ## External Integrations
 
-- **Strava API (OAuth 2.0)** — source of ground-truth running activity data (pace, heart rate, cadence, elevation, distance).
+- **FIT files** — source of running data (pace, heart rate, distance, laps): uploaded, or pulled through the Garmin Connect Personal API. Strava was removed, see `docs/adr/0004-garmin-and-fit-files-replace-strava.md`.
 
 ## Configuration & Secrets
 
 - **python-dotenv** — local `.env` for API keys and DB URL.
-- Environment variables: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` (required when the chat uses Gemini), `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `DATABASE_URL`.
+- Environment variables: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` (required when the chat uses Gemini), `DATABASE_URL`, `GARMIN_PERSONAL_API_KEY` (optional).
 
 ## Model Selection Rationale
 
