@@ -171,7 +171,7 @@ class PlanRepository:
         language: str = "vi",
     ) -> UUID:
         if start_date is None:
-            start_date = date.today()
+            start_date = date.today() - timedelta(days=date.today().weekday())
         async with self.conn.cursor() as cur:
             await cur.execute(
                 """

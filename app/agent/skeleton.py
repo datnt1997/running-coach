@@ -33,8 +33,13 @@ class SkeletonWeek:
     kind: str  # build | cutback | taper | race
 
 
+def monday_of(day: date) -> date:
+    """Plan weeks run Monday to Sunday: a Plan starts on the Monday of the week it is made in."""
+    return day - timedelta(days=day.weekday())
+
+
 def week_start(plan_start: date, week_number: int) -> date:
-    """The first day (the Plan's start weekday) of a Plan week."""
+    """The Monday of a Plan week."""
     return plan_start + timedelta(days=7 * (week_number - 1))
 
 
