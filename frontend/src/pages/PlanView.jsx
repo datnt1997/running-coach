@@ -9,7 +9,7 @@ import SkeletonWeek from '../components/SkeletonWeek.jsx'
 import RebaseNotice from '../components/RebaseNotice.jsx'
 import UpdateFitness from '../components/UpdateFitness.jsx'
 import {
-  weekState, kindLabelKey, retryWeekDetail, dismissRebaseNotice, redoCounts, redoDelay, redoWeeks,
+  weekState, kindLabelKey, retryWeekDetail, dismissRebaseNotice, redoCounts, redoDelay, redoWeeks, plannedKmDiffers,
 } from '../lib/planWeeks.js'
 
 const POLL_MS = 3000
@@ -131,37 +131,53 @@ export default function PlanView() {
             </span>
             {kindKey && <span className="badge">{t(kindKey)}</span>}
             {week.weeklyVolumeKm != null && (
-              <span className="week-volume">{t('plan.volume', { km: week.weeklyVolumeKm })}</span>
+              <span className="week-volume">
+                {plannedKmDiffers(week) != null
+                  ? t('plan.volumePlanned', { km: week.weeklyVolumeKm, planned: plannedKmDiffers(week) })
+                  : week.raceKm != null
+                    ? t('plan.volumeRace', { km: week.weeklyVolumeKm, race: week.raceKm })
+                    : t('plan.volume', { km: week.weeklyVolumeKm })}
+              </span>
             )}
           </summary>
           {!detailed ? <SkeletonWeek week={week} onRetry={async () => {
             const updated = await retryWeekDetail(plan.planId, week.weekNumber)
             if (updated) setPlan(updated)
           }} /> : (
-          <table>
+          <>
+          {plannedKmDiffers(week) != null && (
+            <p className="plan-gap">
+              {t('plan.volumeGap', { km: week.weeklyVolumeKm, planned: plannedKmDiffers(week), gap: Math.round(Math.abs(week.weeklyVolumeKm - plannedKmDiffers(week)) * 10) / 10 })}
+            </p>
+          )}
+          <table className="plan-table">
             <thead>
               <tr>
                 <th>{t('table.day')}</th>
                 <th>{t('table.type')}</th>
-                <th>{t('table.distance')}</th>
+                <th className="plan-km">{t('table.distance')}</th>
                 <th>{t('table.zone')}</th>
                 <th>{t('table.hrZone')}</th>
                 <th>{t('table.notes')}</th>
               </tr>
             </thead>
             <tbody>
-              {week.workouts.map((w, i) => (
-                <tr key={i}>
-                  <td><strong>{dayLabel(w.day)}</strong></td>
-                  <td>{typeLabel(w.type)}<WorkoutDetail workout={w} /></td>
-                  <td>{w.distanceKm} km</td>
-                  <td>{w.paceZone}</td>
-                  <td>{targetZoneText(w.targetZone) ?? '—'}</td>
-                  <td style={{ color: '#6c757d', fontSize: '.85rem' }}>{w.notes}</td>
+              {week.workouts.map((w, i) => {
+                const [hrZone, hrBpm] = (targetZoneText(w.targetZone) ?? '').split(' · ')
+                return (
+                <tr key={i} className={`plan-row plan-row--${w.type}`}>
+                  <td className="plan-day">{dayLabel(w.day)}</td>
+                  <td className="plan-type"><span className="plan-type__name">{typeLabel(w.type)}</span><WorkoutDetail workout={w} /></td>
+                  <td className="plan-km">{w.distanceKm}<small> km</small></td>
+                  <td className="plan-zone">{w.paceZone}</td>
+                  <td className="plan-hr">{hrZone ? <><strong>{hrZone}</strong>{hrBpm && <small>{hrBpm}</small>}</> : '—'}</td>
+                  <td className="plan-notes">{w.notes}</td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
+          </>
           )}
         </details>
         )

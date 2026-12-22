@@ -61,7 +61,7 @@ def test_every_case_loads_and_builds_its_prompt():
 
 def test_the_long_run_case_shows_the_model_the_state_it_is_graded_on():
     prompt = messages_for(_case(LONG_RUN))[1]["content"]
-    assert "Week 1: Weekly volume 30.0 km, Long run limit about 9.0 km" in prompt
+    assert "Week 1: Weekly volume 30.0 km, Long run limit about 7.5 km" in prompt
     assert "Wed 2026-11-25: easy 10.0 km Z2 (past, no run matched)" in prompt
     assert "Sun 2026-11-29: long 12.0 km Z2" in prompt
 

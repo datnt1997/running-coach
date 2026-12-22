@@ -43,6 +43,8 @@ class PlanWeek(BaseModel):
     weekly_volume_km: float | None = None
     long_run_limit_km: float | None = None
     kind: str | None = None
+    # The race week only: the race distance its Weekly volume includes.
+    race_km: float | None = None
 
 
 class PlanRebase(BaseModel):

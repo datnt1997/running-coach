@@ -48,7 +48,7 @@ def _fingerprint(plan: dict, goal: dict, fired: dict) -> str:
     inputs = {
         "trigger": fired["trigger"], "through_week": fired["through_week"], "weekly_km": round(fired["weekly_km"], 3),
         "goal": [goal["distance"], str(goal["race_date"]), goal["vdot"], goal["longest_run_km"],
-                 goal["weekly_availability"]],
+                 goal["weekly_availability"], goal["recent_peak_weekly_km"]],
         "weeks": [[w["week_number"], w["kind"], w["detailed"], w["weekly_volume_km"], w["long_run_limit_km"]]
                   for w in plan["weeks"]],
         "start": str(plan["start_date"]),
@@ -92,6 +92,7 @@ async def _apply(plans: PlanRepository, plan: dict, goal: dict, fired: dict) -> 
         distance=goal["distance"], race_date=goal["race_date"], vdot=goal["vdot"],
         weekly_availability=goal["weekly_availability"], weekly_km=fired["weekly_km"],
         longest_run_km=float(goal["longest_run_km"] or 0), weeks=plan["weeks"], plan_start=plan["start_date"],
+        recent_peak_km=goal["recent_peak_weekly_km"],
     )
     old = {w["week_number"]: w for w in plan["weeks"]}
     changed = [
@@ -103,7 +104,8 @@ async def _apply(plans: PlanRepository, plan: dict, goal: dict, fired: dict) -> 
                "changes": {str(w.week_number): {"from": old[w.week_number]["weekly_volume_km"], "to": w.weekly_volume_km}
                            for w in changed}}
     reasons = rebase_reasons(new, goal["weekly_availability"], plan["weeks"], weekly_km=fired["weekly_km"],
-                             longest_run_km=float(goal["longest_run_km"] or 0))
+                             longest_run_km=float(goal["longest_run_km"] or 0),
+                             recent_peak_km=goal["recent_peak_weekly_km"])
     if reasons:
         # Refused like an edit that breaks a limit: nothing changes, and skeleton_vdot stays so the next read
         # tries again. The refusal is logged once per distinct cause, not on every read.

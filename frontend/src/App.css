@@ -988,3 +988,31 @@ summary .badge { font-size: .75rem; padding: .1rem .45rem; border-radius: .25rem
 
 .update-fitness { margin: 1rem 0; }
 .update-fitness__actions { display: flex; gap: 1rem; align-items: center; margin-top: .75rem; }
+
+/* ── Plan week table: the day, the type and the distance lead; zone, heart rate and notes recede ── */
+.plan-gap {
+  margin: 0; padding: .6rem 1rem; font-size: .85rem; line-height: 1.5;
+  color: #664d03; background: #fff8e1; border-bottom: 1px solid #f1e3b0;
+}
+.week-volume { color: #343a40; font-weight: 600; font-size: .9rem; }
+.plan-table th { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6c757d; }
+.plan-table td { vertical-align: top; padding: .7rem .75rem; }
+.plan-row td:first-child { border-left: 4px solid transparent; }
+.plan-day { font-weight: 700; color: #212529; white-space: nowrap; }
+.plan-type__name { display: block; font-size: 1rem; font-weight: 700; color: #212529; }
+.plan-type .workout-detail { margin-top: .15rem; line-height: 1.4; }
+.plan-km { font-size: 1.15rem; font-weight: 700; color: #212529; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.plan-km small { font-size: .75rem; font-weight: 500; color: #6c757d; }
+th.plan-km { font-size: .75rem; font-weight: 600; color: #6c757d; }
+.plan-zone { color: #495057; white-space: nowrap; font-size: .85rem; }
+.plan-hr { white-space: nowrap; font-size: .85rem; color: #495057; }
+.plan-hr small { display: block; color: #6c757d; font-size: .75rem; }
+.plan-notes { color: #6c757d; font-size: .8rem; line-height: 1.5; max-width: 26rem; }
+.plan-row--easy td:first-child, .plan-row--recovery td:first-child, .plan-row--shakeout td:first-child { border-left-color: #a3cfbb; }
+.plan-row--tempo td:first-child, .plan-row--marathon_pace td:first-child { border-left-color: #fd9843; }
+.plan-row--interval td:first-child { border-left-color: #dc3545; }
+.plan-row--long td:first-child { border-left-color: #0d6efd; }
+.plan-row--race td:first-child { border-left-color: #6f42c1; }
+.plan-row--rest td { color: #868e96; }
+.plan-row--rest .plan-type__name, .plan-row--rest .plan-day, .plan-row--rest .plan-km { font-weight: 500; color: #868e96; }
+.plan-row--tempo .plan-type__name, .plan-row--interval .plan-type__name, .plan-row--long .plan-type__name { font-size: 1.05rem; }

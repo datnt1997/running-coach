@@ -66,6 +66,7 @@ def _line(week: dict, plan_start: date) -> str:
         f"- Week {week['week_number']} (starts {week_start(plan_start, week['week_number']).isoformat()}, "
         f"{week['phase']}, {week['kind']}): weekly volume {week['weekly_volume_km']:g} km"
         + (f", long run limit {week['long_run_limit_km']:g} km" if week["long_run_limit_km"] is not None else "")
+        + (" (the volume includes the race itself, type race on the race date, which the long run limit does not apply to)" if week["kind"] == "race" else "")
     )
 
 
@@ -126,7 +127,7 @@ def parse_week_details(arguments: dict, weeks: list[dict], vdot: float | None) -
         runs = detailed[w["week_number"]]
         limit = w["long_run_limit_km"]
         for run in runs:
-            if limit is not None and run.type.strip().lower() != "rest" and run.distance_km > limit + KM_TOLERANCE:
+            if limit is not None and run.type.strip().lower() not in ("rest", "race") and run.distance_km > limit + KM_TOLERANCE:
                 raise ValueError(
                     f"week {w['week_number']} {run.day}: {run.distance_km:g} km is over the Long run limit {limit:g} km"
                 )

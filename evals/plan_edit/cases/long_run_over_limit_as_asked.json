@@ -41,7 +41,7 @@
     "request": "Week 1: move Wednesday's easy 10 km onto Sunday's long run (Sunday 22 km)."
   },
   "expect": {
-    "reasons": [{"code": "long_run", "params": {"week": 1, "km": 22.0, "limit": 9.0}}],
+    "reasons": [{"code": "long_run", "params": {"week": 1, "km": 22.0, "limit": 7.5}}],
     "changed_days": {
       "1": {
         "Wed": [],

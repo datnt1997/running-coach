@@ -53,6 +53,8 @@ class GoalRequest(BaseModel):
     vdot: float = Field(..., ge=15, le=90)
     weekly_km: float = Field(..., ge=0, le=MAX_WEEKLY_KM)
     longest_run_km: float = Field(..., ge=0, le=MAX_LONGEST_RUN_KM)
+    # The most km a week the runner handled lately, e.g. before a race; None means the current distance.
+    recent_peak_weekly_km: float | None = Field(None, ge=0, le=MAX_WEEKLY_KM)
 
     @model_validator(mode="after")
     def _longest_run_fits_in_the_week(self):
@@ -93,4 +95,5 @@ def goal_request_from_row(row: dict) -> GoalRequest:
         "vdot": row["vdot"],
         "weeklyKm": row["weekly_km"],
         "longestRunKm": row["longest_run_km"],
+        "recentPeakWeeklyKm": row["recent_peak_weekly_km"],
     })
