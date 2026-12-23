@@ -185,7 +185,7 @@ def day_signature(workouts: list[dict]) -> list[tuple]:
         (
             w["type"].strip().lower(), round(w["distanceKm"], 2), (w.get("paceZone") or "").strip(),
             tuple(
-                ("rest", s["rest_s"]) if "rest_s" in s else (s["intensity"], round(s["km"], 2))
+                ("rest", s["rest_s"], s.get("mode")) if "rest_s" in s else (s["intensity"], round(s["km"], 2))
                 for s in w.get("segments") or ()
             ),
             bool(w.get("strides")),

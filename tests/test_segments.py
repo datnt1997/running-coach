@@ -58,7 +58,8 @@ def test_the_tool_schema_carries_only_a_strides_flag_and_segments(tool):
     assert set(props["strides"]) <= {"type", "description"}
     seg = props["segments"]["items"]
     assert seg["properties"]["intensity"]["enum"] == ["E", "M", "T", "I", "R"]
-    assert set(seg["properties"]) == {"intensity", "km", "rest_s"}
+    assert set(seg["properties"]) == {"intensity", "km", "rest_s", "mode"}
+    assert seg["properties"]["mode"]["enum"] == ["jog", "walk", "stand"]
     assert seg["properties"]["rest_s"]["type"] == "integer"
     assert not {"strides_reps", "strides_seconds", "strides_recovery"} & set(props)
 
@@ -76,7 +77,7 @@ def test_a_timed_rest_adds_no_km_to_the_sum():
 
 @pytest.mark.parametrize("bad", [
     {"rest_s": 0}, {"rest_s": -5}, {"rest_s": "x"}, {"rest_s": True}, {"rest_s": 99999},
-    {"rest_s": 60, "km": 0.1}, {"rest_s": 60, "intensity": "E"},
+    {"rest_s": 60, "km": 0.1}, {"rest_s": 60, "intensity": "E"}, {"rest_s": 60, "mode": "run"}, {"rest_s": 60, "mode": ""},
 ])
 def test_a_malformed_rest_is_rejected(bad):
     with pytest.raises(ValueError):
@@ -111,3 +112,16 @@ def test_a_rest_segment_round_trips_through_the_plan_model_without_null_fields()
     w = WorkoutSession(day="Tue", type="interval", distance_km=8, pace_zone="Z4", segments=CRUISE)
     assert w.model_dump(exclude_none=True)["segments"] == parse_segments(CRUISE, 8)
     assert w.model_dump()["segments"][2] == {"rest_s": 60}
+
+
+def test_a_rest_mode_is_kept_and_part_of_the_day():
+    from app.agent.validation import day_signature
+
+    walk = [{"intensity": "T", "km": 4}, {"rest_s": 60, "mode": "walk"}, {"intensity": "T", "km": 4}]
+    assert parse_segments(walk, 8)[1] == {"rest_s": 60, "mode": "walk"}
+
+    def day(mode):
+        return [{"type": "tempo", "distanceKm": 8, "paceZone": "Z4", "segments": [{"rest_s": 60, "mode": mode}]}]
+
+    assert day_signature(day("walk")) != day_signature(day("jog"))
+    assert day_signature(day("walk")) == day_signature(day("walk"))

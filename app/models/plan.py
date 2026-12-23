@@ -10,6 +10,7 @@ class Segment(BaseModel):
     intensity: str | None = None
     km: float | None = None
     rest_s: int | None = None
+    mode: str | None = None  # how a timed rest is spent: jog, walk or stand
 
     @model_serializer(mode="wrap")
     def _without_unset_fields(self, handler):

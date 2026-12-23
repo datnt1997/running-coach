@@ -4,7 +4,7 @@ These dicts are translated into provider-specific tool/function-calling
 formats by the concrete AI clients.
 """
 
-from app.segments import INTENSITIES
+from app.segments import INTENSITIES, REST_MODES
 
 _SEGMENTS_SCHEMA = {
     "type": "array",
@@ -20,7 +20,12 @@ _SEGMENTS_SCHEMA = {
             "km": {"type": "number", "description": "Distance of this bout in km"},
             "rest_s": {
                 "type": "integer",
-                "description": "A timed rest between reps, in seconds. A rest segment has this and nothing else.",
+                "description": "A timed rest between reps, in seconds. A rest segment has only this and mode.",
+            },
+            "mode": {
+                "type": "string",
+                "enum": list(REST_MODES),
+                "description": "How a timed rest is spent: jog, walk or stand. Only with rest_s.",
             },
         },
     },

@@ -122,8 +122,8 @@ run (type easy, pace zone Z2) of at most the same distance; nothing is moved to 
 - Never change the race, target time or race date; if that is asked, fill `goal_change` instead.
 - Every run has `segments`: how its distance splits by intensity (E, M, T, I, R), in running order, adding up \
 to distance_km. Each segment is one continuous bout; the warm-up and the cool-down are E segments, never part \
-of a T, I or R segment. A rest between reps given by time is a segment with only `rest_s` (seconds): it adds no \
-km, so keep it as listed unless the request is about it; a recovery given by distance is an E segment. When you change a run's distance, change its segments to \
+of a T, I or R segment. A rest between reps given by time is a segment with `rest_s` (seconds) and `mode` (jog, walk or stand): it adds no \
+km, so keep it, mode included, as listed unless the request is about it; a recovery given by distance is an E segment. When you change a run's distance, change its segments to \
 match and keep the warm-up and cool-down as they are unless the request is about them. A day you do not change \
 keeps its segments as listed.
 - Intensity limits per session, counting only the distance at that intensity (the warm-up, cool-down and \

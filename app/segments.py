@@ -7,6 +7,7 @@ the model cannot set them (10-20 s with 40-60 s rest in the book, pp. 180, 226, 
 """
 
 INTENSITIES = ("E", "M", "T", "I", "R")
+REST_MODES = ("jog", "walk", "stand")  # how a timed rest is spent
 MAX_REST_SECONDS = 1800  # a timed rest between reps; longer is not a rest between reps
 SEGMENT_KM_TOLERANCE = 0.1  # rounding slack between the segments' sum and the workout's distance
 
@@ -50,13 +51,15 @@ def parse_segments(raw, distance_km: float) -> list[dict] | None:
         if not isinstance(s, dict):
             raise ValueError(f"bad segment {s!r}")
         if "rest_s" in s:
-            if set(s) != {"rest_s"}:
-                raise ValueError(f"a rest segment holds only rest_s, got {sorted(s)}")
+            if not set(s) <= {"rest_s", "mode"}:
+                raise ValueError(f"a rest segment holds only rest_s and mode, got {sorted(s)}")
+            if s.get("mode") not in (None, *REST_MODES):
+                raise ValueError(f"bad rest mode {s['mode']!r}")
             if isinstance(s["rest_s"], bool) or not isinstance(s["rest_s"], (int, float)):
                 raise ValueError(f"bad rest_s {s['rest_s']!r}")
             if not 0 < s["rest_s"] <= MAX_REST_SECONDS:
                 raise ValueError(f"bad rest_s {s['rest_s']!r}")
-            out.append({"rest_s": round(s["rest_s"])})
+            out.append({"rest_s": round(s["rest_s"]), **({"mode": s["mode"]} if s.get("mode") else {})})
             continue
         intensity = str(s.get("intensity") or "").strip().upper()
         if intensity not in INTENSITIES:
@@ -87,7 +90,7 @@ def segments_text(segments: list[dict] | None, paces: dict[str, str] | None = No
     `paces` (intensity to pace text) adds "@ pace" to each segment whose intensity it has."""
     paces = paces or {}
     return ", ".join(
-        f"rest {s['rest_s']} s (not part of the distance)" if is_rest(s)
+        f"rest {s['rest_s']} s{' ' + s['mode'] if s.get('mode') else ''} (not part of the distance)" if is_rest(s)
         else f"{s['intensity']} {s['km']:g} km" + (f" @ {paces[s['intensity']]}" if s["intensity"] in paces else "")
         for s in segments or ()
     )
