@@ -7,8 +7,12 @@ segments. Every figure the coach may quote is computed here, so the model never 
 from dataclasses import dataclass, replace
 
 from app.models.lap import Lap
+from app.segments import km_segments, planned_rests
 from app.vdot import INTENSITY_PACE_KEYS, format_pace
 
+REST_SLACK = 0.25  # a lap is a planned rest when its moving time is within this share of the rest
+REST_MAX_SHARE = 0.5  # ... and shorter than this share of the shortest planned rep
+REST_SLACK_MIN_S = 10  # ... or this many seconds, for a short rest
 MIN_WORK_M = 130  # shorter laps are a stray button press or a stride, never a rep
 GPS_SLACK_M = 60  # a short rep measured by GPS can be this far off its planned distance
 MERGE_SLACK = 1.15  # adjacent work laps join while they stay within the planned segment plus this
@@ -98,9 +102,14 @@ def analyze_laps(
     """
     parts = [_part(lap) for lap in laps]
     total = _join(parts, "total")
-    planned = [s for s in segments or () if s["intensity"] != "E"]
+    rests = planned_rests(segments)
+    segments = km_segments(segments)  # timed rests cover no distance; they only recognise rest laps below
+    planned = [s for s in segments if s["intensity"] != "E"]
     fastest, slowest = _work_paces(parts, planned, paces)
-    fast = [p.distance_m >= MIN_WORK_M and fastest <= p.pace <= slowest for p in parts]
+    fast = [
+        p.distance_m >= MIN_WORK_M and fastest <= p.pace <= slowest and not _is_planned_rest(p, rests, planned)
+        for p in parts
+    ]
     unit = _auto_lap_unit(laps)
     groups = _not_far_too_long(_bouts(parts, fast, planned), planned)
     bouts = [_join(group, "work") for work, group in groups if work]
@@ -116,6 +125,14 @@ def analyze_laps(
     if not bouts:
         return result("no_structure", parts)
     return result("ok", _label(groups, planned, paces))
+
+
+def _is_planned_rest(part: Part, rests: list[int], planned: list[dict]) -> bool:
+    """Whether a lap lasts about as long as a planned timed rest (#111) and is far shorter than any planned
+    rep, so a rest jogged faster or further than usual is still a rest, not a rep."""
+    if planned and part.distance_m >= min(s["km"] for s in planned) * 1000 * REST_MAX_SHARE:
+        return False
+    return any(abs(part.moving_s - r) <= max(REST_SLACK_MIN_S, REST_SLACK * r) for r in rests)
 
 
 def _work_paces(parts: list[Part], planned: list[dict], paces: dict[str, int] | None) -> tuple[float, float]:

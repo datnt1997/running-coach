@@ -92,7 +92,7 @@ async def _generate_plan_background(
                         distance_km=workout.distance_km,
                         pace_zone=workout.pace_zone,
                         notes=workout.notes,
-                        segments=[s.model_dump() for s in workout.segments] if workout.segments else None,
+                        segments=[s.model_dump(exclude_none=True) for s in workout.segments] if workout.segments else None,
                         strides=workout.strides,
                     )
                 if week.detailed:

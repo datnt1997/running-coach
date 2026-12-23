@@ -108,7 +108,7 @@ def log_intensity_breaches(plan: PlanResponse, vdot: float | None) -> None:
         runs = [w for w in week.workouts if w.type.strip().lower() != "rest" and w.distance_km > 0]
         volume = round(sum(w.distance_km for w in runs), 2)
         for w in runs:
-            segments = [s.model_dump() if hasattr(s, "model_dump") else dict(s) for s in w.segments or ()]
+            segments = [s.model_dump(exclude_none=True) if hasattr(s, "model_dump") else dict(s) for s in w.segments or ()]
             run = {"type": w.type, "segments": segments or None}
             breaches += intensity_reasons(run, volume, vdot, week=week.week_number, day=w.day)
     for b in breaches:
