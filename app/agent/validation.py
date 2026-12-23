@@ -103,7 +103,7 @@ FAST_INTENSITIES = ("M", "T", "I", "R")
 
 
 def has_fast_segment(w: dict) -> bool:
-    return any(s["intensity"] in FAST_INTENSITIES for s in w.get("segments") or ())
+    return any(s.get("intensity") in FAST_INTENSITIES for s in w.get("segments") or ())
 
 
 def is_quality_type(workout_type: str) -> bool:
@@ -146,12 +146,12 @@ def _i_bouts(segments: list[dict]) -> list[float]:
     """Km of each continuous I bout: adjacent I segments count as one."""
     bouts, previous_i = [], False
     for s in segments:
-        if s["intensity"] == "I":
+        if s.get("intensity") == "I":
             if previous_i:
                 bouts[-1] += s["km"]
             else:
                 bouts.append(s["km"])
-        previous_i = s["intensity"] == "I"
+        previous_i = s.get("intensity") == "I"
     return bouts
 
 
@@ -165,7 +165,7 @@ def intensity_reasons(w: dict, week_km: float, vdot, *, week: int, day: str) -> 
         return []
     reasons = []
     for intensity in INTENSITY_LIMITS:
-        km = round(sum(s["km"] for s in segments if s["intensity"] == intensity), 2)
+        km = round(sum(s["km"] for s in segments if s.get("intensity") == intensity), 2)
         limit = intensity_limit_km(intensity, week_km)
         if km > limit + KM_TOLERANCE:
             reasons.append(_r(f"limit_{intensity.lower()}", week=week, day=day, km=km, limit=round(limit, 1)))
@@ -184,7 +184,10 @@ def day_signature(workouts: list[dict]) -> list[tuple]:
     return sorted(
         (
             w["type"].strip().lower(), round(w["distanceKm"], 2), (w.get("paceZone") or "").strip(),
-            tuple((s["intensity"], round(s["km"], 2)) for s in w.get("segments") or ()),
+            tuple(
+                ("rest", s["rest_s"], s.get("mode")) if "rest_s" in s else (s["intensity"], round(s["km"], 2))
+                for s in w.get("segments") or ()
+            ),
             bool(w.get("strides")),
         )
         for w in workouts if is_run(w)

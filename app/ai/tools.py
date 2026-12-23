@@ -4,21 +4,30 @@ These dicts are translated into provider-specific tool/function-calling
 formats by the concrete AI clients.
 """
 
-from app.segments import INTENSITIES
+from app.segments import INTENSITIES, REST_MODES
 
 _SEGMENTS_SCHEMA = {
     "type": "array",
     "description": (
         "How the session's distance splits by intensity, in running order. Each segment is one continuous bout; "
-        "warm-up, cool-down and jogs between repeats are E segments. The km add up to distance_km."
+        "warm-up and cool-down are E segments. Recovery between reps is given by time, as a segment with only "
+        "rest_s (seconds), which adds no km. The km of the other segments add up to distance_km."
     ),
     "items": {
         "type": "object",
         "properties": {
             "intensity": {"type": "string", "enum": list(INTENSITIES)},
             "km": {"type": "number", "description": "Distance of this bout in km"},
+            "rest_s": {
+                "type": "integer",
+                "description": "A timed rest between reps, in seconds. A rest segment has only this and mode.",
+            },
+            "mode": {
+                "type": "string",
+                "enum": list(REST_MODES),
+                "description": "How a timed rest is spent: jog, walk or stand. Only with rest_s.",
+            },
         },
-        "required": ["intensity", "km"],
     },
 }
 

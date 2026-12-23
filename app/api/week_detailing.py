@@ -54,7 +54,7 @@ async def _insert(repo: PlanRepository, plan_id: UUID, week: dict, runs: list[Wo
         await repo.insert_workout(
             plan_id=plan_id, week_number=week["week_number"], phase=week["phase"], day=run.day,
             workout_type=run.type, distance_km=run.distance_km, pace_zone=run.pace_zone, notes=run.notes,
-            segments=[s.model_dump() for s in run.segments] if run.segments else None, strides=run.strides,
+            segments=[s.model_dump(exclude_none=True) for s in run.segments] if run.segments else None, strides=run.strides,
         )
 
 
