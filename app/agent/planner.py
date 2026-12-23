@@ -120,6 +120,7 @@ async def generate_plan(
     client: AIClient | None = None,
     profile: dict | None = None,
     today: date | None = None,
+    proven_long_run_km: float | None = None,
 ) -> PlanResponse:
     """Build the Plan for a validated goal: the skeleton in Python (every week), then one small AI call that
     details the first DETAIL_WEEKS weeks. Raises PlanGenerationError on malformed output. An explicit
@@ -139,6 +140,7 @@ async def generate_plan(
         longest_run_km=goal.longest_run_km,
         today=start,
         recent_peak_km=goal.recent_peak_weekly_km,
+        proven_long_run_km=proven_long_run_km,
     )
     if skeleton and skeleton[0].weekly_volume_km + 0.05 < goal.weekly_km:
         logger.warning(

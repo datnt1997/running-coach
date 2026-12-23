@@ -237,18 +237,18 @@ def long_run_pace_sec_per_km(vdot) -> int | None:
 
 def long_run_limit_km(
     week_km: float, long_run_pace_sec_per_km: int | None, distance: str | None = None,
-    longest_run_km: float | None = None,
+    proven_longest_km: float | None = None,
 ) -> float:
     """The Long run limit. Half marathon: 25% of the week or 120 minutes at the long run pace. Otherwise 30% of
-    the week under 64 km, else 25%, or 150 minutes. A runner whose longest recent run (`longest_run_km`) is
-    longer than that share may run it again, up to LONG_RUN_SHARE_EXPERIENCED of the week; the minutes cap
+    the week under 64 km, else 25%, or 150 minutes. A runner whose longest recent run (`proven_longest_km`, read
+    from their stored runs, see app/agent/long_run.py) is longer than that share may run it again, up to LONG_RUN_SHARE_EXPERIENCED of the week; the minutes cap
     always holds."""
     half = distance == "half_marathon"
     share = LONG_RUN_SHARE_SMALL_WEEK if week_km < SMALL_WEEK_KM and not half else LONG_RUN_SHARE
     minutes = HALF_LONG_RUN_MAX_MINUTES if half else LONG_RUN_MAX_MINUTES
     limit = share * week_km
-    if longest_run_km:
-        limit = max(limit, min(float(longest_run_km), LONG_RUN_SHARE_EXPERIENCED * week_km))
+    if proven_longest_km:
+        limit = max(limit, min(float(proven_longest_km), LONG_RUN_SHARE_EXPERIENCED * week_km))
     if long_run_pace_sec_per_km:
         limit = min(limit, minutes * 60 / long_run_pace_sec_per_km)
     return round(limit, 1)
@@ -390,7 +390,7 @@ def check_plan_edit(
         long_after, long_before = _longest(after_days), _longest(before_days)
         limit = (long_run_limits or {}).get(week)  # the week's stored limit, else the formula; the edit prompt shows it
         if limit is None:
-            limit = long_run_limit_km(volume, long_run_pace_sec_per_km, goal.get("distance"), goal.get("longest_run_km"))
+            limit = long_run_limit_km(volume, long_run_pace_sec_per_km, goal.get("distance"))
         if long_after > limit + KM_TOLERANCE and long_after > long_before + KM_TOLERANCE:
             reasons.append(_r("long_run", week=week, km=long_after, limit=limit))
 

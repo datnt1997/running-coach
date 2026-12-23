@@ -18,7 +18,9 @@ from app.agent.validation import (
 from app.ai.client import AIClient
 from app.ai.tools import PROPOSE_PLAN_EDIT_TOOL
 from app.auth import require_runner
+from app.api.long_run import with_current_limits
 from app.db.connection import get_db
+from app.runs.stored import StoredRunSource
 from app.db.repositories import GoalRepository, MatchedDayError, PlanEditRepository, PlanRepository
 
 logger = logging.getLogger(__name__)
@@ -52,8 +54,10 @@ def edit_out(row: dict) -> dict:
     }
 
 
-async def _rule_inputs(db: AsyncConnection, runner_id: UUID, plan: dict, goal: dict) -> dict:
-    """What check_plan_edit needs beyond the proposal, read fresh."""
+async def _rule_inputs(db: AsyncConnection, runner_id: UUID, plan: dict, goal: dict, today: date) -> dict:
+    """What check_plan_edit needs beyond the proposal, read fresh. The Long run limits are held to what the
+    Runner's runs prove today."""
+    plan = await with_current_limits(db, runner_id, plan, StoredRunSource(db, runner_id), today)
     edit_volumes, overridden = await PlanEditRepository(db, runner_id).plan_history(plan["id"])
     volumes, limits = week_anchors(plan.get("weeks") or [], edit_volumes)
     return {
@@ -131,7 +135,7 @@ async def propose_edit(
     edits = PlanEditRepository(db, runner_id)
     snapshot = None
     try:
-        inputs = await _rule_inputs(db, runner_id, plan, goal)
+        inputs = await _rule_inputs(db, runner_id, plan, goal, today)
         try:
             snapshot = edit_snapshot(inputs, today, request, runner_message)
         except Exception:  # noqa: BLE001 - the snapshot is for evals; it must never cost the runner the edit
@@ -190,7 +194,7 @@ async def apply_edit(db: AsyncConnection, runner_id: UUID, edit_id: UUID, today:
     if await plans.get_latest_plan_id() != plan["id"]:
         return await _reject(db, edits, edit_id, [{"code": "stale", "params": {}}])
 
-    inputs = await _rule_inputs(db, runner_id, plan, goal)
+    inputs = await _rule_inputs(db, runner_id, plan, goal, today)
     current = inputs["current"]
     if any(day_signature(current.get(c["week"], {}).get(c["day"], [])) != day_signature(c["before"])
            for c in edit["changes"]):

@@ -63,12 +63,12 @@ def weekly_capacity_km(weekly_availability: list[dict]) -> float:
 
 def holdable_volume_km(
     target_km: float, weekly_availability: list[dict], pace: int | None, distance: str,
-    longest_run_km: float | None = None,
+    proven_long_run_km: float | None = None,
 ) -> float:
     """The largest volume at or below `target_km` the Weekly availability can really hold: each run is at
     most the day's cap and the Long run limit of that volume (a week's runs cannot all be longer than it)."""
     def holds(volume: float) -> bool:
-        limit = long_run_limit_km(volume, pace, distance, longest_run_km)
+        limit = long_run_limit_km(volume, pace, distance, proven_long_run_km)
         runs = sum(d["slots"] * min(d.get("maxKm") or MAX_WORKOUT_KM, limit) for d in weekly_availability if d["slots"] > 0)
         return runs + 1e-9 >= volume
     volume = _down(target_km)
@@ -101,6 +101,7 @@ def build_skeleton(
     today: date,
     kinds: list[str] | None = None,
     recent_peak_km: float | None = None,
+    proven_long_run_km: float | None = None,
 ) -> list[SkeletonWeek]:
     """One row per week up to the race week, never more (a short lead drops taper weeks, the race week stays last).
     `kinds` fixes the weeks' kinds (a Rebase keeps the layout it was given); volumes follow them."""
@@ -111,7 +112,7 @@ def build_skeleton(
     capacity = weekly_capacity_km(weekly_availability)
     base = max(weekly_km, longest_run_km, MIN_START_KM)
     pace = long_run_pace_sec_per_km(vdot)
-    ceiling = holdable_volume_km(min(capacity, max(PEAK_KM[distance], weekly_km)), weekly_availability, pace, distance, longest_run_km)
+    ceiling = holdable_volume_km(min(capacity, max(PEAK_KM[distance], weekly_km)), weekly_availability, pace, distance, proven_long_run_km)
 
     volumes: list[tuple[str, float]] = []
     usual = max(recent_peak_km or 0, weekly_km)  # volume the runner has handled lately
@@ -141,5 +142,5 @@ def build_skeleton(
         phase = 4 if kind in ("taper", "race") else build_phases[i - 1]
         # the race itself is not a long run: the limit of the race week is that of the runs around it
         basis = volume - RACE_KM[distance] if kind == "race" else volume
-        rows.append(SkeletonWeek(i, phase, volume, long_run_limit_km(basis, pace, distance, longest_run_km), kind))
+        rows.append(SkeletonWeek(i, phase, volume, long_run_limit_km(basis, pace, distance, proven_long_run_km), kind))
     return rows

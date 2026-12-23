@@ -32,6 +32,7 @@ def adherence_diverged(weeks: list[dict], actual_km: float) -> tuple[bool, float
 def rebase_weeks(
     *, distance: str, race_date: date, vdot: float | None, weekly_availability: list[dict], weekly_km: float,
     longest_run_km: float, weeks: list[dict], plan_start: date, recent_peak_km: float | None = None,
+    proven_long_run_km: float | None = None,
 ) -> list[SkeletonWeek]:
     """New volume and Long run limit for each skeleton-only week, ramping from `weekly_km`, in the weeks' own
     kinds (so cutbacks, taper and the race week stay where they are). `phase` is not meaningful here."""
@@ -44,6 +45,7 @@ def rebase_weeks(
     built = build_skeleton(
         distance=distance, race_date=race_date, vdot=vdot, weekly_availability=weekly_availability,
         weekly_km=weekly_km, longest_run_km=longest_run_km, today=first_start, kinds=kinds, recent_peak_km=recent_peak_km,
+        proven_long_run_km=proven_long_run_km,
     )
     wanted = {w["week_number"] for w in remaining}
     return [

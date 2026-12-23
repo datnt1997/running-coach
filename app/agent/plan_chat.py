@@ -213,7 +213,7 @@ def _week_limits(goal: dict, plan: dict, weekly_volumes: dict[int, float]) -> di
     for week in {w["week_number"] for w in plan["workouts"]}:
         volume = volumes.get(week, round(totals.get(week, 0.0), 2))
         limit = stored_limits.get(week)
-        out[week] = (volume, long_run_limit_km(volume, pace, goal["distance"], goal.get("longest_run_km")) if limit is None else limit)
+        out[week] = (volume, long_run_limit_km(volume, pace, goal["distance"]) if limit is None else limit)
     return out
 
 

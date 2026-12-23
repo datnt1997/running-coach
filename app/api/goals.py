@@ -18,7 +18,9 @@ from app.db.repositories import GoalRepository, PlanRepository, ProfileRepositor
 from app.api.ingest import analyse_waiting
 from app.api.plans import build_plan_response
 from app.api.rebase import VDOT_EPSILON, rebase_if_diverged
+from app.api.long_run import proven_long_run_km
 from app.api.week_detailing import bring_up_to_date
+from app.runs.stored import StoredRunSource
 from app.runs.stored import get_run_source
 from app.runs.source import RunSource
 from app.timezone import runner_today
@@ -65,7 +67,9 @@ async def _generate_plan_background(
             profile = await ProfileRepository(conn, runner_id).get()
             # So the Plan is dated after the model answered: a run received meanwhile is older than it.
             await conn.commit()
-            plan = await generate_plan(goal, client=ai_client, profile=profile, today=today)
+            proven = await proven_long_run_km(StoredRunSource(conn, runner_id), today or date.today())
+            await conn.commit()
+            plan = await generate_plan(goal, client=ai_client, profile=profile, today=today, proven_long_run_km=proven)
             plan_repo = PlanRepository(conn, runner_id)
             plan_id = await plan_repo.insert_plan(
                 goal_id=goal_id,
