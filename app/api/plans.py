@@ -5,6 +5,7 @@ from psycopg import AsyncConnection
 
 from datetime import date
 
+from app.agent.skeleton import RACE_KM
 from app.agent.week_detail import is_due
 from app.ai.client import AIClient
 from app.ai.factory import get_ai_client_dep
@@ -31,6 +32,7 @@ def build_plan_response(plan: dict, zones: list[dict] | None = None) -> PlanResp
             week_number=w["week_number"], phase=w["phase"], workouts=[], detailed=w["detailed"], detail_failed=w["detail_failed"],
             redo_pending=w["redo_pending"], redo_failed=w["redo_failed"],
             weekly_volume_km=w["weekly_volume_km"], long_run_limit_km=w["long_run_limit_km"], kind=w["kind"],
+            race_km=RACE_KM.get(plan.get("distance")) if w["kind"] == "race" else None,
         )
         phase_breakdown[w["phase"]] = phase_breakdown.get(w["phase"], 0) + 1
 

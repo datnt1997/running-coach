@@ -138,7 +138,13 @@ async def generate_plan(
         weekly_km=goal.weekly_km,
         longest_run_km=goal.longest_run_km,
         today=start,
+        recent_peak_km=goal.recent_peak_weekly_km,
     )
+    if skeleton and skeleton[0].weekly_volume_km + 0.05 < goal.weekly_km:
+        logger.warning(
+            "Skeleton starts at %.1f km, below the current %.1f km: the Weekly availability cannot hold more",
+            skeleton[0].weekly_volume_km, goal.weekly_km,
+        )
     messages = build_messages(goal, today=today, profile=profile, skeleton=skeleton, detail_weeks=DETAIL_WEEKS)
 
     response = await client.generate(messages, tools=TOOLS)

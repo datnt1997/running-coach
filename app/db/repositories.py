@@ -35,8 +35,8 @@ class GoalRepository:
                 INSERT INTO user_goals
                     (distance, target_time, race_date,
                      weekly_availability, injury_history, vdot,
-                     weekly_km, longest_run_km, runner_id)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                     weekly_km, longest_run_km, runner_id, recent_peak_weekly_km)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING id
                 """,
                 (
@@ -49,6 +49,7 @@ class GoalRepository:
                     goal.weekly_km,
                     goal.longest_run_km,
                     self.runner_id,
+                    goal.recent_peak_weekly_km,
                 ),
             )
             row = await cur.fetchone()
@@ -490,7 +491,8 @@ class PlanRepository:
         async with self.conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
                 """
-                SELECT id, goal_id, total_weeks, summary, start_date, language, skeleton_vdot
+                SELECT id, goal_id, total_weeks, summary, start_date, language, skeleton_vdot,
+                       (SELECT distance FROM user_goals g WHERE g.id = goal_id) AS distance
                 FROM training_plans
                 WHERE id = %s AND runner_id = %s
                 """,

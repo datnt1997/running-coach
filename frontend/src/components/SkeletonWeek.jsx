@@ -10,6 +10,7 @@ export default function SkeletonWeek({ week, onRetry }) {
       <strong>{failed ? t('plan.skeleton.failed') : t('plan.skeleton.title')}</strong>
       <p className="hint">
         {km != null ? t('plan.skeleton.body', { km }) : t('plan.skeleton.bodyNoVolume')}
+        {week.raceKm != null && ` ${t('plan.skeleton.race', { race: week.raceKm, other: Math.round((km - week.raceKm) * 10) / 10 })}`}
       </p>
       {failed && onRetry && (
         <button type="button" onClick={onRetry}>{t('plan.skeleton.retry')}</button>

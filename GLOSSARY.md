@@ -89,7 +89,7 @@ A Planned workout whose day has passed with no Activity matched to it. Its day c
 _Avoid_: Skipped workout, failed workout
 
 **Long run**:
-The week's longest Planned workout. It stays within 25% of Weekly volume (30% when the week is under 64 km) or 150 minutes, whichever comes first. The 150 minutes are turned into km at the fast end of E pace plus 20 s/km.
+The week's longest Planned workout. For a half marathon it stays within 25% of Weekly volume or 120 minutes, whichever comes first; for a marathon within 25% (30% when the week is under 64 km) or 150 minutes. The minutes are turned into km at the fast end of E pace plus 20 s/km.
 _Avoid_: LSD, endurance run
 
 **Weekly volume**:
@@ -174,8 +174,12 @@ The runner's single fitness number, computed from a recent race result (Daniels-
 _Avoid_: Fitness score, rating, fitness level, planner label
 
 **Current weekly distance** and **Longest recent run**:
-The total distance the runner covers in a typical week now, and their longest single run lately. The fitness chat asks for them and manual entry takes them as two numbers. They are the starting point of the Plan: week 1 stays within 10% of each. Not the same as Weekly volume, which is the Plan's target.
+The total distance the runner covers in a typical week now, and their longest single run lately. The fitness chat asks for them and manual entry takes them as two numbers. They are the starting point of the Plan: week 1 runs the current weekly distance. Not the same as Weekly volume, which is the Plan's target.
 _Avoid_: Weekly mileage, base mileage
+
+**Recent peak volume**:
+The most distance a week the runner handled lately, for example before their last race; optional, the current weekly distance when not given. Up to it a build week rises 10%; above it the volume is held (half marathon 4 build weeks, marathon 3), then rises 1.6 km per run of the week, at most 16 km.
+_Avoid_: Peak mileage, pre-race volume
 
 **Predicted times**:
 The race times implied by a runner's VDOT. Together with VDOT, these are the only fitness outputs the runner sees.

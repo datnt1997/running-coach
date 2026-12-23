@@ -86,3 +86,32 @@ def test_race_date_5_weeks_6_days_rejected():
     goal = _goal("half_marathon", "1:55:00", _race_date(weeks=5, extra_days=6))
     with pytest.raises(GoalOutOfScopeError):
         validate_goal(goal, today=TODAY)
+
+
+@pytest.mark.parametrize("week_km,pace,limit", [
+    (55, None, 13.8),   # a half marathon: 25% of any week (Daniels, chapter 13)
+    (65, None, 16.2),
+    (100, 373, 19.3),   # 120 minutes at 6:13/km comes before 25 km
+])
+def test_half_marathon_long_run_limit(week_km, pace, limit):
+    assert long_run_limit_km(week_km, pace, "half_marathon") == limit
+
+
+def test_the_race_is_not_a_long_run():
+    from app.agent.validation import _longest
+    days = {"Sat": [{"type": "easy", "distanceKm": 4.0}], "Sun": [{"type": "race", "distanceKm": 21.1}]}
+    assert _longest(days) == 4.0
+
+
+def test_week_detailing_accepts_the_race_over_the_long_run_limit():
+    from app.agent.week_detail import parse_week_details
+
+    def args(day_type):
+        return {"weeks": [{"week_number": 7, "workouts": [
+            {"day": "Sun", "type": day_type, "distance_km": 21.1, "pace_zone": "M", "notes": "",
+             "segments": [{"intensity": "M", "km": 21.1}]},
+        ]}]}
+    week = {"week_number": 7, "phase": "taper", "weekly_volume_km": 50.3, "long_run_limit_km": 7.3, "kind": "race"}
+    assert parse_week_details(args("race"), [week], 40.2)[7][0].distance_km == 21.1
+    with pytest.raises(ValueError):
+        parse_week_details(args("long"), [week], 40.2)
