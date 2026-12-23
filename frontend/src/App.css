@@ -757,10 +757,25 @@ tr:hover td { background: #f8f9fa; }
   white-space: nowrap;
 }
 
+/* The thread takes what is left of the screen below the page's heading, so the input row never sits on the
+   bottom edge: it stays a little above it, as a floating bar. */
 .plan-chat-thread {
-  max-height: 60vh;
+  max-height: calc(100vh - 18rem);
+  max-height: calc(100dvh - 18rem);
   min-height: 240px;
 }
+.plan-chat .fc-input-row { border-top: 0; background: transparent; padding: .25rem 1rem 1rem; }
+.plan-chat .fc-input-row input {
+  padding: .7rem 1.15rem;
+  border-radius: 1.5rem;
+  background: #f1f3f9;
+  border-color: #dee2e6;
+}
+.plan-chat .fc-input-row input:focus { outline: 2px solid #0d6efd; outline-offset: 0; background: #fff; }
+.plan-chat .fc-input-row button { border-radius: 1.5rem; padding: .6rem 1.25rem; }
+
+/* The coach's lap table has nine columns: the chat page is wider than the others, and a reply uses the whole width. */
+main:has(.plan-chat) { max-width: 1120px; }
 
 .plan-chat-error {
   display: flex;
@@ -954,7 +969,7 @@ tr:hover td { background: #f8f9fa; }
 .profile-field__error { color: #b02a37; font-size: .85rem; font-weight: 500; }
 
 /* Assistant replies are rendered markdown (headings, tables, lists). */
-.fc-bubble--md { white-space: normal; max-width: 95%; flex-shrink: 0; overflow: visible; }
+.fc-bubble--md { white-space: normal; max-width: 100%; flex-shrink: 0; overflow: visible; }
 .fc-bubble--md > :first-child { margin-top: 0; }
 .fc-bubble--md > :last-child { margin-bottom: 0; }
 .fc-bubble--md p, .fc-bubble--md ul, .fc-bubble--md ol { margin: .4rem 0; }
@@ -967,9 +982,15 @@ tr:hover td { background: #f8f9fa; }
 .fc-bubble--md h2 { font-size: 1.05rem; }
 .fc-bubble--md h3, .fc-bubble--md h4 { font-size: .95rem; }
 .fc-bubble--md hr { border: 0; border-top: 1px solid #c9d3ee; margin: .6rem 0; }
-.fc-bubble--md table { border-collapse: collapse; margin: .5rem 0; font-size: .85rem; display: block; max-width: 100%; overflow-x: auto; }
-.fc-bubble--md th, .fc-bubble--md td { border: 1px solid #c9d3ee; padding: .25rem .5rem; text-align: left; }
+/* Separate borders, not collapsed: the box around the table scrolls, which clips the outer half of a collapsed border. */
+.fc-bubble--md .md-table { margin: .5rem 0; max-width: 100%; overflow-x: auto; }
+.fc-bubble--md table { border-collapse: separate; border-spacing: 0; border-top: 1px solid #c9d3ee; border-left: 1px solid #c9d3ee; width: 100%; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.fc-bubble--md th, .fc-bubble--md td { border: 0; border-right: 1px solid #c9d3ee; border-bottom: 1px solid #c9d3ee; padding: .25rem .4rem; text-align: left; white-space: nowrap; }
 .fc-bubble--md th { background: #e3eaff; }
+/* The page-wide `tr:last-child td { border-bottom: none }` would drop the last row's line. */
+.fc-bubble--md tr:last-child td { border-bottom: 1px solid #c9d3ee; }
+/* A table of figures aligns its columns itself (---: in the Markdown). Even rows are shaded to follow a row across. */
+.fc-bubble--md tbody tr:nth-child(even) td { background: rgba(255, 255, 255, .45); }
 .fc-bubble--md code { background: #e3eaff; padding: 0 .25rem; border-radius: .2rem; }
 
 .run-list { margin-top: 1.5rem; }
@@ -1007,6 +1028,11 @@ th.plan-km { font-size: .75rem; font-weight: 600; color: #6c757d; }
 .plan-zone { color: #495057; white-space: nowrap; font-size: .85rem; }
 .plan-hr { white-space: nowrap; font-size: .85rem; color: #495057; }
 .plan-hr small { display: block; color: #6c757d; font-size: .75rem; }
+.plan-pace { font-size: .85rem; color: #495057; }
+.plan-vdot { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: .5rem 0 1rem; font-size: .9rem; color: #495057; }
+.plan-vdot strong { color: #212529; font-weight: 600; }
+.target-pace { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.target-pace strong { margin-right: .15rem; }
 .plan-notes { color: #6c757d; font-size: .8rem; line-height: 1.5; max-width: 26rem; }
 .plan-row--easy td:first-child, .plan-row--recovery td:first-child, .plan-row--shakeout td:first-child { border-left-color: #a3cfbb; }
 .plan-row--tempo td:first-child, .plan-row--marathon_pace td:first-child { border-left-color: #fd9843; }

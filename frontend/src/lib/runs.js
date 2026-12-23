@@ -35,7 +35,8 @@ export async function uploadRunFile(file) {
     if (res.ok || body.detail === 'analysis_failed') listeners.forEach(listener => listener())
     if (!res.ok) return refused(ERRORS[body.detail] ?? t('runs.error.failed'))
     if (body.matched) return taken(t('runs.uploadedMatched'))
-    return taken(body.duplicate ? t('runs.uploadedBefore') : t('runs.uploaded'))
+    if (!body.duplicate) return taken(t('runs.uploaded'))
+    return taken(body.added ? t('runs.uploadedAdded') : t('runs.uploadedBefore'))
   } catch {
     return refused(t('runs.error.failed'))
   }

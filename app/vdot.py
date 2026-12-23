@@ -17,6 +17,10 @@ def _velocity_vo2(distance_m: float, minutes: float) -> tuple[float, float]:
     return vo2, pct
 
 
+# The exact distances of the races a Goal can be, in metres (the skeleton's RACE_KM is rounded for volumes).
+RACE_METERS = {"half_marathon": 21097.5, "full_marathon": 42195}
+
+
 def vdot_from_race(distance_m: float, seconds: float) -> float:
     """Daniels-Gilbert VDOT for a race of distance_m metres run in seconds."""
     if distance_m <= 0 or seconds <= 0:

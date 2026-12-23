@@ -18,8 +18,33 @@ from app.models.plan import PlanRebase, PlanResponse, PlanWeek, WorkoutSession
 from app.runs.stored import get_run_source
 from app.runs.source import RunSource
 from app.timezone import runner_today
+from app.vdot import INTENSITY_PACE_KEYS, RACE_METERS, format_pace, training_paces, vdot_from_race
 
 router = APIRouter()
+
+
+def target_paces(segments: list[dict] | None, vdot: float | None) -> list[dict] | None:
+    """The pace of each intensity a workout runs at, from the Goal's VDOT: the quality intensities (M, T, I, R) in
+    running order, and the E range only for a run that has nothing faster. Python works them out, as for the prompts."""
+    if not vdot or not segments:
+        return None
+    paces = training_paces(float(vdot))
+    quality = list(dict.fromkeys(s["intensity"] for s in segments if s["intensity"] in INTENSITY_PACE_KEYS))
+    if quality:
+        return [{"intensity": i, "pace": f"{format_pace(paces[INTENSITY_PACE_KEYS[i]])}/km"} for i in quality]
+    return [{"intensity": "E", "pace": f"{format_pace(paces['easy_fast'])}–{format_pace(paces['easy_slow'])}/km"}]
+
+
+def target_vdot(distance: str | None, target_time: str | None) -> float | None:
+    """The VDOT a race of `distance` run in `target_time` (h:mm:ss) is worth, to one decimal; None if unknown."""
+    if distance not in RACE_METERS or not target_time:
+        return None
+    try:
+        h, m, s = (int(part) for part in str(target_time).split(":"))
+    except ValueError:
+        return None
+    seconds = h * 3600 + m * 60 + s
+    return round(vdot_from_race(RACE_METERS[distance], seconds), 1) if seconds > 0 else None
 
 
 def build_plan_response(plan: dict, zones: list[dict] | None = None) -> PlanResponse:
@@ -56,6 +81,7 @@ def build_plan_response(plan: dict, zones: list[dict] | None = None) -> PlanResp
                 segments=row.get("segments"),
                 strides=bool(row.get("strides")),
                 target_zone=target_zone(row["workout_type"], zones),
+                target_paces=target_paces(row.get("segments"), plan.get("vdot")),
             )
         )
 
@@ -72,6 +98,9 @@ def build_plan_response(plan: dict, zones: list[dict] | None = None) -> PlanResp
         phase_breakdown=phase_breakdown,
         weeks=weeks,
         zones_available=zones is not None,
+        vdot=round(float(plan["vdot"]), 1) if plan.get("vdot") else None,
+        target_vdot=target_vdot(plan.get("distance"), plan.get("target_time")),
+        target_time=str(plan["target_time"]) if plan.get("target_time") else None,
         rebase=PlanRebase(
             id=str(notice["id"]), trigger=notice["trigger"], created_at=notice["created_at"],
             weeks=sorted(int(n) for n in notice["details"].get("changes", {})),

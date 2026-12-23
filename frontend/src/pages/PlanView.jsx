@@ -5,6 +5,7 @@ import { dayLabel, phaseLabel, typeLabel } from '../lib/labels.js'
 import { targetZoneText } from '../lib/zones.js'
 import ZoneHint from '../components/ZoneHint.jsx'
 import WorkoutDetail from '../components/WorkoutDetail.jsx'
+import TargetPaces from '../components/TargetPaces.jsx'
 import SkeletonWeek from '../components/SkeletonWeek.jsx'
 import RebaseNotice from '../components/RebaseNotice.jsx'
 import UpdateFitness from '../components/UpdateFitness.jsx'
@@ -107,6 +108,15 @@ export default function PlanView() {
         ))}
       </div>
 
+      {plan.vdot != null && (
+        <p className="plan-vdot">
+          <strong>{t('plan.vdotCurrent', { vdot: plan.vdot.toFixed(1) })}</strong>
+          {plan.targetVdot != null && plan.targetTime && (
+            <span>{t('plan.vdotTarget', { time: plan.targetTime, vdot: plan.targetVdot.toFixed(1) })}</span>
+          )}
+        </p>
+      )}
+
       <RebaseNotice rebase={plan.rebase} onDismiss={async () => {
         if (await dismissRebaseNotice(plan.planId)) setPlan({ ...plan, rebase: null })
       }} />
@@ -158,6 +168,7 @@ export default function PlanView() {
                 <th className="plan-km">{t('table.distance')}</th>
                 <th>{t('table.zone')}</th>
                 <th>{t('table.hrZone')}</th>
+                <th>{t('table.pace')}</th>
                 <th>{t('table.notes')}</th>
               </tr>
             </thead>
@@ -171,6 +182,7 @@ export default function PlanView() {
                   <td className="plan-km">{w.distanceKm}<small> km</small></td>
                   <td className="plan-zone">{w.paceZone}</td>
                   <td className="plan-hr">{hrZone ? <><strong>{hrZone}</strong>{hrBpm && <small>{hrBpm}</small>}</> : '—'}</td>
+                  <td className="plan-pace"><TargetPaces workout={w} /></td>
                   <td className="plan-notes">{w.notes}</td>
                 </tr>
                 )
