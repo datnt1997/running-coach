@@ -86,6 +86,8 @@ LONG_RUN_SHARE_SMALL_WEEK = 0.30  # weeks under 64 km
 LONG_RUN_SHARE = 0.25
 SMALL_WEEK_KM = 64
 LONG_RUN_MAX_MINUTES = 150
+# Daniels' half marathon plan (chapter 13): under 25% of any week, or under 120 minutes.
+HALF_LONG_RUN_MAX_MINUTES = 120
 # The book caps the long run in minutes, not km. We convert at the fast end of E pace plus 20 s/km, about the
 # middle of the E range: the slow end understated how far most runners go in 150 minutes. Our choice, not the book's.
 LONG_RUN_PACE_OFFSET_SEC = 20
@@ -221,7 +223,8 @@ def _total(days: dict[str, list[dict]]) -> float:
 
 
 def _longest(days: dict[str, list[dict]]) -> float:
-    return max((w["distanceKm"] for ws in days.values() for w in ws if is_run(w)), default=0.0)
+    """The longest run of the days; the race itself is not a long run, so the Long run limit leaves it out."""
+    return max((w["distanceKm"] for ws in days.values() for w in ws if is_run(w) and w["type"].strip().lower() != "race"), default=0.0)
 
 
 def long_run_pace_sec_per_km(vdot) -> int | None:
@@ -229,12 +232,15 @@ def long_run_pace_sec_per_km(vdot) -> int | None:
     return training_paces(float(vdot))["easy_fast"] + LONG_RUN_PACE_OFFSET_SEC if vdot else None
 
 
-def long_run_limit_km(week_km: float, long_run_pace_sec_per_km: int | None) -> float:
-    """The Long run limit: 30% of the week under 64 km, else 25%, or 150 minutes at the long run pace."""
-    share = LONG_RUN_SHARE_SMALL_WEEK if week_km < SMALL_WEEK_KM else LONG_RUN_SHARE
+def long_run_limit_km(week_km: float, long_run_pace_sec_per_km: int | None, distance: str | None = None) -> float:
+    """The Long run limit. Half marathon: 25% of the week or 120 minutes at the long run pace. Otherwise 30% of
+    the week under 64 km, else 25%, or 150 minutes."""
+    half = distance == "half_marathon"
+    share = LONG_RUN_SHARE_SMALL_WEEK if week_km < SMALL_WEEK_KM and not half else LONG_RUN_SHARE
+    minutes = HALF_LONG_RUN_MAX_MINUTES if half else LONG_RUN_MAX_MINUTES
     limit = share * week_km
     if long_run_pace_sec_per_km:
-        limit = min(limit, LONG_RUN_MAX_MINUTES * 60 / long_run_pace_sec_per_km)
+        limit = min(limit, minutes * 60 / long_run_pace_sec_per_km)
     return round(limit, 1)
 
 
@@ -374,7 +380,7 @@ def check_plan_edit(
         long_after, long_before = _longest(after_days), _longest(before_days)
         limit = (long_run_limits or {}).get(week)  # the week's stored limit, else the formula; the edit prompt shows it
         if limit is None:
-            limit = long_run_limit_km(volume, long_run_pace_sec_per_km)
+            limit = long_run_limit_km(volume, long_run_pace_sec_per_km, goal.get("distance"))
         if long_after > limit + KM_TOLERANCE and long_after > long_before + KM_TOLERANCE:
             reasons.append(_r("long_run", week=week, km=long_after, limit=limit))
 

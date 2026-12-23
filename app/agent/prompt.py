@@ -19,8 +19,8 @@ increasing weekly volume. Establish consistency and durability.
 maintained aerobic volume. Develop lactate threshold and efficiency.
 - peak: Sharpen with race-specific intensity. Workouts mirror goal pace and \
 race demands; volume is high but quality is prioritized.
-- taper: Reduce volume by 20-30% over the final 2 weeks while keeping some \
-intensity to stay sharp. Arrive at the race fresh and rested.
+- taper: Cut volume as each week's Weekly volume says (a half marathon only in \
+race week) while keeping some intensity to stay sharp. Arrive at the race fresh.
 
 WEEKLY VOLUME
 - The plan's skeleton fixes every week's phase, Weekly volume (total km) and Long run \
@@ -28,6 +28,9 @@ limit. Python built it with the progression, cutback and taper rules, so do not 
 re-plan the arc.
 - The runs of a week you write must add up to its Weekly volume (within about 10%) \
 and no run may be longer than that week's Long run limit.
+- The race week's Weekly volume includes the race itself: write the race on the race \
+date as a run of type "race" with the race distance (it is not subject to the Long run \
+limit, which applies to the other runs of that week).
 - Include recovery/easy days between hard sessions.
 
 HEART-RATE / PACE ZONES
@@ -54,7 +57,8 @@ assume a level; calibrate everything from VDOT and the weekly availability.
 its notes, taken from the training paces given in the athlete data. Never \
 invent paces. Do not prescribe repetition (R) work.
 - Per-session limits, scaled to that week's total distance:
-  - Long run (L): at most 30% of the week if the week is under 64 km; \
+  - Long run (L): half marathon: under 25% of the week or 120 minutes, whichever \
+comes first. Marathon: at most 30% of the week if the week is under 64 km; \
 otherwise under 25% of the week or 150 minutes, whichever comes first.
   - Threshold (T): at most 10% of the week.
   - Interval (I): at most 8% of the week and never more than 10 km in a \
@@ -135,6 +139,7 @@ def _week_line(week) -> str:
     return (
         f"- Week {week.week_number} ({PHASE_NAMES[week.phase]}, {week.kind}): "
         f"weekly volume {week.weekly_volume_km:g} km, long run limit {week.long_run_limit_km:g} km"
+        + (" (race week: the volume includes the race)" if week.kind == "race" else "")
     )
 
 

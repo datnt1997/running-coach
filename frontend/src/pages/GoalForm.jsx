@@ -43,6 +43,7 @@ export default function GoalForm() {
   const [vdotInput, setVdotInput] = useState('')
   const [manualWeeklyKm, setManualWeeklyKm] = useState('')
   const [manualLongestRunKm, setManualLongestRunKm] = useState('')
+  const [recentPeakKm, setRecentPeakKm] = useState('')
 
   const racePreview = assessRace(raceDist, raceTime)
   const vdotPreview = assessVdot(vdotInput)
@@ -77,6 +78,7 @@ export default function GoalForm() {
       e.raceDate = t('goal.raceTooSoon')
     if (!assessmentData) e.assessment = t('goal.assessmentRequired')
     else if (loadError(assessmentData.weeklyKm, assessmentData.longestRunKm)) e.load = true
+    if (recentPeakKm !== '' && !(recentPeakKm >= 0 && recentPeakKm <= MAX_WEEKLY_KM)) e.recentPeak = t('goal.loadRange')
     const availability = availabilityErrors(form.weeklyAvailability)
     if (availability) e.weeklyAvailability = availability
     return e
@@ -99,6 +101,7 @@ export default function GoalForm() {
           vdot: assessmentData?.vdot,
           weeklyKm: assessmentData?.weeklyKm,
           longestRunKm: assessmentData?.longestRunKm,
+          recentPeakWeeklyKm: recentPeakKm === '' ? null : Number(recentPeakKm),
         }),
       })
       const data = await res.json()
@@ -380,6 +383,20 @@ export default function GoalForm() {
               </AssessmentResult>
             )}
           </div>
+
+          <label className="field">
+            <span className="field__label">{t('goal.recentPeakKm')}</span>
+            <input
+              className="field__input"
+              type="number"
+              min={0}
+              max={MAX_WEEKLY_KM}
+              value={recentPeakKm}
+              onChange={e => setRecentPeakKm(e.target.value)}
+            />
+            <span className="field__hint">{t('goal.recentPeakKmHint')}</span>
+            {errors.recentPeak && <span className="field__error">{errors.recentPeak}</span>}
+          </label>
 
           <WeeklyAvailability
             value={form.weeklyAvailability}

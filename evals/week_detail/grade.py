@@ -37,7 +37,7 @@ def load_case(path: Path) -> dict:
     pace = long_run_pace_sec_per_km(goal.vdot)
     skeleton = [
         SkeletonWeek(w["week_number"], w["phase"], float(w["weekly_volume_km"]),
-                     long_run_limit_km(float(w["weekly_volume_km"]), pace), w["kind"])
+                     long_run_limit_km(float(w["weekly_volume_km"]), pace, goal.distance), w["kind"])
         for w in raw["skeleton"]
     ]
     if skeleton[0].week_number != raw["week"]:

@@ -1,5 +1,8 @@
 """Rebase of the remaining skeleton weeks (#83, ADR 0003): the pure rule."""
+from dataclasses import replace
 from datetime import date, timedelta
+
+import pytest
 
 from app.agent.rebase import (
     ADHERENCE_HIGH, ADHERENCE_LOW, adherence_diverged, completed_detailed_weeks, rebase_reasons, rebase_weeks,
@@ -57,19 +60,29 @@ def test_rebased_volumes_pass_the_rebase_reasons_check():
 def test_a_volume_over_the_weekly_availability_is_refused():
     rows = plan_rows()
     new = rebase(rows)
-    from dataclasses import replace
     new[0] = replace(new[0], weekly_volume_km=500.0)
     codes = [r["code"] for r in rebase_reasons(new, AVAIL, rows, weekly_km=30, longest_run_km=12)]
     assert "over_capacity" in codes
 
 
-def test_a_jump_over_ten_percent_is_refused():
+@pytest.mark.parametrize("extra,refused", [(6.4, False), (6.5, True)])  # 4 runs a week x 1.6 km, above the recent peak
+def test_a_jump_over_one_step_is_refused(extra, refused):
     rows = plan_rows()
     new = rebase(rows)
-    from dataclasses import replace
-    new[0] = replace(new[0], weekly_volume_km=max(r["weekly_volume_km"] for r in rows) * 1.5)
+    seen = max(30, *(r["weekly_volume_km"] for r in rows if r["detailed"]))
+    new[0] = replace(new[0], weekly_volume_km=seen + extra)
     codes = [r["code"] for r in rebase_reasons(new, AVAIL, rows, weekly_km=30, longest_run_km=12)]
-    assert "ramp" in codes
+    assert ("ramp" in codes) is refused
+
+
+def test_up_to_the_recent_peak_a_10_percent_step_is_allowed_and_not_more():
+    rows = plan_rows()
+    new = rebase(rows)
+    seen = max(30, *(r["weekly_volume_km"] for r in rows if r["detailed"]))
+    for km, refused in ((seen * 1.10, False), (seen * 1.10 + 0.2, True)):
+        new[0] = replace(new[0], weekly_volume_km=km)
+        reasons = rebase_reasons(new[:1], week_with_days(1), rows, weekly_km=30, longest_run_km=12, recent_peak_km=80)
+        assert ("ramp" in [r["code"] for r in reasons]) is refused
 
 
 def test_completed_detailed_weeks_are_the_last_two_that_ended_before_today():

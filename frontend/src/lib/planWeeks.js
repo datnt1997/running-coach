@@ -83,3 +83,11 @@ export async function redoWeeks(planId) {
     return null
   }
 }
+
+// Km the detailed week's workouts add up to when that differs from its Weekly volume by more than the
+// rounding (for example a day of the first week already passed); null when they agree or the week has no days.
+export function plannedKmDiffers(week) {
+  if (week.detailed === false || week.weeklyVolumeKm == null || !week.workouts?.length) return null
+  const total = Math.round(week.workouts.reduce((s, w) => s + (Number(w.distanceKm) || 0), 0) * 10) / 10
+  return Math.abs(total - week.weeklyVolumeKm) > 0.15 ? total : null
+}

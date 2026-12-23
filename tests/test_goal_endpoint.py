@@ -337,3 +337,20 @@ async def test_the_lead_time_check_and_the_skeleton_use_the_same_date(client, mo
     monkeypatch.setattr(goals, "generate_plan", generate)
     await _submit_and_fetch_plan(client, _goal_payload())
     assert seen["validated"] is not None and seen["validated"] == seen["built"]
+
+
+async def test_recent_peak_volume_is_stored_and_shapes_the_skeleton(client):
+    payload = {
+        "distance": "half_marathon",
+        "targetTime": "1:55:00",
+        "raceDate": _race_date(16),
+        "vdot": 40.0,
+        "weeklyKm": 40,
+        "longestRunKm": 18,
+        "recentPeakWeeklyKm": 60,
+        "weeklyAvailability": week_with_days(4),
+    }
+    _, plan = await _submit_and_fetch_plan(client, payload)
+
+    # week 1 is the current distance, then 10% a week because it is still under the recent peak
+    assert [w["weeklyVolumeKm"] for w in plan["weeks"][:3]] == [40.0, 44.0, 48.4]

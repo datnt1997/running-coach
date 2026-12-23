@@ -213,7 +213,7 @@ def _week_limits(goal: dict, plan: dict, weekly_volumes: dict[int, float]) -> di
     for week in {w["week_number"] for w in plan["workouts"]}:
         volume = volumes.get(week, round(totals.get(week, 0.0), 2))
         limit = stored_limits.get(week)
-        out[week] = (volume, long_run_limit_km(volume, pace) if limit is None else limit)
+        out[week] = (volume, long_run_limit_km(volume, pace, goal["distance"]) if limit is None else limit)
     return out
 
 
@@ -434,8 +434,8 @@ def _race_block(goal: dict | None, today: date) -> str | None:
             "- The race date is fixed; never move it or suggest postponing. Taper inside it.",
             "- Ground advice in the imported Plan above (its remaining workouts and distances up to the race) "
             "and in the RECENT ACTIVITIES; do not invent sessions or numbers.",
-            "- Taper principle: keep intensity, cut volume progressively over the final weeks, keep the "
-            "last days easy, no new things in race week.",
+            "- Taper principle: keep intensity and cut volume (a half marathon only in race week, a marathon "
+            "over its last weeks), keep the last days easy, no new things in race week.",
             "- If the runner reports fatigue or pain, change the suggestion: cut volume and intensity more, "
             "swap quality for easy or rest, and apply the PAIN AND MEDICAL RULE. Never add work to compensate.",
         ]
