@@ -492,7 +492,9 @@ class PlanRepository:
             await cur.execute(
                 """
                 SELECT id, goal_id, total_weeks, summary, start_date, language, skeleton_vdot,
-                       (SELECT distance FROM user_goals g WHERE g.id = goal_id) AS distance
+                       (SELECT distance FROM user_goals g WHERE g.id = goal_id) AS distance,
+                       (SELECT target_time FROM user_goals g WHERE g.id = goal_id) AS target_time,
+                       (SELECT vdot FROM user_goals g WHERE g.id = goal_id) AS vdot
                 FROM training_plans
                 WHERE id = %s AND runner_id = %s
                 """,
@@ -532,7 +534,10 @@ class PlanRepository:
     async def get_plan_by_goal_id(self, goal_id: UUID) -> dict | None:
         async with self.conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
-                "SELECT id, goal_id, total_weeks, summary, start_date, language, skeleton_vdot FROM training_plans"
+                "SELECT id, goal_id, total_weeks, summary, start_date, language, skeleton_vdot,"
+                " (SELECT distance FROM user_goals g WHERE g.id = goal_id) AS distance,"
+                " (SELECT target_time FROM user_goals g WHERE g.id = goal_id) AS target_time,"
+                " (SELECT vdot FROM user_goals g WHERE g.id = goal_id) AS vdot FROM training_plans"
                 " WHERE goal_id = %s AND runner_id = %s",
                 (goal_id, self.runner_id),
             )
@@ -787,9 +792,10 @@ class RunRepository:
         self.conn = conn
         self.runner_id = runner_id
 
-    async def save(self, parsed) -> tuple[int, bool]:
-        """Store a `ParsedRun` with its laps and records. Returns its id and whether it is new.
-        A run already stored stays as it is, but gets the records if it has none."""
+    async def save(self, parsed) -> tuple[int, bool, bool]:
+        """Store a `ParsedRun` with its laps and records. Returns its id, whether it is new, and whether a run
+        already stored got data it lacked. A run already stored stays as it is, but gets the records it has none
+        of and the maximum heart rate and cadence of the laps that have none."""
         async with self.conn.cursor() as cur:
             await cur.execute(
                 """
@@ -808,30 +814,49 @@ class RunRepository:
                     (self.runner_id, parsed.started_at),
                 )
                 run_id = (await cur.fetchone())[0]
-                await self._save_records(run_id, parsed.records)
-                return run_id, False
+                added = await self._save_records(run_id, parsed.records)
+                added = await self._fill_lap_extras(run_id, parsed.laps) or added
+                return run_id, False, added
             run_id = row[0]
             await self._save_records(run_id, parsed.records)
             await cur.executemany(
                 "INSERT INTO run_laps (run_id, runner_id, position, distance_m, moving_s, elapsed_s,"
-                " average_heartrate) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                " average_heartrate, max_heartrate, average_cadence_spm) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 [
                     (run_id, self.runner_id, position, lap.distance_m, lap.moving_s, lap.elapsed_s,
-                     lap.average_heartrate)
+                     lap.average_heartrate, lap.max_heartrate, lap.average_cadence_spm)
                     for position, lap in enumerate(parsed.laps, 1)
                 ],
             )
-        return run_id, True
+        return run_id, True, False
 
-    async def _save_records(self, run_id: int, records: list[RunRecord]) -> None:
+    async def _fill_lap_extras(self, run_id: int, laps: list[Lap]) -> bool:
+        """Give a lap stored without its maximum heart rate and cadence the ones in the file received again."""
+        filled = 0
+        async with self.conn.cursor() as cur:
+            for position, lap in enumerate(laps, 1):
+                if lap.max_heartrate is None and lap.average_cadence_spm is None:
+                    continue
+                await cur.execute(
+                    "UPDATE run_laps SET max_heartrate = %s, average_cadence_spm = %s"
+                    " WHERE run_id = %s AND runner_id = %s AND position = %s"
+                    " AND max_heartrate IS NULL AND average_cadence_spm IS NULL",
+                    (lap.max_heartrate, lap.average_cadence_spm, run_id, self.runner_id, position),
+                )
+                filled += cur.rowcount
+        return filled > 0
+
+    async def _save_records(self, run_id: int, records: list[RunRecord]) -> bool:
+        """Whether these records were stored: not when the run has records already."""
         if not records:
-            return
+            return False
         async with self.conn.cursor() as cur:
             await cur.execute(
                 "INSERT INTO run_records (run_id, runner_id, time_s, distance_m) VALUES (%s, %s, %s, %s)"
                 " ON CONFLICT (run_id) DO NOTHING",
                 (run_id, self.runner_id, [r.time_s for r in records], [r.distance_m for r in records]),
             )
+            return cur.rowcount > 0
 
     async def records(self, run_id: int) -> list[RunRecord]:
         """In order; empty for a run stored without records."""
@@ -895,7 +920,7 @@ class RunRepository:
     async def laps(self, run_id: int) -> list[Lap]:
         async with self.conn.cursor(row_factory=class_row(Lap)) as cur:
             await cur.execute(
-                "SELECT distance_m, moving_s, elapsed_s, average_heartrate FROM run_laps"
+                "SELECT distance_m, moving_s, elapsed_s, average_heartrate, max_heartrate, average_cadence_spm FROM run_laps"
                 " WHERE run_id = %s AND runner_id = %s ORDER BY position",
                 (run_id, self.runner_id),
             )

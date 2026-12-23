@@ -45,6 +45,22 @@ PACE_WARNING = {
 }
 
 
+# What the stored Adherence codes (the analyze_activity tool's enums) are called to the runner. The prompt gives
+# the runner's words, so the coach never repeats an English code.
+ADHERENCE_TERMS = {
+    "vi": {
+        "label": "Mức tuân thủ",
+        "pace": ("pace", {"on_target": "đúng mục tiêu", "too_fast": "quá nhanh", "too_slow": "quá chậm"}),
+        "hr": ("nhịp tim", {
+            "on_target": "đúng mức chỉ định", "above_prescribed": "cao hơn mức chỉ định",
+            "below_prescribed": "thấp hơn mức chỉ định", "unavailable": "không có dữ liệu",
+        }),
+        "load": ("khối lượng", {"on_target": "đúng mục tiêu", "overreaching": "quá tải", "underloaded": "thiếu tải"}),
+        "unavailable": "không có dữ liệu",
+    }
+}
+
+
 def get_language() -> str:
     """Return the configured app language code, raising if it is not registered."""
     code = config.APP_LANGUAGE
@@ -75,6 +91,16 @@ def chat_opener(language: str | None = None) -> str:
 def chat_missing(keys: list[str], language: str | None = None) -> str:
     texts = CHAT_MISSING[language or get_language()]
     return texts["prefix"] + ", ".join(texts[k] for k in keys) + texts["suffix"]
+
+
+def adherence_text(pace: str | None, hr: str | None, load: str | None, language: str | None = None) -> str:
+    """The three stored Adherence codes in the runner's words; a value that is no known code stays as stored."""
+    terms = ADHERENCE_TERMS[language or get_language()]
+    parts = []
+    for key, code in (("pace", pace), ("hr", hr), ("load", load)):
+        name, words = terms[key]
+        parts.append(f"{name} {words.get(code, code) if code else terms['unavailable']}")
+    return f"{terms['label']}: " + ", ".join(parts)
 
 
 def pace_warning(paces: list[str], language: str | None = None) -> str:

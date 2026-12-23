@@ -87,7 +87,10 @@ async def _refresh(client, goal_id, **body):
 
 
 def _week(plan, n):
-    return plan["weeks"][n - 1]
+    """A week of the Plan response without the paces, which follow the Goal's VDOT and so change on a refresh
+    while the stored workouts do not."""
+    week = plan["weeks"][n - 1]
+    return {**week, "workouts": [{k: v for k, v in w.items() if k != "targetPaces"} for w in week["workouts"]]}
 
 
 def _notes(plan, n):

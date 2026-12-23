@@ -26,7 +26,7 @@ async def test_an_uploaded_run_shows_up_matched_with_feedback(analysing_client, 
     resp = await upload(analysing_client, fit_file(_today_at_seven(seeded_plan), [(8200, 2460, 145)], heart_rate=145))
 
     assert resp.status_code == 200, resp.text
-    assert resp.json() == {"duplicate": False, "matched": True}
+    assert resp.json() == {"duplicate": False, "matched": True, "added": False}
     (run,) = (await analysing_client.get("/runs")).json()["runs"]
     assert run["date"] == seeded_plan["date"].isoformat()
     assert (run["distanceKm"], run["paceSecPerKm"], run["avgHrBpm"]) == (8.2, 300, 145)
@@ -85,7 +85,7 @@ async def test_the_same_run_received_again_changes_nothing(analysing_client, see
     again = await upload(analysing_client, data)
     as_zip = await upload(analysing_client, zipped(("123_ACTIVITY.fit", data)))
 
-    assert again.json() == as_zip.json() == {"duplicate": True, "matched": False}
+    assert again.json() == as_zip.json() == {"duplicate": True, "matched": False, "added": False}
     assert (await analysing_client.get("/runs")).json() == runs
     assert len((await analysing_client.get("/activities")).json()["activities"]) == 1
     assert ai.calls == calls
@@ -108,7 +108,7 @@ async def test_a_zip_holding_the_fit_file_is_read(analysing_client, seeded_plan)
 
     resp = await upload(analysing_client, data)
 
-    assert resp.json() == {"duplicate": False, "matched": True}
+    assert resp.json() == {"duplicate": False, "matched": True, "added": False}
 
 
 async def test_a_failed_analysis_keeps_the_run_and_is_redone_on_the_next_upload(analysing_client, seeded_plan):
@@ -126,7 +126,7 @@ async def test_a_failed_analysis_keeps_the_run_and_is_redone_on_the_next_upload(
     _record_ai()
     retried = await upload(analysing_client, data)
 
-    assert retried.json() == {"duplicate": True, "matched": True}
+    assert retried.json() == {"duplicate": True, "matched": True, "added": False}
     (run,) = (await analysing_client.get("/runs")).json()["runs"]
     assert run["match"]["loadAdherence"] == "on_target"
 
@@ -134,7 +134,7 @@ async def test_a_failed_analysis_keeps_the_run_and_is_redone_on_the_next_upload(
 async def test_a_run_uploaded_without_a_plan_is_stored(analysing_client):
     resp = await upload(analysing_client, fit_file(datetime(2026, 3, 1, 0, tzinfo=timezone.utc)))
 
-    assert resp.json() == {"duplicate": False, "matched": False}
+    assert resp.json() == {"duplicate": False, "matched": False, "added": False}
     assert [r["date"] for r in (await analysing_client.get("/runs")).json()["runs"]] == ["2026-03-01"]
 
 
@@ -180,6 +180,31 @@ async def test_laps_are_stored_and_reach_the_run_source(client, runner_id):
         assert await source.km_between(date(2026, 3, 1), date(2026, 3, 7)) == 3.0
 
 
+async def _stored_lap_extras(runner_id):
+    async with get_pool().connection() as conn:
+        source = StoredRunSource(conn, runner_id)
+        (run,) = await source.recent(10)
+        return [(lap.max_heartrate, lap.average_cadence_spm) for lap in await source.laps(run.id)]
+
+
+async def test_a_lap_keeps_its_maximum_heart_rate_and_cadence(client, runner_id):
+    await upload(client, fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc), [(1000, 325, 124, 134, 86), (1000, 320, 136)]))
+
+    assert await _stored_lap_extras(runner_id) == [(134, 172), (None, None)]
+
+
+async def test_a_run_received_again_gets_the_lap_figures_it_lacked(client, runner_id):
+    start = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    await upload(client, fit_file(start, [(1000, 325, 124), (1000, 320, 136)]))  # stored before they were read
+    assert await _stored_lap_extras(runner_id) == [(None, None), (None, None)]
+
+    filled = await upload(client, fit_file(start, [(1000, 325, 124, 134, 86), (1000, 320, 136, 144, 86)]))
+    nothing = await upload(client, fit_file(start, [(1000, 325, 124, 1, 1), (1000, 320, 136, 1, 1)]))  # the first stay
+
+    assert await _stored_lap_extras(runner_id) == [(134, 172), (144, 172)]
+    assert (filled.json()["added"], nothing.json()["added"]) == (True, False)
+
+
 async def _stored_records(runner_id):
     """Each stored run's (moving seconds, metres) records; no endpoint shows them."""
     async with get_pool().connection() as conn:
@@ -204,7 +229,7 @@ async def test_a_run_received_again_gets_the_records_it_lacked(analysing_client,
     again = await upload(analysing_client, fit_file(start, records=[(0, 0), (2400, 8000)]))
     await upload(analysing_client, fit_file(start, records=[(0, 0), (10, 30)]))  # the first records stay
 
-    assert again.json() == {"duplicate": True, "matched": False}
+    assert again.json() == {"duplicate": True, "matched": False, "added": True}
     assert await _stored_records(runner_id) == [[(0, 0), (2400, 8000)]]
     assert len((await analysing_client.get("/activities")).json()["activities"]) == 1
     assert ai.calls == calls

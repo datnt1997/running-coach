@@ -25,6 +25,9 @@ class WorkoutSession(BaseModel):
     # Heart-rate target {minZone, maxZone, min, max}; None when the runner's profile
     # has no zones or the workout type has no heart-rate target.
     target_zone: dict | None = None
+    # The pace to run each intensity of the workout at, from the Goal's current VDOT: [{"intensity": "T",
+    # "pace": "5:04/km"}], quality intensities first, an easy run its E range. None without a VDOT or segments.
+    target_paces: list[dict] | None = None
 
 
 class PlanWeek(BaseModel):
@@ -71,6 +74,11 @@ class PlanResponse(BaseModel):
     # False when the runner's profile lacks the values the heart-rate zones need.
     zones_available: bool = False
     rebase: PlanRebase | None = None
+    # The Goal's current VDOT, which the workouts' paces come from, and the VDOT its race distance and target
+    # time ask for (Daniels-Gilbert): for the runner to check against the book. None when they cannot be given.
+    vdot: float | None = None
+    target_vdot: float | None = None
+    target_time: str | None = None  # the Goal's target time, h:mm:ss, which target_vdot is worked out from
 
 
 class PlannedWorkout(BaseModel):

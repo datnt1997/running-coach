@@ -49,7 +49,7 @@ async def upload_run(
     except Exception:
         logger.exception("Could not analyse an uploaded run")
         raise HTTPException(status_code=502, detail="analysis_failed")
-    return {"duplicate": result.duplicate, "matched": result.matched}
+    return {"duplicate": result.duplicate, "matched": result.matched, "added": result.added}
 
 
 @router.get("/runs")

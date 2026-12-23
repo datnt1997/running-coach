@@ -24,6 +24,7 @@ class IngestResult:
     run_id: int
     duplicate: bool  # the run was already stored
     matched: bool  # this call matched it to a Planned workout
+    added: bool = False  # the run was already stored and this call gave it data it lacked
 
 
 async def ingest_run(
@@ -35,10 +36,10 @@ async def ingest_run(
     analysis fails (this raises) receiving the run again analyses it. Without a Plan the run is
     only stored: `analyse_waiting` analyses it once there is one.
     """
-    run_id, new = await RunRepository(conn, runner_id).save(parsed)
+    run_id, new, added = await RunRepository(conn, runner_id).save(parsed)
     await conn.commit()
     matched = await _analyse(conn, runner_id, run_id, ai_client)
-    return IngestResult(run_id, duplicate=not new, matched=matched)
+    return IngestResult(run_id, duplicate=not new, matched=matched, added=added)
 
 
 async def analyse_waiting(conn: AsyncConnection, runner_id: UUID, ai_client: AIClient) -> int:

@@ -13,6 +13,16 @@ const answer = (ok, body) => {
 answer(true, { duplicate: false, matched: false })
 assert.equal((await uploadRunFile('file')).ok, true)
 
+// A run received again says whether it gave the stored one anything it lacked.
+answer(true, { duplicate: true, matched: false, added: true })
+const added = await uploadRunFile('file')
+answer(true, { duplicate: true, matched: false, added: false })
+const before = await uploadRunFile('file')
+answer(true, { duplicate: false, matched: false, added: false })
+const fresh = await uploadRunFile('file')
+assert.equal(new Set([added.message, before.message, fresh.message]).size, 3)
+assert.ok(added.ok && before.ok)
+
 answer(false, { detail: 'not_a_run' })
 const refused = await uploadRunFile('file')
 assert.equal(refused.ok, false)

@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from app.agent.laps import analyze_laps, laps_text
+from app.agent.laps import _clock, analyze_laps, laps_text
 from app.agent.pace_check import unknown_paces
 from app.models.lap import Lap
 
@@ -12,8 +12,9 @@ from app.models.lap import Lap
 PACES = {"easy_fast": 320, "easy_slow": 360, "marathon": 290, "threshold": 275, "interval": 255, "repetition": 235}
 
 
-def lap(distance_m, moving_s, elapsed_s=None, hr=None):
-    return Lap(distance_m=distance_m, moving_s=moving_s, elapsed_s=elapsed_s or moving_s, average_heartrate=hr)
+def lap(distance_m, moving_s, elapsed_s=None, hr=None, max_hr=None, cadence=None):
+    return Lap(distance_m=distance_m, moving_s=moving_s, elapsed_s=elapsed_s or moving_s, average_heartrate=hr,
+               max_heartrate=max_hr, average_cadence_spm=cadence)
 
 
 def seg(intensity, km):
@@ -163,7 +164,8 @@ def test_every_quoted_pace_passes_the_pace_check_and_no_duration_looks_like_one(
 
     assert unknown_paces(reply, [text]) == []
     assert "elapsed 295 s" in text
-    assert not re.search(r"\d:\d\d(?!/km)", text)
+    # The table's time column is m:ss; the pace check reads only a time with /km or "pace" next to it.
+    assert not re.search(r"\d:\d\d(?!/km)", "\n".join(l for l in text.splitlines() if not l.startswith("|")))
 
 
 def test_the_text_says_per_rep_data_is_unavailable_and_gives_only_the_session():
@@ -276,3 +278,66 @@ def test_a_slow_kilometre_does_not_cut_an_auto_lapped_marathon_pace_block():
 
     assert a.status == "ok"
     assert [(r.km, r.laps, r.intensity) for r in a.reps] == [(8.0, 8, "M")]
+
+
+# A real cruise-interval run (3 x 1.6 km at T, a 1 km auto-lap plus a 600 m manual lap per rep, 1 min jog between).
+# The 2 km warm-up at 5:20-5:25 is under the work-pace cut-off (about 5:29) but is no rep.
+CRUISE_PACES = {"easy_fast": 354, "easy_slow": 398, "marathon": 328, "threshold": 305, "interval": 281, "repetition": 263}
+CRUISE_SEGMENTS = [seg("E", 2), seg("T", 1.6), seg("E", 0.1), seg("T", 1.6), seg("E", 0.1), seg("T", 1.6), seg("E", 0.6)]
+CRUISE_RUN = [
+    lap(1000, 325, hr=124, max_hr=134, cadence=172), lap(1000, 320, hr=136, max_hr=144, cadence=172),
+    lap(1000, 293, hr=152, max_hr=157, cadence=173), lap(600, 179, hr=157, max_hr=159, cadence=173), lap(86, 60),
+    lap(1000, 296), lap(600, 178), lap(82, 60),
+    lap(1000, 295), lap(600, 174),
+    lap(613, 600), lap(5, 2),
+]
+
+
+def test_a_warm_up_a_little_under_the_work_pace_is_not_a_rep():
+    a = analyze_laps(CRUISE_RUN, CRUISE_SEGMENTS, CRUISE_PACES)
+
+    assert a.status == "ok"
+    assert [r.pace for r in a.reps] == [295, 296, 293]
+    assert [r.diff for r in a.reps] == [-10, -9, -12]
+    assert labels(a)[:2] == ["warm-up", "warm-up"]
+
+
+def test_a_fast_first_kilometre_is_still_a_bout_so_the_reps_stay_unclear():
+    run = [lap(1000, 250), lap(400, 180)] + THREE_REPS_RUN[1:]  # a fast first kilometre: still more bouts than reps
+    a = analyze_laps(run, THREE_REPS, PACES)
+
+    assert (a.status, a.reps) == ("no_lap_per_rep", [])
+
+
+def test_the_text_gives_a_table_of_every_part_for_the_coach_to_copy():
+    a = analyze_laps(CRUISE_RUN, CRUISE_SEGMENTS, CRUISE_PACES)
+    table = [line for line in laps_text(a).splitlines() if line.startswith("|")]
+
+    assert table[0] == ("| Lap | Vai trò | Quãng đường | Thời gian | Pace | Lệch mục tiêu | Nhịp tim TB "
+                        "| Nhịp tim tối đa | Cadence (spm) |")
+    assert table[2] == "| 1 | Khởi động | 1.00 km | 5:25 | 5:25/km | - | 124 | 134 | 172 |"
+    # Two laps make the rep: the heart rate is the mean over moving time, the maximum the larger one.
+    assert "| 3-4 | Rep 1 (T) | 1.60 km | 7:52 | 4:55/km | 10 s/km nhanh hơn | 154 | 159 | 173 |" in table
+    assert "| 5 | Nghỉ | 0.09 km | 1:00 | - | - | - | - | - |" in table
+    # The last row is the whole session, so no line follows the table to become one more row of it.
+    assert table[-1] == "| **Tổng** | **Cả buổi** | 7.59 km | 46:22 | 6:07/km | - | 124 | 167 | 172 |" or table[-1].startswith(
+        "| **Tổng** | **Cả buổi** | 7.59 km | 46:22 | 6:07/km | - |")
+    assert table[1] == "|---|---|---:|---:|---:|---:|---:|---:|---:|"  # figures align to the right
+    assert len(table) == 2 + len(a.parts) + 1
+    assert laps_text(a).endswith(table[-1])
+
+
+def test_the_time_column_is_minutes_and_seconds_and_hours_only_from_an_hour():
+    a = analyze_laps(CRUISE_RUN, CRUISE_SEGMENTS, CRUISE_PACES)
+    table = laps_text(a)
+
+    assert "| 11 | Thả lỏng | 0.61 km | 10:00 |" in table
+    assert " s |" not in table
+    assert _clock(3725) == "1:02:05"
+
+
+def test_no_table_when_there_are_no_rep_figures():
+    a = analyze_laps(CRUISE_RUN, THREE_REPS, CRUISE_PACES)  # reps unclear: no parts
+
+    assert a.status == "no_lap_per_rep"
+    assert "| Lap |" not in laps_text(a)

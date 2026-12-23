@@ -69,3 +69,13 @@ def test_analysis_prompt_includes_lactate_threshold_when_set():
 def test_analysis_prompt_omits_lactate_threshold_when_unset():
     for profile in (None, {"max_hr": 190, "resting_hr": 50}, {"lactate_threshold_hr": None}):
         assert "lactate" not in _analysis_text(profile).lower()
+
+
+def test_adherence_codes_are_given_in_the_runners_words():
+    from app.i18n import adherence_text
+
+    assert adherence_text("too_slow", "below_prescribed", "underloaded") == (
+        "Mức tuân thủ: pace quá chậm, nhịp tim thấp hơn mức chỉ định, khối lượng thiếu tải")
+    assert adherence_text(None, "unavailable", "on_target") == (
+        "Mức tuân thủ: pace không có dữ liệu, nhịp tim không có dữ liệu, khối lượng đúng mục tiêu")
+    assert "xyz" in adherence_text("xyz", None, None)  # a value that is no known code stays as stored

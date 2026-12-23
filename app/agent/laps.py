@@ -4,6 +4,7 @@ Nothing says which lap is a rep, so the labels are an estimate from the laps' pa
 segments. Every figure the coach may quote is computed here, so the model never works one out itself.
 """
 
+import statistics
 from dataclasses import dataclass, replace
 
 from app.models.lap import Lap
@@ -13,6 +14,7 @@ MIN_WORK_M = 130  # shorter laps are a stray button press or a stride, never a r
 GPS_SLACK_M = 60  # a short rep measured by GPS can be this far off its planned distance
 MERGE_SLACK = 1.15  # adjacent work laps join while they stay within the planned segment plus this
 FAR_TOO_LONG = 1.5  # a bout this many times the longest planned segment is not a rep
+WARM_UP_SLOWER = 1.05  # a first or last fast bout this much slower than the median bout is warm-up or cool-down
 REST_STOP_S = 15  # a lap with this much stopped time ends a bout
 GROUP_GAP = 1.15  # without planned paces, reps must be this much faster than the next running lap
 SPRINT_M = 500  # without a Plan, one lap shorter than this and far faster than the rest is a sprint, not the set
@@ -37,6 +39,8 @@ class Part:
     moving_s: int
     elapsed_s: int
     average_heartrate: float | None = None
+    max_heartrate: float | None = None
+    cadence_spm: float | None = None  # steps per minute, averaged over moving time
     laps: int = 1
     intensity: str | None = None  # the planned segment this bout answers to
     target: int | None = None  # seconds per km
@@ -73,18 +77,25 @@ class LapAnalysis:
 def _join(parts: list[Part], label: str) -> Part:
     timed = [p for p in parts if p.average_heartrate is not None]
     hr_time = sum(p.moving_s for p in timed)
+    stepping = [p for p in parts if p.cadence_spm is not None]
+    step_time = sum(p.moving_s for p in stepping)
     return Part(
         label=label,
         distance_m=sum(p.distance_m for p in parts),
         moving_s=sum(p.moving_s for p in parts),
         elapsed_s=sum(p.elapsed_s for p in parts),
         average_heartrate=sum(p.average_heartrate * p.moving_s for p in timed) / hr_time if hr_time else None,
+        max_heartrate=max((p.max_heartrate for p in parts if p.max_heartrate is not None), default=None),
+        cadence_spm=sum(p.cadence_spm * p.moving_s for p in stepping) / step_time if step_time else None,
         laps=sum(p.laps for p in parts),
     )
 
 
 def _part(lap: Lap) -> Part:
-    return Part("lap", lap.distance_m, lap.moving_s, lap.elapsed_s, lap.average_heartrate)
+    return Part(
+        "lap", lap.distance_m, lap.moving_s, lap.elapsed_s, lap.average_heartrate,
+        lap.max_heartrate, lap.average_cadence_spm,
+    )
 
 
 def analyze_laps(
@@ -102,7 +113,7 @@ def analyze_laps(
     fastest, slowest = _work_paces(parts, planned, paces)
     fast = [p.distance_m >= MIN_WORK_M and fastest <= p.pace <= slowest for p in parts]
     unit = _auto_lap_unit(laps)
-    groups = _not_far_too_long(_bouts(parts, fast, planned), planned)
+    groups = _not_slower_than_the_reps(_not_far_too_long(_bouts(parts, fast, planned), planned), planned)
     bouts = [_join(group, "work") for work, group in groups if work]
 
     def result(status: str, labeled: list[Part], reason: str = "") -> LapAnalysis:
@@ -176,6 +187,30 @@ def _not_far_too_long(groups: list[tuple[bool, list[Part]]], planned: list[dict]
         return groups
     ends = {work_at[0], work_at[-1]}
     return [(work and i not in (long_at & ends), parts) for i, (work, parts) in enumerate(groups)]
+
+
+def _not_slower_than_the_reps(groups: list[tuple[bool, list[Part]]], planned: list[dict]) -> list[tuple[bool, list[Part]]]:
+    """A warm-up or cool-down run a little under the work pace passes the work-pace cut-off. Taken from the
+    ends, a fast bout clearly slower than the median one is not a rep, as long as another bout remains."""
+    if not planned:
+        return groups
+
+    def pace(group: tuple[bool, list[Part]]) -> float:
+        part = _join(group[1], "work")
+        return part.moving_s / part.distance_m
+
+    groups = list(groups)
+    work_at = [i for i, g in enumerate(groups) if g[0]]
+    if len(work_at) < 2:
+        return groups
+    limit = statistics.median(pace(groups[i]) for i in work_at) * WARM_UP_SLOWER
+    while len(work_at) > 1 and pace(groups[work_at[0]]) > limit:
+        i = work_at.pop(0)
+        groups[i] = (False, groups[i][1])
+    while len(work_at) > 1 and pace(groups[work_at[-1]]) > limit:
+        i = work_at.pop()
+        groups[i] = (False, groups[i][1])
+    return groups
 
 
 def _one_block_holds_the_reps(parts: list[Part], bouts: list[Part], segments: list[dict]) -> bool:
@@ -290,6 +325,13 @@ def _duration(seconds: int) -> str:
     return f"{seconds} s" if seconds < 600 else f"{seconds // 60} phút {seconds % 60} giây"
 
 
+def _clock(seconds: int) -> str:
+    """m:ss, or h:mm:ss from an hour, for the table's time column: a pace is only read as one with /km or
+    "pace" next to it, and the column has neither."""
+    hours, rest = divmod(seconds, 3600)
+    return f"{hours}:{rest // 60:02d}:{rest % 60:02d}" if hours else f"{rest // 60}:{rest % 60:02d}"
+
+
 def _figures(p: Part) -> str:
     out = f"{p.km:.2f} km in {_duration(p.moving_s)}"
     if p.pace is not None:
@@ -359,6 +401,41 @@ def _part_lines(analysis: LapAnalysis, max_lines: int) -> list[str]:
     return out
 
 
+TABLE_ROLES = {"warm-up": "Khởi động", "recovery": "Nghỉ", "cool-down": "Thả lỏng", "lap": "Lap"}
+
+
+def _row(number: str, role: str, p: Part, pace: str) -> str:
+    if p.diff is None:
+        diff = "-"
+    else:
+        diff = "đúng mục tiêu" if p.diff == 0 else f"{abs(p.diff)} s/km {'chậm hơn' if p.diff > 0 else 'nhanh hơn'}"
+    hr = round(p.average_heartrate) if p.average_heartrate is not None else "-"
+    max_hr = round(p.max_heartrate) if p.max_heartrate is not None else "-"
+    cadence = round(p.cadence_spm) if p.cadence_spm is not None else "-"
+    return f"| {number} | {role} | {p.km:.2f} km | {_clock(p.moving_s)} | {pace} | {diff} | {hr} | {max_hr} | {cadence} |"
+
+
+def _table(analysis: LapAnalysis) -> list[str]:
+    """The parts as a Markdown table the coach copies into its reply, one row per part in running order.
+    Every cell is a figure computed here, written the way the prompt's other lines write it."""
+    rows = ["| Lap | Vai trò | Quãng đường | Thời gian | Pace | Lệch mục tiêu | Nhịp tim TB | Nhịp tim tối đa | Cadence (spm) |",
+            "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
+    first, reps = 1, 0
+    for p in analysis.parts:
+        last = first + p.laps - 1
+        number = str(first) if first == last else f"{first}-{last}"
+        first = last + 1
+        if p.label == "work":
+            reps += 1
+            role = f"Rep {reps}" + (f" ({p.intensity})" if p.intensity else "")
+        else:
+            role = TABLE_ROLES[p.label]
+        pace = f"{format_pace(p.pace)}/km" if p.pace is not None and p.label in ("work", "lap", "warm-up") else "-"
+        rows.append(_row(number, role, p, pace))
+    rows.append(_row("**Tổng**", "**Cả buổi**", analysis.total, f"{format_pace(analysis.total.pace)}/km"))
+    return rows
+
+
 def laps_text(analysis: LapAnalysis, max_lines: int = MAX_LAP_LINES) -> str:
     """The analysis of one run as a prompt shows it, with at most `max_lines` lap lines."""
     out = []
@@ -385,4 +462,11 @@ def laps_text(analysis: LapAnalysis, max_lines: int = MAX_LAP_LINES) -> str:
     out.append(f"Whole session: {_figures(analysis.total)}" + (
         f"; HR {round(analysis.total.average_heartrate)}" if analysis.total.average_heartrate is not None else ""
     ))
+    if analysis.parts and len(analysis.parts) <= max_lines:
+        out.append(
+            "When you comment on this run, start with this table copied exactly as it is (Markdown, every figure "
+            "already computed, the last row is the whole session; add, change or recompute none, and end the table "
+            "there), then comment on the reps in prose:"
+        )
+        out += _table(analysis)
     return "\n".join(out)

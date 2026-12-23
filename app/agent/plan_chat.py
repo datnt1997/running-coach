@@ -12,7 +12,7 @@ from app.agent.validation import (
     has_fast_segment, intensity_limits_text, is_quality_type, long_run_limit_km, long_run_pace_sec_per_km, week_anchors,
 )
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_for_bpm, zone_range_text
-from app.i18n import language_instruction
+from app.i18n import adherence_text, language_instruction
 from app.models.lap import Lap
 from app.segments import extras_text
 from app.vdot import INTENSITY_PACE_KEYS, format_pace, training_paces
@@ -130,6 +130,11 @@ session as a whole. Quote only the numbers listed there; never work out another 
 and comment on the session as a whole; never estimate reps.
 - A run's stored pace Adherence comes from its average pace, recoveries included: judge an interval's pace \
 from the reps, not from that Adherence.
+
+WORDS
+- Write every word in the runner's language. Never copy an English label or code from this prompt into a reply: \
+not 'Adherence', not status codes with underscores (too_slow, below_prescribed, underloaded, on_target), not \
+'spread'. The app's adherence is given to you in the runner's words already; use those.
 
 PAIN AND MEDICAL RULE
 - Never diagnose an injury or illness.
@@ -343,10 +348,7 @@ def _activities_block(activities: list[dict], zones: list[dict] | None, plan: di
                 match = f"matched to {a['workout_type']}"
             target = target_zone(a["workout_type"], zones)
             goal = f"target {_zone_label(target)}" if target else "target zone unavailable"
-            adherence = (
-                f"Adherence: pace {a['pace_adherence'] or 'unavailable'}, "
-                f"heart rate {a['hr_adherence'] or 'unavailable'}, load {a['load_adherence'] or 'unavailable'}"
-            )
+            adherence = adherence_text(a["pace_adherence"], a["hr_adherence"], a["load_adherence"])
         else:
             match, goal, adherence = "unmatched (no stored Match)", None, None
             planned = _plan_workouts_on(plan, a["activity_date"])

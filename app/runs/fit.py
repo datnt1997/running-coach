@@ -92,13 +92,19 @@ def _value(message, name: str):
     return message.get_value(name, fallback=None)
 
 
+def _spm(one_foot_rpm) -> float | None:
+    """A running FIT file counts the cadence of one foot; watches show steps of both."""
+    return None if one_foot_rpm is None else one_foot_rpm * 2
+
+
 def _lap(message) -> Lap | None:
     distance, moving = _value(message, "total_distance"), _value(message, "total_timer_time")
     if distance is None or moving is None:
         return None
     elapsed = _value(message, "total_elapsed_time")
     return Lap(distance_m=distance, moving_s=round(moving), elapsed_s=round(moving if elapsed is None else elapsed),
-               average_heartrate=_value(message, "avg_heart_rate"))
+               average_heartrate=_value(message, "avg_heart_rate"), max_heartrate=_value(message, "max_heart_rate"),
+               average_cadence_spm=_spm(_value(message, "avg_cadence")))
 
 
 def parse_run_file(data: bytes, default_tz: tzinfo) -> ParsedRun:
