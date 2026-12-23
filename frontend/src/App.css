@@ -1042,3 +1042,8 @@ th.plan-km { font-size: .75rem; font-weight: 600; color: #6c757d; }
 .plan-row--rest td { color: #868e96; }
 .plan-row--rest .plan-type__name, .plan-row--rest .plan-day, .plan-row--rest .plan-km { font-weight: 500; color: #868e96; }
 .plan-row--tempo .plan-type__name, .plan-row--interval .plan-type__name, .plan-row--long .plan-type__name { font-size: 1.05rem; }
+
+/* Confirm and cancel side by side, the same size; cancel is the quieter of the two. */
+.update-fitness__actions { display: flex; align-items: center; gap: .75rem; margin-top: .75rem; }
+button.btn-outline { background: #fff; color: #495057; border: 1px solid #ced4da; }
+button.btn-outline:hover:not(:disabled) { background: #f1f3f5; color: #212529; }

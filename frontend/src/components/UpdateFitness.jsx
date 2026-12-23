@@ -59,7 +59,7 @@ export default function UpdateFitness({ goalId, onSaved }) {
             {busy ? t('plan.fitness.saving') : t('plan.fitness.confirm')}
           </button>
         )}
-        <button type="button" className="link-subtle" onClick={close} disabled={busy}>{t('plan.fitness.cancel')}</button>
+        <button type="button" className="btn-outline" onClick={close} disabled={busy}>{t('plan.fitness.cancel')}</button>
       </div>
     </div>
   )
