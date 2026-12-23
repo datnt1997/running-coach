@@ -276,3 +276,16 @@ def test_a_slow_kilometre_does_not_cut_an_auto_lapped_marathon_pace_block():
 
     assert a.status == "ok"
     assert [(r.km, r.laps, r.intensity) for r in a.reps] == [(8.0, 8, "M")]
+
+
+def test_laps_lasting_the_planned_rest_are_recovery_whatever_their_distance():
+    segments = [seg("E", 2), seg("T", 1.6), {"rest_s": 60}, seg("T", 1.6), {"rest_s": 60}, seg("T", 1.6), seg("E", 1)]
+    run = [
+        lap(2000, 700), lap(1600, 440, hr=165), lap(250, 60), lap(1600, 438, hr=168),
+        lap(250, 62), lap(1600, 436, hr=170), lap(1000, 390),
+    ]
+    a = analyze_laps(run, segments, PACES)
+
+    assert a.status == "ok"
+    assert labels(a) == ["warm-up", "work", "recovery", "work", "recovery", "work", "cool-down"]
+    assert a.planned_reps == 3

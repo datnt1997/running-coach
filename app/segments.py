@@ -7,6 +7,7 @@ the model cannot set them (10-20 s with 40-60 s rest in the book, pp. 180, 226, 
 """
 
 INTENSITIES = ("E", "M", "T", "I", "R")
+MAX_REST_SECONDS = 1800  # a timed rest between reps; longer is not a rest between reps
 SEGMENT_KM_TOLERANCE = 0.1  # rounding slack between the segments' sum and the workout's distance
 
 STRIDES_REPS = 6
@@ -18,8 +19,24 @@ def strides_text() -> str:
     return f"{STRIDES_REPS} x {STRIDES_SECONDS} s strides, {STRIDES_RECOVERY_SECONDS} s recovery"
 
 
+def is_rest(segment: dict) -> bool:
+    """A timed rest between reps: `{rest_s}`. It has no km and no intensity (#111)."""
+    return "rest_s" in segment
+
+
+def km_segments(segments: list[dict] | None) -> list[dict]:
+    """The segments that cover distance: `segments` without the timed rests."""
+    return [s for s in segments or () if not is_rest(s)]
+
+
+def planned_rests(segments: list[dict] | None) -> list[int]:
+    """Seconds of each timed rest, in running order."""
+    return [s["rest_s"] for s in segments or () if is_rest(s)]
+
+
 def parse_segments(raw, distance_km: float) -> list[dict] | None:
-    """Segments as [{intensity, km}], or None when none were given (absent or empty).
+    """Segments as [{intensity, km}] or, for a timed rest, [{rest_s}], or None when none were given
+    (absent or empty). A timed rest adds no km to the sum against `distance_km`.
 
     Raises ValueError when malformed or when the km do not add up to `distance_km`
     within SEGMENT_KM_TOLERANCE.
@@ -32,6 +49,15 @@ def parse_segments(raw, distance_km: float) -> list[dict] | None:
     for s in raw:
         if not isinstance(s, dict):
             raise ValueError(f"bad segment {s!r}")
+        if "rest_s" in s:
+            if set(s) != {"rest_s"}:
+                raise ValueError(f"a rest segment holds only rest_s, got {sorted(s)}")
+            if isinstance(s["rest_s"], bool) or not isinstance(s["rest_s"], (int, float)):
+                raise ValueError(f"bad rest_s {s['rest_s']!r}")
+            if not 0 < s["rest_s"] <= MAX_REST_SECONDS:
+                raise ValueError(f"bad rest_s {s['rest_s']!r}")
+            out.append({"rest_s": round(s["rest_s"])})
+            continue
         intensity = str(s.get("intensity") or "").strip().upper()
         if intensity not in INTENSITIES:
             raise ValueError(f"bad intensity {s.get('intensity')!r}")
@@ -42,8 +68,9 @@ def parse_segments(raw, distance_km: float) -> list[dict] | None:
         if not 0 < km <= 100:
             raise ValueError(f"bad segment km {km}")
         out.append({"intensity": intensity, "km": round(km, 2)})
-    if abs(sum(s["km"] for s in out) - float(distance_km)) > SEGMENT_KM_TOLERANCE:
-        raise ValueError(f"segments add up to {round(sum(s['km'] for s in out), 2)} km, not {distance_km} km")
+    total = sum(s["km"] for s in km_segments(out))
+    if abs(total - float(distance_km)) > SEGMENT_KM_TOLERANCE:
+        raise ValueError(f"segments add up to {round(total, 2)} km, not {distance_km} km")
     return out
 
 
@@ -60,7 +87,8 @@ def segments_text(segments: list[dict] | None, paces: dict[str, str] | None = No
     `paces` (intensity to pace text) adds "@ pace" to each segment whose intensity it has."""
     paces = paces or {}
     return ", ".join(
-        f"{s['intensity']} {s['km']:g} km" + (f" @ {paces[s['intensity']]}" if s["intensity"] in paces else "")
+        f"rest {s['rest_s']} s (not part of the distance)" if is_rest(s)
+        else f"{s['intensity']} {s['km']:g} km" + (f" @ {paces[s['intensity']]}" if s["intensity"] in paces else "")
         for s in segments or ()
     )
 

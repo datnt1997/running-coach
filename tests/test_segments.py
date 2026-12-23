@@ -58,5 +58,56 @@ def test_the_tool_schema_carries_only_a_strides_flag_and_segments(tool):
     assert set(props["strides"]) <= {"type", "description"}
     seg = props["segments"]["items"]
     assert seg["properties"]["intensity"]["enum"] == ["E", "M", "T", "I", "R"]
-    assert set(seg["properties"]) == {"intensity", "km"}
+    assert set(seg["properties"]) == {"intensity", "km", "rest_s"}
+    assert seg["properties"]["rest_s"]["type"] == "integer"
     assert not {"strides_reps", "strides_seconds", "strides_recovery"} & set(props)
+
+
+# Timed rest between reps (#111)
+CRUISE = [
+    {"intensity": "E", "km": 2}, {"intensity": "T", "km": 1.6}, {"rest_s": 60}, {"intensity": "T", "km": 1.6},
+    {"rest_s": 60}, {"intensity": "T", "km": 1.6}, {"intensity": "E", "km": 1.2},
+]
+
+
+def test_a_timed_rest_adds_no_km_to_the_sum():
+    assert parse_segments(CRUISE, 8)[2] == {"rest_s": 60}
+
+
+@pytest.mark.parametrize("bad", [
+    {"rest_s": 0}, {"rest_s": -5}, {"rest_s": "x"}, {"rest_s": True}, {"rest_s": 99999},
+    {"rest_s": 60, "km": 0.1}, {"rest_s": 60, "intensity": "E"},
+])
+def test_a_malformed_rest_is_rejected(bad):
+    with pytest.raises(ValueError):
+        parse_segments([{"intensity": "T", "km": 8}, bad], 8)
+
+
+def test_segments_without_rest_still_parse():
+    assert parse_segments([{"intensity": "E", "km": 8}], 8) == [{"intensity": "E", "km": 8.0}]
+
+
+def test_changing_the_rest_changes_the_day():
+    from app.agent.validation import day_signature, intensity_reasons
+
+    def day(rest):
+        segs = [dict(s) for s in CRUISE]
+        segs[2] = {"rest_s": rest}
+        return [{"type": "interval", "distanceKm": 8, "paceZone": "Z4", "segments": segs}]
+
+    assert day_signature(day(60)) != day(60) and day_signature(day(60)) == day_signature(day(60))
+    assert day_signature(day(60)) != day_signature(day(90))
+
+
+def test_intensity_limits_ignore_rest():
+    from app.agent.validation import intensity_reasons
+
+    assert intensity_reasons({"type": "interval", "segments": CRUISE}, 80, None, week=1, day="Tue") == []
+
+
+def test_a_rest_segment_round_trips_through_the_plan_model_without_null_fields():
+    from app.models.plan import WorkoutSession
+
+    w = WorkoutSession(day="Tue", type="interval", distance_km=8, pace_zone="Z4", segments=CRUISE)
+    assert w.model_dump(exclude_none=True)["segments"] == parse_segments(CRUISE, 8)
+    assert w.model_dump()["segments"][2] == {"rest_s": 60}

@@ -89,9 +89,13 @@ the tool schema.
 - Every workout must have a day, type, distance_km (0 for rest), and pace_zone.
 - Every run (not rest) must have segments: how its distance splits by intensity \
 (E, M, T, I or R), in running order, adding up to distance_km. Each segment is one \
-continuous bout. Warm-up, cool-down and the jogs between repeats are E segments, \
-never part of a T, I or R segment. An Easy or Long run is a single E segment. \
-Example: 2 km E + 6 km T is a tempo run of 8 km with segments E 2, T 6.
+continuous bout. Warm-up and cool-down are E segments, never part of a T, I or R \
+segment. Recovery between reps given by time ("1 min jog") is a segment with only \
+rest_s (seconds): it adds no km, so the km segments still add up to distance_km; say \
+in notes whether it is a jog or standing. A recovery given by distance is an E segment. \
+An Easy or Long run is a single E segment. \
+Example: 2 km E + 6 km T is a tempo run of 8 km with segments E 2, T 6. \
+Example: 3 x 1.6 km T with 60 s jog between is E 2, T 1.6, rest_s 60, T 1.6, rest_s 60, T 1.6, E 2.
 - Strides (STRIDES) are a supplementary drill, not an intensity: set strides to true \
 on an Easy or Long run to add them. Never give a number, length or recovery for \
 strides; the app writes them out. Strides are not a segment and do not make the run \

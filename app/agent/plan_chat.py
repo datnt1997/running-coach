@@ -244,7 +244,7 @@ def _paces_lines(vdot: float | None, paces: dict[str, str]) -> list[str]:
     return [
         f"- TRAINING PACES for the Goal's current VDOT {float(vdot):g}, computed by the app: "
         + "; ".join(f"{intensity} {pace}" for intensity, pace in paces.items()),
-        "  E, M, T, I and R are intensities (the letters on segments); Z1-Z5 are heart-rate zones, not paces. "
+        "  E, M, T, I and R are intensities (the letters on segments; 'rest N s' in a segment list is a timed rest between reps, not part of the distance); Z1-Z5 are heart-rate zones, not paces. "
         "A different training pace in a note or pace zone below is out of date: the paces here are the current ones.",
         "  A goal pace or race pace written in a note is deliberate, not out of date: it is the target for the part "
         "of the run the note describes, and the computed pace applies to the rest of the run. When a session shows "

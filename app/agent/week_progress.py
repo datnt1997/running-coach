@@ -115,7 +115,7 @@ def _km_at_pace(efforts: list[list[tuple[float, float]]], slowest: float) -> flo
 def _fast_km(workout: dict) -> dict[str, float]:
     """Planned km per M, T, I and R intensity, hardest first."""
     totals = {
-        i: sum(s["km"] for s in workout.get("segments") or () if s["intensity"] == i) for i in HARDEST_FIRST
+        i: sum(s["km"] for s in workout.get("segments") or () if s.get("intensity") == i) for i in HARDEST_FIRST
     }
     return {i: km for i, km in totals.items() if km > 0}
 

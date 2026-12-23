@@ -121,15 +121,16 @@ it go.
 run (type easy, pace zone Z2) of at most the same distance; nothing is moved to later days.
 - Never change the race, target time or race date; if that is asked, fill `goal_change` instead.
 - Every run has `segments`: how its distance splits by intensity (E, M, T, I, R), in running order, adding up \
-to distance_km. Each segment is one continuous bout; the warm-up, the cool-down and the jogs between repeats \
-are E segments, never part of a T, I or R segment. When you change a run's distance, change its segments to \
+to distance_km. Each segment is one continuous bout; the warm-up and the cool-down are E segments, never part \
+of a T, I or R segment. A rest between reps given by time is a segment with only `rest_s` (seconds): it adds no \
+km, so keep it as listed unless the request is about it; a recovery given by distance is an E segment. When you change a run's distance, change its segments to \
 match and keep the warm-up and cool-down as they are unless the request is about them. A day you do not change \
 keeps its segments as listed.
 - Intensity limits per session, counting only the distance at that intensity (the warm-up, cool-down and \
 jogs are E): M at most 20% of Weekly volume and 29 km, T at most 10% of Weekly volume, I at most 8% of Weekly \
 volume and 10 km, R at most 5% of Weekly volume and 8 km. The week lines below give the km. One continuous I \
 bout lasts at most 5 minutes (the longest I bout is given below); two I segments next to each other are one \
-bout, so put an E jog between repeats. Every changed Quality workout (tempo, interval, repetition, \
+bout, so put a rest (`rest_s`) or an E jog between repeats. Every changed Quality workout (tempo, interval, repetition, \
 marathon_pace) must have segments, and a run with any M, T, I or R segment is a Quality workout whatever its \
 type. Propose the change as asked; the app refuses one that breaks these.
 - Strides (STRIDES) are a supplementary drill: set `strides` to true on an Easy or Long run to add them, \
