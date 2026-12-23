@@ -38,7 +38,7 @@ async def _generate_details(
     facts = await ProfileFactRepository(db, runner_id).list_all()
     for w in weeks:  # a backfilled week has no stored Long run limit: the formula on its volume holds
         if w["long_run_limit_km"] is None:
-            w["long_run_limit_km"] = long_run_limit_km(w["weekly_volume_km"], long_run_pace_sec_per_km(goal.vdot), goal.distance)
+            w["long_run_limit_km"] = long_run_limit_km(w["weekly_volume_km"], long_run_pace_sec_per_km(goal.vdot), goal.distance, goal.longest_run_km)
 
     response = await ai_client.generate(
         build_detail_messages(goal, weeks, plan["start_date"], today, profile, activities, messages, facts),

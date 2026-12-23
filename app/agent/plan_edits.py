@@ -183,7 +183,7 @@ def build_edit_messages(
         volume = week_volume(weekly_volumes, week, week_days)
         limit = (long_run_limits or {}).get(week)
         if limit is None:
-            limit = long_run_limit_km(volume, long_run_pace_sec_per_km, goal["distance"])
+            limit = long_run_limit_km(volume, long_run_pace_sec_per_km, goal["distance"], goal.get("longest_run_km"))
         lines.append(
             f"Week {week}: Weekly volume {volume} km, Long run limit about {limit} km; "
             f"per-session limits {intensity_limits_text(volume)}"
