@@ -20,4 +20,4 @@ def test_every_api_path_is_proxied():
 
 
 def test_no_spa_route_is_proxied():
-    assert not any("/app/runs".startswith(p) or "/app/garmin".startswith(p) for p in _proxied())
+    assert not any("/app/runs".startswith(p) or "/app/connection".startswith(p) for p in _proxied())
