@@ -568,6 +568,14 @@ class PlanRepository:
             row = await cur.fetchone()
             return row[0] if row else None
 
+    async def get_start_date(self, plan_id: UUID) -> date | None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT start_date FROM training_plans WHERE id = %s AND runner_id = %s", (plan_id, self.runner_id)
+            )
+            row = await cur.fetchone()
+            return row[0] if row else None
+
     async def get_workouts_for_date(
         self, plan_id: UUID, activity_date: date
     ) -> list[PlannedWorkout]:

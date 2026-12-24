@@ -44,14 +44,14 @@ async def test_a_run_without_analysis_is_offered_the_button_and_analysed_once(an
 async def test_an_already_analysed_run_has_no_button(analysing_client, seeded_plan):
     await upload_todays_run(analysing_client)
     (run,) = await _runs(analysing_client)
-    assert run["match"] is not None and run["canAnalyse"] is False
+    assert run["match"] is not None and run["canAnalyse"] is False and run["analyseBlock"] is None
 
 
 async def test_a_run_on_a_day_without_a_planned_workout_is_refused_and_unchanged(analysing_client, seeded_plan):
     data = fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc), records=[(0, 0), (60, 200)])
     await analysing_client.post("/runs/upload", content=data)
     (run,) = await _runs(analysing_client)
-    assert run["canAnalyse"] is False
+    assert run["canAnalyse"] is False and run["analyseBlock"] == "before_plan"
 
     resp = await analysing_client.post(f"/runs/{run['id']}/analyse")
     assert (resp.status_code, resp.json()["detail"]) == (409, "no_matching_workout")
@@ -62,7 +62,7 @@ async def test_a_run_is_refused_without_a_plan(analysing_client, runner_id):
     data = fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc), records=[(0, 0), (60, 200)])
     await analysing_client.post("/runs/upload", content=data)
     (run,) = await _runs(analysing_client)
-    assert run["canAnalyse"] is False
+    assert run["canAnalyse"] is False and run["analyseBlock"] == "no_plan"
     resp = await analysing_client.post(f"/runs/{run['id']}/analyse")
     assert (resp.status_code, resp.json()["detail"]) == (409, "no_plan")
 

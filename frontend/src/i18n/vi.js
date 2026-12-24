@@ -90,6 +90,8 @@ export default {
   'runs.hrUnavailable': 'không có',
   'runs.unmatched': 'chưa khớp',
   'runs.analyse': 'Phân tích',
+  'runs.analyseLabel': 'Phân tích buổi chạy ngày {date}, {km} km',
+  'runs.beforePlan': 'trước kế hoạch',
   'runs.analysing': 'Đang phân tích…',
   'runs.analyseError.no_plan': 'Chưa có kế hoạch để đối chiếu.',
   'runs.analyseError.no_matching_workout': 'Kế hoạch không có buổi tập nào vào ngày này nên chưa phân tích được.',

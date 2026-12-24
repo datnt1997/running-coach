@@ -4,6 +4,18 @@ import { adherenceLabel, typeLabel } from '../lib/labels.js'
 import { syncGarmin } from '../lib/garmin.js'
 import { analyseRun, pace, uploadRunFile } from '../lib/runs.js'
 
+// "Pace: đúng mục tiêu · Nhịp tim: …" for a run with an analysis; empty without one.
+function feedback(run) {
+  return [
+    ['runs.paceAdherence', run.match?.paceAdherence],
+    ['runs.hrAdherence', run.match?.hrAdherence],
+    ['runs.loadAdherence', run.match?.loadAdherence],
+  ]
+    .filter(([, value]) => value)
+    .map(([key, value]) => t(key, { value: adherenceLabel(value) }))
+    .join(' · ')
+}
+
 export default function Runs() {
   const [runs, setRuns] = useState(null)
   const [error, setError] = useState(null)
@@ -95,25 +107,24 @@ export default function Runs() {
                       <td>
                         {run.match
                           ? [typeLabel(run.match.workoutType), run.match.mismatch && t('runs.mismatch')].filter(Boolean).join(' · ')
-                          : t('runs.unmatched')}
+                          : run.analyseBlock === 'before_plan'
+                            ? <span className="run-list__muted">{t('runs.beforePlan')}</span>
+                            : t('runs.unmatched')}
                       </td>
                       <td>
-                        {[
-                          ['runs.paceAdherence', run.match?.paceAdherence],
-                          ['runs.hrAdherence', run.match?.hrAdherence],
-                          ['runs.loadAdherence', run.match?.loadAdherence],
-                        ]
-                          .filter(([, value]) => value)
-                          .map(([key, value]) => t(key, { value: adherenceLabel(value) }))
-                          .join(' · ') || '–'}
+                        {feedback(run) || (run.canAnalyse ? null : '–')}
                         {run.canAnalyse && (
-                          <div>
-                            <button type="button" disabled={analysing !== null} onClick={() => analyse(run.id)}>
-                              {analysing === run.id ? t('runs.analysing') : t('runs.analyse')}
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            className="run-list__analyse"
+                            disabled={analysing !== null}
+                            aria-label={t('runs.analyseLabel', { date: run.date, km: run.distanceKm })}
+                            onClick={() => analyse(run.id)}
+                          >
+                            {analysing === run.id ? t('runs.analysing') : t('runs.analyse')}
+                          </button>
                         )}
-                        {analyseErrors[run.id] && <p className="api-error">{analyseErrors[run.id]}</p>}
+                        {analyseErrors[run.id] && <p className="api-error" role="alert">{analyseErrors[run.id]}</p>}
                       </td>
                     </tr>
                   ))}

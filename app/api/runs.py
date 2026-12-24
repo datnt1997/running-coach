@@ -60,6 +60,7 @@ async def list_runs(
     analyses = await ActivityAnalysisRepository(db, runner_id).by_run_ids([r.id for r in runs])
     plans = PlanRepository(db, runner_id)
     plan_id = await plans.get_latest_plan_id()
+    plan_start = await plans.get_start_date(plan_id) if plan_id else None
     out = []
     for run in runs:
         analysis = analyses.get(run.id)
@@ -67,8 +68,13 @@ async def list_runs(
         # The button is offered when an analysis can be made: none yet (or an empty one) and a Planned workout that day.
         analysed = analysis is not None and analysis["matched_workout_id"] is not None and analysis["pace_adherence"] is not None
         can_analyse = not analysed and plan_id is not None and bool(await plans.get_workouts_for_date(plan_id, run.day))
+        # Why not, for a run with no analysis: no Plan, before the Plan began, or no workout on that day.
+        block = None if analysed or can_analyse else (
+            "no_plan" if plan_id is None else "before_plan" if plan_start and run.day < plan_start else "no_workout"
+        )
         out.append({
             "canAnalyse": can_analyse,
+            "analyseBlock": block,
             "id": run.id,
             "date": run.day.isoformat(),
             "distanceKm": round(km, 2),
