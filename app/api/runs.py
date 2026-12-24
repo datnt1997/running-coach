@@ -8,10 +8,10 @@ from psycopg import AsyncConnection
 
 from app.ai.client import AIClient
 from app.ai.factory import get_ai_client_dep
-from app.api.ingest import ingest_run
+from app.api.ingest import AnalyseRefused, AnalysisFailed, analyse_stored_run, ingest_run
 from app.auth import require_runner
 from app.db.connection import get_db
-from app.db.repositories import ActivityAnalysisRepository, RunRepository
+from app.db.repositories import ActivityAnalysisRepository, PlanRepository, RunRepository
 from app.runs.fit import MAX_FILE_BYTES, RunFileError, parse_run_file
 from app.timezone import runner_timezone
 
@@ -58,11 +58,17 @@ async def list_runs(
 ) -> dict:
     runs = await RunRepository(db, runner_id).list_recent(RUNS_LISTED)
     analyses = await ActivityAnalysisRepository(db, runner_id).by_run_ids([r.id for r in runs])
+    plans = PlanRepository(db, runner_id)
+    plan_id = await plans.get_latest_plan_id()
     out = []
     for run in runs:
         analysis = analyses.get(run.id)
         km = run.distance_m / 1000
+        # The button is offered when an analysis can be made: none yet (or an empty one) and a Planned workout that day.
+        analysed = analysis is not None and analysis["matched_workout_id"] is not None and analysis["pace_adherence"] is not None
+        can_analyse = not analysed and plan_id is not None and bool(await plans.get_workouts_for_date(plan_id, run.day))
         out.append({
+            "canAnalyse": can_analyse,
             "id": run.id,
             "date": run.day.isoformat(),
             "distanceKm": round(km, 2),
@@ -77,3 +83,24 @@ async def list_runs(
             },
         })
     return {"runs": out}
+
+
+@router.post("/runs/{run_id}/analyse")
+async def analyse_run(
+    run_id: int,
+    db: AsyncConnection = Depends(get_db),
+    runner_id: UUID = Depends(require_runner),
+    ai_client: AIClient = Depends(get_ai_client_dep),
+) -> dict:
+    """Analyse a stored run that has no analysis. 404 for a run that is not the Runner's, 409 with `no_plan`,
+    `no_matching_workout` or `already_analysed`, 502 `analysis_failed`; the run is unchanged in each case."""
+    try:
+        await analyse_stored_run(db, runner_id, run_id, ai_client)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="run_not_found")
+    except AnalyseRefused as refused:
+        raise HTTPException(status_code=409, detail=refused.code)
+    except Exception:
+        logger.exception("Could not analyse stored run %s", run_id)
+        raise HTTPException(status_code=502, detail="analysis_failed")
+    return next(r for r in (await list_runs(db, runner_id))["runs"] if r["id"] == run_id)

@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react'
 import { t } from '../i18n/index.js'
 import { adherenceLabel, typeLabel } from '../lib/labels.js'
 import { syncGarmin } from '../lib/garmin.js'
-import { pace, uploadRunFile } from '../lib/runs.js'
+import { analyseRun, pace, uploadRunFile } from '../lib/runs.js'
 
 export default function Runs() {
   const [runs, setRuns] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [results, setResults] = useState([]) // one line per uploaded file
+  const [analysing, setAnalysing] = useState(null) // id of the run being analysed
+  const [analyseErrors, setAnalyseErrors] = useState({}) // run id -> why its analysis was not made
 
   async function load() {
     try {
@@ -38,6 +40,15 @@ export default function Runs() {
     input.value = '' // so the same file can be chosen again
     await load()
     setBusy(false)
+  }
+
+  async function analyse(id) {
+    setAnalysing(id)
+    setAnalyseErrors(previous => ({ ...previous, [id]: null }))
+    const { ok, code } = await analyseRun(id)
+    if (!ok) setAnalyseErrors(previous => ({ ...previous, [id]: t(`runs.analyseError.${code}`) }))
+    if (ok || code === 'already_analysed') await load()
+    setAnalysing(null)
   }
 
   return (
@@ -95,6 +106,14 @@ export default function Runs() {
                           .filter(([, value]) => value)
                           .map(([key, value]) => t(key, { value: adherenceLabel(value) }))
                           .join(' · ') || '–'}
+                        {run.canAnalyse && (
+                          <div>
+                            <button type="button" disabled={analysing !== null} onClick={() => analyse(run.id)}>
+                              {analysing === run.id ? t('runs.analysing') : t('runs.analyse')}
+                            </button>
+                          </div>
+                        )}
+                        {analyseErrors[run.id] && <p className="api-error">{analyseErrors[run.id]}</p>}
                       </td>
                     </tr>
                   ))}

@@ -12,6 +12,21 @@ const ERRORS = {
   analysis_failed: t('runs.error.analysis_failed'),
 }
 
+// Why the server refused to analyse a stored run; each maps to the i18n key `runs.analyseError.<code>`.
+const ANALYSE_ERRORS = ['no_plan', 'no_matching_workout', 'already_analysed', 'analysis_failed']
+
+// Asks for the analysis of a stored run: { ok, code }, `code` being what to tell the runner when it was not made.
+export async function analyseRun(id) {
+  try {
+    const res = await fetch(`/runs/${id}/analyse`, { method: 'POST' })
+    if (res.ok) return { ok: true }
+    const body = await res.json().catch(() => ({}))
+    return { ok: false, code: ANALYSE_ERRORS.includes(body.detail) ? body.detail : 'failed' }
+  } catch {
+    return { ok: false, code: 'failed' }
+  }
+}
+
 const taken = message => ({ ok: true, message })
 const refused = message => ({ ok: false, message })
 
