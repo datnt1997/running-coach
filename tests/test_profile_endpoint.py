@@ -100,10 +100,10 @@ async def test_planned_workouts_show_a_target_zone_once_the_profile_has_one(clie
     await client.put("/profile", json=FULL)
     after = _plan_workouts((await client.get(f"/goal/{goal_id}/plan")).json())
     easy = next(w for w in after if w["type"] == "easy")
-    assert easy["targetZone"] == {"minZone": 2, "maxZone": 2, "min": 138, "max": 153}
+    assert easy["targetZone"] == {"minZone": 1, "maxZone": 2, "min": 119, "max": 153}
 
     by_id = (await client.get(f"/plan/{seeded_plan['plan_id']}")).json()
-    assert _plan_workouts(by_id)[0]["targetZone"]["minZone"] == 2
+    assert _plan_workouts(by_id)[0]["targetZone"]["minZone"] == 1
 
 
 async def _create_goal(client):
@@ -155,7 +155,7 @@ async def test_adherence_prompt_names_the_target_zone_and_the_runners_average_hr
     await upload_todays_run(analysing_client)
 
     text = _analysis_prompt(seen)
-    assert "Target heart-rate zone: Z2 (138-153 bpm)" in text
+    assert "Target heart-rate zone: Z1-Z2 (119-153 bpm)" in text
     assert "Avg heart rate: 145.0 bpm" in text
 
 

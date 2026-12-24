@@ -8,6 +8,7 @@ import { weekState, retryWeekDetail, dismissRebaseNotice } from '../lib/planWeek
 import { currentWeekNumber } from '../lib/weeks.js'
 import { dayLabel, phaseLabel, typeLabel } from '../lib/labels.js'
 import { zoneParts } from '../lib/zones.js'
+import PaceTargets from '../components/PaceTargets.jsx'
 import { t } from '../i18n/index.js'
 import ZoneHint from '../components/ZoneHint.jsx'
 import WorkoutDetail from '../components/WorkoutDetail.jsx'
@@ -135,6 +136,7 @@ function ThisWeek() {
             <th>Ngày</th>
             <th>Loại</th>
             <th>Quãng đường</th>
+            <th>{t('table.pace')}</th>
             <th>{t('table.hrZone')}</th>
             <th>Ghi chú</th>
           </tr>
@@ -147,6 +149,7 @@ function ThisWeek() {
               <td><strong>{dayLabel(w.day)}</strong></td>
               <td>{typeLabel(w.type)}<WorkoutDetail workout={w} /></td>
               <td>{w.distanceKm} km</td>
+              <td><PaceTargets workout={w} /></td>
               <td>{zone ? [zone, bpm].filter(Boolean).join(' · ') : '—'}</td>
               <td style={{ color: '#6c757d', fontSize: '.85rem' }}>{w.notes}</td>
             </tr>

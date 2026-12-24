@@ -13,6 +13,7 @@ from app.api.week_detailing import bring_up_to_date, detail_weeks, redo_weeks
 from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import PlanRepository, ProfileRepository
+from app.agent.plan_chat import workout_pace_targets
 from app.hr_zones import profile_zones, target_zone
 from app.models.plan import PlanRebase, PlanResponse, PlanWeek, WorkoutSession
 from app.runs.stored import get_run_source
@@ -56,6 +57,8 @@ def build_plan_response(plan: dict, zones: list[dict] | None = None) -> PlanResp
                 segments=row.get("segments"),
                 strides=bool(row.get("strides")),
                 target_zone=target_zone(row["workout_type"], zones),
+                pace_targets=workout_pace_targets(row["workout_type"], row.get("segments"), plan.get("vdot"))
+                if row["distance_km"] else [],
             )
         )
 

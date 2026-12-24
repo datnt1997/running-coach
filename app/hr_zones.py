@@ -19,8 +19,8 @@ _START_SHARE = (0.49, 0.63, 0.74, 0.84, 0.90)
 _TARGET = {
     "recovery": (1, 1),
     "shakeout": (1, 2),
-    "easy": (2, 2),
-    "long": (2, 2),
+    "easy": (1, 2),  # E is run in Z1-Z2: the zone is a ceiling, not a target to reach
+    "long": (1, 2),
     "marathon_pace": (3, 3),
     "tempo": (4, 4),
     "interval": (5, 5),

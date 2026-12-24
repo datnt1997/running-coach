@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { t } from '../i18n/index.js'
 import { dayLabel, phaseLabel, typeLabel } from '../lib/labels.js'
 import { zoneParts } from '../lib/zones.js'
+import PaceTargets from '../components/PaceTargets.jsx'
 import ZoneHint from '../components/ZoneHint.jsx'
 import WorkoutDetail from '../components/WorkoutDetail.jsx'
 import SkeletonWeek from '../components/SkeletonWeek.jsx'
@@ -156,6 +157,7 @@ export default function PlanView() {
                 <th>{t('table.day')}</th>
                 <th>{t('table.type')}</th>
                 <th className="plan-km">{t('table.distance')}</th>
+                <th>{t('table.pace')}</th>
                 <th>{t('table.hrZone')}</th>
                 <th>{t('table.notes')}</th>
               </tr>
@@ -168,6 +170,7 @@ export default function PlanView() {
                   <td className="plan-day">{dayLabel(w.day)}</td>
                   <td className="plan-type"><span className="plan-type__name">{typeLabel(w.type)}</span><WorkoutDetail workout={w} /></td>
                   <td className="plan-km">{w.distanceKm}<small> km</small></td>
+                  <td className="plan-pace"><PaceTargets workout={w} /></td>
                   <td className="plan-hr">{zone ? <><strong>{zone}</strong>{bpm && <small>{bpm}</small>}</> : '—'}</td>
                   <td className="plan-notes">{w.notes}</td>
                 </tr>
