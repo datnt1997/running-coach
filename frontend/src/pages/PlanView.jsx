@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { t } from '../i18n/index.js'
 import { dayLabel, phaseLabel, typeLabel } from '../lib/labels.js'
-import { targetZoneText } from '../lib/zones.js'
+import { zoneParts } from '../lib/zones.js'
 import ZoneHint from '../components/ZoneHint.jsx'
 import WorkoutDetail from '../components/WorkoutDetail.jsx'
 import SkeletonWeek from '../components/SkeletonWeek.jsx'
@@ -156,21 +156,19 @@ export default function PlanView() {
                 <th>{t('table.day')}</th>
                 <th>{t('table.type')}</th>
                 <th className="plan-km">{t('table.distance')}</th>
-                <th>{t('table.zone')}</th>
                 <th>{t('table.hrZone')}</th>
                 <th>{t('table.notes')}</th>
               </tr>
             </thead>
             <tbody>
               {week.workouts.map((w, i) => {
-                const [hrZone, hrBpm] = (targetZoneText(w.targetZone) ?? '').split(' · ')
+                const { zone, bpm } = zoneParts(w)
                 return (
                 <tr key={i} className={`plan-row plan-row--${w.type}`}>
                   <td className="plan-day">{dayLabel(w.day)}</td>
                   <td className="plan-type"><span className="plan-type__name">{typeLabel(w.type)}</span><WorkoutDetail workout={w} /></td>
                   <td className="plan-km">{w.distanceKm}<small> km</small></td>
-                  <td className="plan-zone">{w.paceZone}</td>
-                  <td className="plan-hr">{hrZone ? <><strong>{hrZone}</strong>{hrBpm && <small>{hrBpm}</small>}</> : '—'}</td>
+                  <td className="plan-hr">{zone ? <><strong>{zone}</strong>{bpm && <small>{bpm}</small>}</> : '—'}</td>
                   <td className="plan-notes">{w.notes}</td>
                 </tr>
                 )

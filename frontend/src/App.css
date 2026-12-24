@@ -1012,7 +1012,6 @@ summary .badge { font-size: .75rem; padding: .1rem .45rem; border-radius: .25rem
 .plan-km { font-size: 1.15rem; font-weight: 700; color: #212529; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .plan-km small { font-size: .75rem; font-weight: 500; color: #6c757d; }
 th.plan-km { font-size: .75rem; font-weight: 600; color: #6c757d; }
-.plan-zone { color: #495057; white-space: nowrap; font-size: .85rem; }
 .plan-hr { white-space: nowrap; font-size: .85rem; color: #495057; }
 .plan-hr small { display: block; color: #6c757d; font-size: .75rem; }
 .plan-notes { color: #6c757d; font-size: .8rem; line-height: 1.5; max-width: 26rem; }
