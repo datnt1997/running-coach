@@ -492,7 +492,8 @@ class PlanRepository:
             await cur.execute(
                 """
                 SELECT id, goal_id, total_weeks, summary, start_date, language, skeleton_vdot,
-                       (SELECT distance FROM user_goals g WHERE g.id = goal_id) AS distance
+                       (SELECT distance FROM user_goals g WHERE g.id = goal_id) AS distance,
+                       (SELECT vdot FROM user_goals g WHERE g.id = goal_id) AS vdot
                 FROM training_plans
                 WHERE id = %s AND runner_id = %s
                 """,
@@ -532,7 +533,8 @@ class PlanRepository:
     async def get_plan_by_goal_id(self, goal_id: UUID) -> dict | None:
         async with self.conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
-                "SELECT id, goal_id, total_weeks, summary, start_date, language, skeleton_vdot FROM training_plans"
+                "SELECT id, goal_id, total_weeks, summary, start_date, language, skeleton_vdot,"
+                " (SELECT vdot FROM user_goals g WHERE g.id = goal_id) AS vdot FROM training_plans"
                 " WHERE goal_id = %s AND runner_id = %s",
                 (goal_id, self.runner_id),
             )

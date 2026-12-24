@@ -147,3 +147,17 @@ def test_the_plan_generation_prompt_asks_for_segments_and_fixes_strides():
     system = build_messages(goal)[0]["content"]
     assert "segments" in system and "Warm-up" in system
     assert "6 x 20 s strides, 50 s recovery" in system
+
+
+async def test_each_workout_carries_the_target_pace_of_its_intensities(client):
+    payload = {
+        "distance": "half_marathon", "targetTime": "1:55:00", "raceDate": (date.today() + timedelta(weeks=16)).isoformat(),
+        "vdot": 40.0, "weeklyKm": 40, "longestRunKm": 18, "weeklyAvailability": week_with_days(4),
+    }
+    _, plan_body = await _submit_and_fetch_plan(client, payload)
+    workouts = [w for week in plan_body["weeks"] if week["detailed"] for w in week["workouts"]]
+    tempo = next(w for w in workouts if w["type"] == "tempo")
+    assert [p["intensity"] for p in tempo["paceTargets"]] == ["E", "T"]
+    assert all(p["pace"].endswith("/km") for p in tempo["paceTargets"])
+    rest = next((w for w in workouts if w["type"] == "rest"), None)
+    assert rest is None or rest["paceTargets"] == []

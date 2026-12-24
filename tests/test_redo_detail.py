@@ -77,7 +77,16 @@ async def _create(client):
 async def _read(client, goal_id):
     resp = await client.get(f"/goal/{goal_id}/plan")
     assert resp.status_code == 200, resp.text
-    return resp.json()
+    return _stored(resp.json())
+
+
+def _stored(plan):
+    """The plan without `paceTargets`: they follow the Goal's VDOT, so a refresh changes them on every week;
+    these tests compare what is stored."""
+    for week in plan["weeks"]:
+        for workout in week["workouts"]:
+            workout.pop("paceTargets", None)
+    return plan
 
 
 async def _refresh(client, goal_id, **body):
@@ -280,7 +289,7 @@ def _pending(plan):
 async def _redo(client, plan_id):
     resp = await client.post(f"/plan/{plan_id}/redo")
     assert resp.status_code == 200, resp.text
-    return resp.json()
+    return _stored(resp.json())
 
 
 async def test_one_refresh_redoes_every_eligible_week(client, ai):

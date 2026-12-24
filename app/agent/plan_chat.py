@@ -238,6 +238,22 @@ def _intensity_paces(vdot: float | None) -> dict[str, str]:
     }
 
 
+def workout_pace_targets(workout_type: str, segments: list[dict] | None, vdot: float | None) -> list[dict]:
+    """The target pace of each intensity a run uses, in running order, as [{intensity, pace}] with the pace
+    as "5:00/km" (E is a range). From the segments, or from the type when the run has none; empty for a rest
+    day or without a VDOT. The app's own figures, the same the Plan chat is given."""
+    paces = _intensity_paces(vdot)
+    if segments:
+        used = [s["intensity"] for s in segments if "intensity" in s]
+    else:
+        used = [_TYPE_INTENSITY.get(workout_type.strip().lower())]
+    seen: list[str] = []
+    for intensity in used:
+        if intensity in paces and intensity not in seen:
+            seen.append(intensity)
+    return [{"intensity": i, "pace": paces[i]} for i in seen]
+
+
 def _paces_lines(vdot: float | None, paces: dict[str, str]) -> list[str]:
     if not paces:
         return ["- TRAINING PACES: unavailable (the Goal has no VDOT); give no pace numbers."]
