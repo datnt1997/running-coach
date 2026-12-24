@@ -3,6 +3,6 @@ export default function PaceTargets({ workout }) {
   const targets = workout.paceTargets || []
   if (targets.length === 0) return '—'
   return targets.map(({ intensity, pace }) => (
-    <div key={intensity} className="pace-target"><strong>{intensity}</strong> {pace}</div>
+    <div key={intensity} className="pace-target"><span className="pace-target__intensity">{intensity}</span> <strong>{pace}</strong></div>
   ))
 }
