@@ -10,6 +10,7 @@ from psycopg import AsyncConnection
 from app.agent.skeleton import week_start
 from app.agent.rebase import adherence_diverged, completed_detailed_weeks, rebase_reasons, rebase_weeks
 from app.db.repositories import GoalRepository, PlanRepository
+from app.api.long_run import proven_long_run_km
 from app.runs.source import RunSource
 
 logger = logging.getLogger(__name__)
@@ -42,7 +43,7 @@ async def _trigger(
                         "planned_km": round(sum(w["weekly_volume_km"] for w in done), 1), "ratio": round(ratio, 3)}}
 
 
-def _fingerprint(plan: dict, goal: dict, fired: dict) -> str:
+def _fingerprint(plan: dict, goal: dict, fired: dict, proven: float | None) -> str:
     """Everything that decides a Rebase's verdict: what fired and the Goal and weeks it is built from. A refused
     Rebase stores it, so a read on the same inputs can skip the lock and the rebuild (the verdict is the same)."""
     inputs = {
@@ -51,7 +52,7 @@ def _fingerprint(plan: dict, goal: dict, fired: dict) -> str:
                  goal["weekly_availability"], goal["recent_peak_weekly_km"]],
         "weeks": [[w["week_number"], w["kind"], w["detailed"], w["weekly_volume_km"], w["long_run_limit_km"]]
                   for w in plan["weeks"]],
-        "start": str(plan["start_date"]),
+        "start": str(plan["start_date"]), "proven_long_run_km": proven,
     }
     return hashlib.sha256(json.dumps(inputs, sort_keys=True, default=str).encode()).hexdigest()
 
@@ -69,8 +70,9 @@ async def rebase_if_diverged(
         fired = await _trigger(db, runner_id, plan, goal, run_source, today) if goal is not None else None
         if fired is None:
             return plan
+        proven = await proven_long_run_km(run_source, today)
         last = await plans.last_rebase(plan["id"])
-        if last and last["status"] == "refused" and last["details"].get("fingerprint") == _fingerprint(plan, goal, fired):
+        if last and last["status"] == "refused" and last["details"].get("fingerprint") == _fingerprint(plan, goal, fired, proven):
             return plan  # refused on these very inputs: the verdict cannot differ, so no lock and no rebuild
         await db.rollback()  # end the read's transaction; decide again under the Plan's lock
         await plans.lock_plan(plan["id"])
@@ -78,7 +80,7 @@ async def rebase_if_diverged(
         goal = await GoalRepository(db, runner_id).get(plan["goal_id"])
         fired = await _trigger(db, runner_id, plan, goal, run_source, today)
         if fired is not None:
-            await _apply(plans, plan, goal, fired)
+            await _apply(plans, plan, goal, fired, proven)
         await db.commit()
         return await plans.get_plan(plan["id"])
     except Exception:
@@ -87,12 +89,12 @@ async def rebase_if_diverged(
         return await plans.get_plan(plan["id"]) or plan
 
 
-async def _apply(plans: PlanRepository, plan: dict, goal: dict, fired: dict) -> None:
+async def _apply(plans: PlanRepository, plan: dict, goal: dict, fired: dict, proven: float | None) -> None:
     new = rebase_weeks(
         distance=goal["distance"], race_date=goal["race_date"], vdot=goal["vdot"],
         weekly_availability=goal["weekly_availability"], weekly_km=fired["weekly_km"],
         longest_run_km=float(goal["longest_run_km"] or 0), weeks=plan["weeks"], plan_start=plan["start_date"],
-        recent_peak_km=goal["recent_peak_weekly_km"],
+        recent_peak_km=goal["recent_peak_weekly_km"], proven_long_run_km=proven,
     )
     old = {w["week_number"]: w for w in plan["weeks"]}
     changed = [
@@ -113,11 +115,11 @@ async def _apply(plans: PlanRepository, plan: dict, goal: dict, fired: dict) -> 
         if last and (last["status"], last["trigger"], last["through_week"], last["details"].get("reasons")) == (
             "refused", fired["trigger"], fired["through_week"], reasons,
         ):
-            await plans.refresh_last_rebase_fingerprint(plan["id"], _fingerprint(plan, goal, fired))
+            await plans.refresh_last_rebase_fingerprint(plan["id"], _fingerprint(plan, goal, fired, proven))
             return
         logger.warning("Rebase of plan %s refused: %s", plan["id"], reasons)
         await plans.log_rebase(plan["id"], fired["trigger"], "refused", fired["through_week"],
-                               {**details, "reasons": reasons, "fingerprint": _fingerprint(plan, goal, fired)})
+                               {**details, "reasons": reasons, "fingerprint": _fingerprint(plan, goal, fired, proven)})
         return
     await plans.apply_rebase(plan["id"], goal["vdot"], [(w.week_number, w.weekly_volume_km, w.long_run_limit_km) for w in changed])
     if changed:

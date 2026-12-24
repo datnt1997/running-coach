@@ -10,7 +10,7 @@ from tests.availability import week_with_days
 TODAY = date(2026, 1, 5)
 
 
-def skeleton(weeks_to_race=16, distance="half_marathon", weekly_km=30, longest=12, vdot=45.0, availability=None, recent_peak=None):
+def skeleton(weeks_to_race=16, distance="half_marathon", weekly_km=30, longest=12, vdot=45.0, availability=None, recent_peak=None, proven=None):
     return build_skeleton(
         distance=distance,
         race_date=TODAY + timedelta(weeks=weeks_to_race),
@@ -20,6 +20,7 @@ def skeleton(weeks_to_race=16, distance="half_marathon", weekly_km=30, longest=1
         longest_run_km=longest,
         today=TODAY,
         recent_peak_km=recent_peak,
+        proven_long_run_km=proven,
     )
 
 
@@ -109,10 +110,11 @@ def test_volume_stays_within_what_weekly_availability_can_hold():
         if d["slots"]:
             d["maxKm"] = 8
     rows = skeleton(20, weekly_km=15, longest=8, availability=avail)
-    assert max(r.weekly_volume_km for r in rows) <= 24
+    # the race week holds the race itself on top of the runs around it, so it is not counted here
+    assert max(r.weekly_volume_km for r in rows if r.kind != "race") <= 24
     # a runner already above what the days hold is not pushed higher
     rows = skeleton(10, weekly_km=40, longest=15, availability=avail)
-    assert max(r.weekly_volume_km for r in rows) <= 24
+    assert max(r.weekly_volume_km for r in rows if r.kind != "race") <= 24
 
 
 def test_long_run_limit_uses_the_shared_rule_and_phases_advance():
@@ -155,6 +157,12 @@ def test_volume_never_exceeds_what_the_days_and_the_long_run_limit_hold():
         held = sum(min(d["maxKm"] or 99, limit) for d in AVAILABILITY_3KM_DAYS)
         assert held + 0.1 >= r.weekly_volume_km
     assert rows[0].weekly_volume_km < 55  # 12 km on the short days + 3 runs at 25% cannot hold 55
+
+
+def test_a_runner_who_has_run_21_km_keeps_a_long_run_that_holds_the_full_week():
+    rows = skeleton(6, vdot=40.2, weekly_km=55, longest=21, availability=AVAILABILITY_3KM_DAYS, proven=21)
+    assert rows[0].weekly_volume_km == 55  # a 19 km long run (35% of 55) plus the short days holds it
+    assert rows[0].long_run_limit_km > long_run_limit_km(55, long_run_pace_sec_per_km(40.2), "half_marathon")
 
 
 def test_a_runner_at_48_km_on_5_days_skips_phase_one_and_phase_one_is_shortest_otherwise():

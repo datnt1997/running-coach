@@ -84,6 +84,9 @@ QUALITY_TYPES = {
 }
 LONG_RUN_SHARE_SMALL_WEEK = 0.30  # weeks under 64 km
 LONG_RUN_SHARE = 0.25
+# A runner whose longest recent run is already this long may run it again, up to this share of the week (and
+# still within the minutes cap). Our choice, not Daniels': his shares assume far larger weeks than a busy runner has.
+LONG_RUN_SHARE_EXPERIENCED = 0.35
 SMALL_WEEK_KM = 64
 LONG_RUN_MAX_MINUTES = 150
 # Daniels' half marathon plan (chapter 13): under 25% of any week, or under 120 minutes.
@@ -235,13 +238,20 @@ def long_run_pace_sec_per_km(vdot) -> int | None:
     return training_paces(float(vdot))["easy_fast"] + LONG_RUN_PACE_OFFSET_SEC if vdot else None
 
 
-def long_run_limit_km(week_km: float, long_run_pace_sec_per_km: int | None, distance: str | None = None) -> float:
+def long_run_limit_km(
+    week_km: float, long_run_pace_sec_per_km: int | None, distance: str | None = None,
+    proven_longest_km: float | None = None,
+) -> float:
     """The Long run limit. Half marathon: 25% of the week or 120 minutes at the long run pace. Otherwise 30% of
-    the week under 64 km, else 25%, or 150 minutes."""
+    the week under 64 km, else 25%, or 150 minutes. A runner whose longest recent run (`proven_longest_km`, read
+    from their stored runs, see app/agent/long_run.py) is longer than that share may run it again, up to LONG_RUN_SHARE_EXPERIENCED of the week; the minutes cap
+    always holds."""
     half = distance == "half_marathon"
     share = LONG_RUN_SHARE_SMALL_WEEK if week_km < SMALL_WEEK_KM and not half else LONG_RUN_SHARE
     minutes = HALF_LONG_RUN_MAX_MINUTES if half else LONG_RUN_MAX_MINUTES
     limit = share * week_km
+    if proven_longest_km:
+        limit = max(limit, min(float(proven_longest_km), LONG_RUN_SHARE_EXPERIENCED * week_km))
     if long_run_pace_sec_per_km:
         limit = min(limit, minutes * 60 / long_run_pace_sec_per_km)
     return round(limit, 1)

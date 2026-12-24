@@ -5,6 +5,8 @@ from uuid import UUID
 
 from psycopg import AsyncConnection
 
+from app.agent.long_run import clamp_week_limits
+from app.api.long_run import proven_long_run_km, with_current_limits
 from app.agent.validation import long_run_limit_km, long_run_pace_sec_per_km
 from app.agent.week_detail import (
     build_detail_messages, due_weeks, parse_week_details, redo_batch, redo_eligible,
@@ -39,6 +41,8 @@ async def _generate_details(
     for w in weeks:  # a backfilled week has no stored Long run limit: the formula on its volume holds
         if w["long_run_limit_km"] is None:
             w["long_run_limit_km"] = long_run_limit_km(w["weekly_volume_km"], long_run_pace_sec_per_km(goal.vdot), goal.distance)
+    # held to what the Runner's runs prove today, so a Runner on a break is not given the raised limit
+    weeks = clamp_week_limits(weeks, goal.distance, goal.vdot, await proven_long_run_km(run_source, today))
 
     response = await ai_client.generate(
         build_detail_messages(goal, weeks, plan["start_date"], today, profile, activities, messages, facts),
@@ -164,4 +168,5 @@ async def bring_up_to_date(
     refresh asked for. Returns the Plan as it is now."""
     plan = await rebase_if_diverged(db, runner_id, plan, run_source, today)
     plan = await detail_due_weeks(db, runner_id, plan, ai_client, run_source, today)
-    return await redo_weeks(db, runner_id, plan, ai_client, run_source, today)
+    plan = await redo_weeks(db, runner_id, plan, ai_client, run_source, today)
+    return await with_current_limits(db, runner_id, plan, run_source, today)

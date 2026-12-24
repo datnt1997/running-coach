@@ -5,6 +5,8 @@ once, let `_rule_inputs()` read it, and compare: a wrong case, or a change to wh
 fails here instead of silently showing the model a state the app never would.
 """
 
+from datetime import date
+
 import pytest
 from psycopg.types.json import Jsonb
 
@@ -63,7 +65,7 @@ async def _seed(conn, runner_id, case) -> tuple[dict, dict]:
 async def test_a_case_is_what_the_app_reads_from_its_rows(db_pool, runner_id, case):
     async with get_pool().connection() as conn:
         plan, goal = await _seed(conn, runner_id, case)
-        inputs = await _rule_inputs(conn, runner_id, plan, goal)
+        inputs = await _rule_inputs(conn, runner_id, plan, goal, date.today())
     s = case["state"]
     for key in ("start_date", "total_weeks", "current", "locked_days", "weekly_volumes", "override_weeks_used",
                 "long_run_pace_sec_per_km"):

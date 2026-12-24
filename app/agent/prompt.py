@@ -59,7 +59,9 @@ invent paces. Do not prescribe repetition (R) work.
 - Per-session limits, scaled to that week's total distance:
   - Long run (L): half marathon: under 25% of the week or 120 minutes, whichever \
 comes first. Marathon: at most 30% of the week if the week is under 64 km; \
-otherwise under 25% of the week or 150 minutes, whichever comes first.
+otherwise under 25% of the week or 150 minutes, whichever comes first. A runner \
+whose longest recent run is longer than that share may run it again, up to 35% of the week, \
+within the minutes cap; the week lines give the limit to use.
   - Threshold (T): at most 10% of the week.
   - Interval (I): at most 8% of the week and never more than 10 km in a \
 session, and no more than two I sessions in any week.
