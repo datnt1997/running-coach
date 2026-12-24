@@ -1006,15 +1006,16 @@ summary .badge { font-size: .75rem; padding: .1rem .45rem; border-radius: .25rem
 .plan-table th { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6c757d; }
 .plan-table td { vertical-align: top; padding: .7rem .75rem; }
 .plan-row td:first-child { border-left: 4px solid transparent; }
-.plan-day { font-weight: 700; color: #212529; white-space: nowrap; }
+.plan-day { font-weight: 500; color: #495057; white-space: nowrap; }
 .plan-type__name { display: block; font-size: 1rem; font-weight: 700; color: #212529; }
 .plan-type .workout-detail { margin-top: .15rem; line-height: 1.4; }
 .plan-km { font-size: 1.15rem; font-weight: 700; color: #212529; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .plan-km small { font-size: .75rem; font-weight: 500; color: #6c757d; }
 th.plan-km { font-size: .75rem; font-weight: 600; color: #6c757d; }
-.plan-pace { white-space: nowrap; font-size: .85rem; color: #495057; }
+.plan-pace { white-space: nowrap; font-size: .9rem; font-weight: 500; color: #212529; }
 .pace-target__intensity { color: #6c757d; font-size: .75rem; margin-right: .15rem; }
 .plan-hr { white-space: nowrap; font-size: .85rem; color: #495057; }
+.plan-hr strong { font-weight: 400; }
 .plan-hr small { display: block; color: #6c757d; font-size: .75rem; }
 .plan-notes { color: #6c757d; font-size: .8rem; line-height: 1.5; max-width: 26rem; }
 .plan-row--easy td:first-child, .plan-row--recovery td:first-child, .plan-row--shakeout td:first-child { border-left-color: #a3cfbb; }
