@@ -568,6 +568,14 @@ class PlanRepository:
             row = await cur.fetchone()
             return row[0] if row else None
 
+    async def get_start_date(self, plan_id: UUID) -> date | None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "SELECT start_date FROM training_plans WHERE id = %s AND runner_id = %s", (plan_id, self.runner_id)
+            )
+            row = await cur.fetchone()
+            return row[0] if row else None
+
     async def get_workouts_for_date(
         self, plan_id: UUID, activity_date: date
     ) -> list[PlannedWorkout]:
@@ -709,6 +717,13 @@ class ActivityAnalysisRepository:
             )
             row = await cur.fetchone()
             return row[0]
+
+    async def delete_for_run(self, run_id: int) -> None:
+        """Drop the run's analysis so it can be made again (#110)."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "DELETE FROM activity_analyses WHERE run_id = %s AND runner_id = %s", (run_id, self.runner_id)
+            )
 
     async def by_run_ids(self, run_ids: list[int]) -> dict[int, dict]:
         """Analyses of these stored runs, keyed by run id, with the matched workout's type."""

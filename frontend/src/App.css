@@ -979,6 +979,14 @@ tr:hover td { background: #f8f9fa; }
 .run-list__table td:nth-child(-n+2) { white-space: nowrap; }
 .run-list__table th { color: #6b7280; font-weight: 600; font-size: .875rem; }
 .run-list__msg { margin: .5rem 0; color: #15803d; }
+.run-list__muted { color: #9ca3af; }
+/* A secondary action in a table cell: `button.` outranks the global filled button style. */
+button.run-list__analyse {
+  background: #fff; color: #0d6efd; border: 1px solid #b6d4fe;
+  padding: .15rem .6rem; font-size: .8rem; font-weight: 500; border-radius: .4rem;
+}
+button.run-list__analyse:hover:not(:disabled) { background: #eff6ff; }
+button.run-list__analyse:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(13,110,253,.25); }
 
 /* ── Skeleton (not yet planned) weeks ── */
 details.week-skeleton { border-style: dashed; background: #f8f9fa; opacity: .85; }
