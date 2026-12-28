@@ -112,6 +112,11 @@ Built (see Request flow, Lazy week detailing, Rebase). The design: a Python-buil
 - One-off override: `override` names one day whose availability limits may be broken; it is shown with the limits it breaks, logged on the edit, and allowed once per Plan week. It never excuses the other rules and never changes Weekly availability.
 - Tests: `tests/test_plan_edits.py`; `FakePlanEditAIClient` (conftest, fixture `plan_edit_ai`) returns the scripted proposal.
 
+### Plan tables: pace and heart-rate zone
+
+- `GET /plan/{id}` and `GET /goal/{id}/plan` give each run `paceTargets` (`workout_pace_targets` in `app/agent/plan_chat.py`): the target pace of each intensity the run's segments use (or its type's, without segments), from the Goal's VDOT, the same figures the Plan chat gets; empty for a rest day or without a VDOT. The SPA's Pace column shows them (`components/PaceTargets.jsx`).
+- One zone column, "Vùng nhịp tim" (`zoneParts` in `lib/zones.js`): the heart-rate target's zone and bpm, or the plan's own zone for a run when the profile has no zones. Easy and long runs target Z1-Z2 (`hr_zones._TARGET`): E is run in Z1-Z2, so Z2 alone read as too low for a relaxed run.
+
 ### Long run limit follows the runs (#115, `app/agent/long_run.py`, `app/api/long_run.py`)
 
 - `long_run_limit_km(week_km, pace, distance, proven_longest_km)`: the Daniels share (25% half marathon, 30% under 64 km otherwise) or the minutes cap; a Runner whose runs prove a longer long run may run it again, up to 35% of the week (`LONG_RUN_SHARE_EXPERIENCED`, our choice), still within the minutes cap.

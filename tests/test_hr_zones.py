@@ -38,9 +38,9 @@ def test_missing_values_are_named():
 
 def test_target_zone_by_workout_type():
     zones = heart_rate_zones(190, 50)
-    assert target_zone("easy", zones) == {"minZone": 2, "maxZone": 2, "min": 138, "max": 153}
+    assert target_zone("easy", zones) == {"minZone": 1, "maxZone": 2, "min": 119, "max": 153}
     assert target_zone("recovery", zones) == {"minZone": 1, "maxZone": 1, "min": 119, "max": 137}
-    assert target_zone("long", zones)["minZone"] == 2
+    assert (target_zone("long", zones)["minZone"], target_zone("long", zones)["maxZone"]) == (1, 2)
     assert target_zone("marathon_pace", zones)["minZone"] == 3
     assert target_zone("tempo", zones)["minZone"] == 4
     assert target_zone("interval", zones) == {"minZone": 5, "maxZone": 5, "min": 176, "max": 190}
@@ -82,3 +82,21 @@ def test_lactate_threshold_does_not_change_zones_or_missing():
     with_lthr = {**base, "lactate_threshold_hr": 171}
     assert profile_zones(with_lthr) == profile_zones(base)
     assert missing_for_zones({"lactate_threshold_hr": 171}) == ["max_hr", "resting_hr"]
+
+
+def test_pace_targets_follow_the_segments_then_the_type():
+    from app.agent.plan_chat import workout_pace_targets
+
+    cruise = [{"intensity": "E", "km": 2}, {"intensity": "T", "km": 1.6}, {"rest_s": 60}, {"intensity": "T", "km": 1.6}]
+    assert workout_pace_targets("tempo", cruise, 41) == [
+        {"intensity": "E", "pace": "5:48-6:31/km"}, {"intensity": "T", "pace": "5:00/km"},
+    ]
+    assert workout_pace_targets("easy", None, 41) == [{"intensity": "E", "pace": "5:48-6:31/km"}]
+    assert workout_pace_targets("interval", None, 41) == [{"intensity": "I", "pace": "4:36/km"}]
+
+
+def test_no_pace_targets_without_a_vdot_or_for_a_rest_day():
+    from app.agent.plan_chat import workout_pace_targets
+
+    assert workout_pace_targets("easy", None, None) == []
+    assert workout_pace_targets("rest", None, 41) == []

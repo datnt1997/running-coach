@@ -290,7 +290,7 @@ async def test_prompt_lists_recent_activities_with_match_adherence_and_hr_vs_tar
     assert "RECENT ACTIVITIES" in system
     assert "8.2 km" in system and "matched to easy 8.0 km" in system
     assert "too high" in system and "on target" in system
-    assert "average heart rate 151 bpm" in system and "target Z2" in system and "bpm)" in system
+    assert "average heart rate 151 bpm" in system and "target Z1-Z2" in system and "bpm)" in system
 
 
 async def test_missing_heart_rate_and_unmatched_activity_are_stated(client, chat_ai, seeded_plan, runner_id):
@@ -394,7 +394,7 @@ async def test_an_unmatched_run_carries_the_plan_workout_and_zone_for_analysis(c
     await _say(client, "Phân tích buổi chạy hôm nay")
     system = _prompt_text(chat_ai.calls[-1], "system")
     assert "unmatched" in system
-    assert "Plan that day: easy" in system and "target Z2" in system
+    assert "Plan that day: easy" in system and "target Z1-Z2" in system
     assert "average heart rate falls in Z" in system
     assert "Analyse any run the runner asks about, matched or not" in system
 
@@ -465,7 +465,7 @@ async def test_a_workout_lists_its_pace_zone_and_heart_rate_target(client, chat_
     line = _workout_line(await _plan_prompt(client, chat_ai), "easy")
     assert "8.0 km" in line
     assert "pace zone Z2" in line
-    assert "HR target Z2 (138-153 bpm)" in line
+    assert "HR target Z1-Z2 (119-153 bpm)" in line
 
 
 async def test_each_segment_and_run_carries_its_target_pace(client, chat_ai, seeded_plan):
@@ -504,7 +504,7 @@ async def test_the_prompt_says_which_of_the_two_heart_rate_zones_to_follow(clien
     await _say(client, "Hôm nay chạy gì?")
     system = _prompt_text(chat_ai.calls[-1], "system")
     line = _workout_line(system, "easy")
-    assert "pace zone Z3" in line and "HR target Z2 (138-153 bpm)" in line
+    assert "pace zone Z3" in line and "HR target Z1-Z2 (119-153 bpm)" in line
     assert "'pace zone' is the heart-rate zone label saved with the workout in the Plan, not a pace" in system
     assert "'HR target' is the heart-rate zone for that workout type, the one the app judges Adherence against" in system
     assert "when the two differ, tell the runner to follow the HR target" in system

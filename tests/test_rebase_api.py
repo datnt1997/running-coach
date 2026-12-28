@@ -51,7 +51,11 @@ def _volumes(plan):
 
 
 def _days(plan):
-    return {w["weekNumber"]: w["workouts"] for w in plan["weeks"] if w["detailed"]}
+    # paceTargets follow the Goal's VDOT, so a refresh changes them; the stored days are what is compared
+    return {
+        w["weekNumber"]: [{k: v for k, v in d.items() if k != "paceTargets"} for d in w["workouts"]]
+        for w in plan["weeks"] if w["detailed"]
+    }
 
 
 async def test_a_vdot_refresh_rebases_only_the_skeleton_only_weeks(client, ai):

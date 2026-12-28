@@ -32,6 +32,8 @@ class WorkoutSession(BaseModel):
     # Heart-rate target {minZone, maxZone, min, max}; None when the runner's profile
     # has no zones or the workout type has no heart-rate target.
     target_zone: dict | None = None
+    # Target pace of each intensity the run uses, as [{intensity, pace}] from the Goal's VDOT; empty for a rest day.
+    pace_targets: list[dict] = []
 
 
 class PlanWeek(BaseModel):

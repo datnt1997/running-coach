@@ -159,6 +159,7 @@ export default {
   'table.type': 'Loại',
   'table.distance': 'Quãng đường',
   'table.zone': 'Vùng',
+  'table.pace': 'Pace',
   'table.notes': 'Ghi chú',
   'workout.strides': 'Strides: {reps} × {seconds} giây, nghỉ {recovery} giây',
 
