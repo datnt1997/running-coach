@@ -7,7 +7,9 @@ description: Launch and drive the Running Coach web app (FastAPI + React SPA at 
 
 Surface: the React SPA at `http://127.0.0.1:8010/app` (UI text is Vietnamese by default, `APP_LANGUAGE=vi`) plus the JSON API behind it. The Garmin pull needs a real key and is out of scope here.
 
-Everything runs isolated from the dev stack (dev DB :5433, dev server :8000, test DB :5434): Postgres container `running-coach-verify-db` on :5441 (tmpfs, empty each run) and the app on :8010. Only the `AIClient` is faked (`scripts/verify_app.py`), so no Anthropic cost and plans are deterministic: 12 weeks, summary `VERIFY-FAKE-PLAN 12 weeks`, workouts Mon/Wed/Sat with notes `VERIFY ...`. The fake chat asks one race-time question, then returns signals (male, 30, 10K 52:00, 40 km/week, 18 km longest). Real prompt quality is NOT verified here.
+Everything runs isolated from the dev stack (dev DB :5433, dev server :8000, test DB :5434): Postgres container `running-coach-verify-db` on :5441 (tmpfs, empty each run) and the app on :8010. Only the `AIClient` is faked (`scripts/verify_app.py`, every AI dependency), and `launch.sh` blanks the real AI and Garmin keys and the per-role provider settings, so no real model is ever called. The fake details whatever weeks the app asks for from their Weekly volume (summary `VERIFY-FAKE-PLAN`, runs Mon/Wed/Fri/Sat with notes `VERIFY ...`); the number of weeks and the phases come from the real skeleton and the race date. Plan chat answers `VERIFY chat reply` and never proposes an edit. The fitness chat asks one race-time question, then returns signals (10K 52:00, 40 km/week, 18 km longest). Real prompt quality is NOT verified here.
+
+Sign-in is faked: open `http://127.0.0.1:8010/verify/sign-in` once per browser; it sets the session cookie for `verify@example.com` and redirects to `/app`. With `curl`, use `-c`/`-b` a cookie jar against the same URL. No `.env` is needed.
 
 Scripts are in `.claude/skills/verify-running-coach/scripts/`; run from the repo root.
 
