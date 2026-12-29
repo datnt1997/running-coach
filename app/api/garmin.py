@@ -8,9 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from psycopg import AsyncConnection
 
 from app import config
-from app.ai.client import AIClient
-from app.ai.factory import get_ai_client_dep
-from app.api.ingest import IngestResult, analyse_waiting, ingest_run
+from app.api.ingest import IngestResult, ingest_run, match_waiting
 from app.auth import normalize_email, require_runner, require_session
 from app.db.connection import get_db
 from app.db.repositories import GarminSyncRepository
@@ -22,7 +20,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-SYNC_DAYS = 28  # how far back a pull looks, so the first one does not analyse years of history
+SYNC_DAYS = 28  # how far back a pull looks, so the first one does not take in years of history
 SYNC_MAX_NEW = 10  # activities taken in per call; the SPA calls again while any remain
 SYNC_INTERVAL_SECONDS = 5 * 60
 RETRY_SECONDS = {"rate_limited": 30 * 60}  # other outcomes wait SYNC_INTERVAL_SECONDS
@@ -58,10 +56,10 @@ async def status(
 
 
 async def _take_in(
-    db: AsyncConnection, runner_id: UUID, garmin: GarminClient, activity_id: int, tz: tzinfo, ai_client: AIClient
+    db: AsyncConnection, runner_id: UUID, garmin: GarminClient, activity_id: int, tz: tzinfo
 ) -> IngestResult:
     data = await garmin.download(activity_id)
-    return await ingest_run(db, runner_id, await asyncio.to_thread(parse_run_file, data, tz), ai_client)
+    return await ingest_run(db, runner_id, await asyncio.to_thread(parse_run_file, data, tz))
 
 
 @router.post("/garmin/sync")
@@ -70,7 +68,6 @@ async def sync(
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
     garmin: GarminClient | None = Depends(owner_garmin),
-    ai_client: AIClient = Depends(get_ai_client_dep),
     today: date = Depends(runner_today),
 ) -> dict:
     repo = GarminSyncRepository(db, runner_id)
@@ -88,7 +85,7 @@ async def sync(
             remaining = max(len(untried) - SYNC_MAX_NEW, 0)
             for activity_id in (untried + failed)[:SYNC_MAX_NEW]:
                 try:
-                    result = await _take_in(db, runner_id, garmin, activity_id, runner_timezone(request), ai_client)
+                    result = await _take_in(db, runner_id, garmin, activity_id, runner_timezone(request))
                 except GarminError as exc:
                     if exc.code != "unavailable":
                         raise
@@ -101,7 +98,7 @@ async def sync(
                     await repo.take(activity_id)
                     await db.commit()
                     continue
-                except Exception:  # not taken, so a later pull downloads and analyses it
+                except Exception:  # not taken, so a later pull downloads it again
                     logger.exception("Could not take in Garmin activity %s", activity_id)
                     await db.rollback()
                     await repo.fail(activity_id)
@@ -116,8 +113,8 @@ async def sync(
             error = exc.code
             remaining = 0  # the rest wait like the pull itself
         await db.commit()
-        # Runs taken in before there was a Plan are not downloaded again, only analysed.
-        matched += await analyse_waiting(db, runner_id, ai_client)
+        # Runs taken in before there was a Plan are not downloaded again, only matched.
+        matched += await match_waiting(db, runner_id)
         # the rest may follow at once
         await repo.finish(error, 0 if remaining else RETRY_SECONDS.get(error, SYNC_INTERVAL_SECONDS))
     answer = await _status(repo, garmin)

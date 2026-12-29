@@ -3,9 +3,8 @@ from datetime import datetime, timezone
 
 from app.ai.client import AIResponse
 from app.ai.factory import get_ai_client_dep
-from app.db.connection import get_pool
 from app.main import app
-from tests.conftest import FakeAnalysisAIClient, upload_todays_run  # noqa: F401
+from tests.conftest import FakeAnalysisAIClient, analyse_only_run, upload_todays_run
 from tests.fit_files import fit_file
 
 
@@ -13,27 +12,33 @@ async def _runs(client):
     return (await client.get("/runs")).json()["runs"]
 
 
-async def _drop_analysis(run_id):
-    async with get_pool().connection() as conn:
-        await conn.execute("DELETE FROM activity_analyses WHERE run_id = %s", (run_id,))
-        await conn.commit()
-
-
 async def _store_unanalysed_run(client):
     await upload_todays_run(client)
     (run,) = await _runs(client)
-    await _drop_analysis(run["id"])
     return run["id"]
 
 
-async def test_a_run_without_analysis_is_offered_the_button_and_analysed_once(analysing_client, seeded_plan):
+class _Counting(FakeAnalysisAIClient):
+    calls = 0
+
+    async def generate(self, messages, tools=None, response_format=None):
+        self.calls += 1
+        return await super().generate(messages, tools, response_format)
+
+
+async def test_an_arrived_run_shows_its_match_and_is_analysed_on_request_with_one_call(analysing_client, seeded_plan):
+    ai = _Counting()
+    app.dependency_overrides[get_ai_client_dep] = lambda: ai
     run_id = await _store_unanalysed_run(analysing_client)
     (run,) = await _runs(analysing_client)
-    assert run["canAnalyse"] is True and run["match"] is None
+    assert run["canAnalyse"] is True and run["match"]["workoutType"] == "easy"
+    assert [run["match"][k] for k in ("paceAdherence", "hrAdherence", "loadAdherence")] == [None, None, None]
+    assert ai.calls == 0
 
     resp = await analysing_client.post(f"/runs/{run_id}/analyse")
     assert resp.status_code == 200, resp.text
     assert resp.json()["match"]["paceAdherence"] == "on_target"
+    assert ai.calls == 1
 
     (run,) = await _runs(analysing_client)
     assert run["canAnalyse"] is False and run["match"] is not None
@@ -43,6 +48,7 @@ async def test_a_run_without_analysis_is_offered_the_button_and_analysed_once(an
 
 async def test_an_already_analysed_run_has_no_button(analysing_client, seeded_plan):
     await upload_todays_run(analysing_client)
+    await analyse_only_run(analysing_client)
     (run,) = await _runs(analysing_client)
     assert run["match"] is not None and run["canAnalyse"] is False and run["analyseBlock"] is None
 
@@ -86,7 +92,7 @@ async def test_a_failed_analysis_leaves_the_run_unchanged_and_can_be_tried_again
         resp = await analysing_client.post(f"/runs/{run_id}/analyse")
         assert (resp.status_code, resp.json()["detail"]) == (502, "analysis_failed")
         (run,) = await _runs(analysing_client)
-        assert run["match"] is None and run["canAnalyse"] is True
+        assert run["match"]["paceAdherence"] is None and run["canAnalyse"] is True
 
     app.dependency_overrides[get_ai_client_dep] = lambda: FakeAnalysisAIClient()
     assert (await analysing_client.post(f"/runs/{run_id}/analyse")).status_code == 200

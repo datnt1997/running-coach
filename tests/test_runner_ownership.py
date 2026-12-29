@@ -8,7 +8,7 @@ from httpx import ASGITransport
 from app.db.connection import get_pool
 from app.main import app
 from tests.availability import week_with_days
-from tests.conftest import _seed_plan, make_runner, sign_in, upload_todays_run
+from tests.conftest import _seed_plan, analyse_only_run, make_runner, sign_in, upload_todays_run
 
 FRIEND = "friend@example.com"
 
@@ -65,6 +65,7 @@ async def test_activities_and_summaries_are_invisible_to_another_runner(
     analysing_client, friend_client, seeded_plan, weekly_summary_on
 ):
     await upload_todays_run(analysing_client)
+    await analyse_only_run(analysing_client)
 
     assert len((await analysing_client.get("/activities")).json()["activities"]) == 1
     assert (await analysing_client.get("/weekly-summary")).status_code == 200
@@ -80,6 +81,7 @@ async def test_a_run_is_matched_and_summarised_for_its_own_runner_only(
     await _seed_plan(friend_id)
 
     await upload_todays_run(friend_client)
+    await analyse_only_run(friend_client)
 
     assert await _count("activity_analyses", friend_id) == 1
     assert await _count("weekly_summaries", friend_id) == 1
