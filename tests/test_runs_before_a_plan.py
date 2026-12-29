@@ -1,4 +1,4 @@
-"""Runs received before a Plan exists are analysed once one does, from what is stored."""
+"""Runs received before a Plan exists are matched once one does, without an AI call (#125)."""
 from datetime import date, datetime, time, timedelta, timezone
 
 import pytest
@@ -26,7 +26,18 @@ async def _runs(client) -> list[dict]:
     return (await client.get("/runs")).json()["runs"]
 
 
-async def test_creating_a_plan_analyses_the_runs_already_stored(analysing_client):
+class _RecordingTools(FakeAnalysisAIClient):
+    def __init__(self):
+        self.tools: list[str] = []
+
+    async def generate(self, messages, tools=None, response_format=None):
+        self.tools += [t["name"] for t in tools or []] or ["text"]
+        return await super().generate(messages, tools, response_format)
+
+
+async def test_creating_a_plan_matches_the_runs_already_stored_without_analysing_them(analysing_client):
+    ai = _RecordingTools()
+    app.dependency_overrides[get_ai_client_dep] = lambda: ai
     await upload_todays_run(analysing_client)
     assert (await analysing_client.get("/activities")).json()["activities"] == []
 
@@ -37,11 +48,13 @@ async def test_creating_a_plan_analyses_the_runs_already_stored(analysing_client
     })
 
     assert created.status_code == 202, created.text
-    (analysed,) = (await analysing_client.get("/activities")).json()["activities"]
-    assert analysed["date"] == date.today().isoformat()
+    (stored,) = (await analysing_client.get("/activities")).json()["activities"]
+    assert stored["date"] == date.today().isoformat()
+    assert stored["analysisStatus"] != "complete"
+    assert ai.tools == ["detail_plan_weeks"]  # the Plan itself, nothing for the run
 
 
-async def test_a_pulled_run_is_analysed_once_a_plan_exists_without_downloading_it_again(
+async def test_a_pulled_run_is_matched_once_a_plan_exists_without_downloading_it_again(
     analysing_client, runner_id
 ):
     garmin = use_garmin(FakeGarminClient({101: _todays_zip()}))
@@ -54,22 +67,4 @@ async def test_a_pulled_run_is_analysed_once_a_plan_exists_without_downloading_i
     assert (answer["matched"], again["matched"]) == (1, 0)
     assert garmin.downloads == [101]
     (run,) = await _runs(analysing_client)
-    assert run["match"]["loadAdherence"] == "on_target"
-
-
-async def test_a_stored_run_whose_analysis_failed_is_tried_again_by_a_later_pull(analysing_client, runner_id):
-    class Down:
-        async def generate(self, *args, **kwargs):
-            raise RuntimeError("model down")
-
-    use_garmin(FakeGarminClient({101: _todays_zip()}))
-    await analysing_client.post("/garmin/sync")
-    await _seed_plan(runner_id)
-
-    app.dependency_overrides[get_ai_client_dep] = Down
-    failed = await analysing_client.post("/garmin/sync")
-    app.dependency_overrides[get_ai_client_dep] = lambda: FakeAnalysisAIClient()
-    retried = (await analysing_client.post("/garmin/sync")).json()
-
-    assert failed.status_code == 200, failed.text
-    assert retried["matched"] == 1
+    assert run["match"]["workoutType"] == "easy" and run["match"]["loadAdherence"] is None

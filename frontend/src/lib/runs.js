@@ -9,7 +9,6 @@ const ERRORS = {
   zip_without_one_fit: t('runs.error.zip_without_one_fit'),
   not_a_run: t('runs.error.not_a_run'),
   no_distance: t('runs.error.no_distance'),
-  analysis_failed: t('runs.error.analysis_failed'),
 }
 
 // Why the server refused to analyse a stored run; each maps to the i18n key `runs.analyseError.<code>`.
@@ -47,7 +46,7 @@ export async function uploadRunFile(file) {
       body: file,
     })
     const body = await res.json().catch(() => ({}))
-    if (res.ok || body.detail === 'analysis_failed') listeners.forEach(listener => listener())
+    if (res.ok) listeners.forEach(listener => listener())
     if (!res.ok) return refused(ERRORS[body.detail] ?? t('runs.error.failed'))
     if (body.matched) return taken(t('runs.uploadedMatched'))
     if (!body.duplicate) return taken(t('runs.uploaded'))

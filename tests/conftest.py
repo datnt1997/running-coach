@@ -377,6 +377,14 @@ async def upload_todays_run(client) -> httpx.Response:
     return resp
 
 
+async def analyse_only_run(client) -> httpx.Response:
+    """Ask for the analysis of the Runner's one stored run ("Phân tích")."""
+    (run,) = (await client.get("/runs")).json()["runs"]
+    resp = await client.post(f"/runs/{run['id']}/analyse")
+    assert resp.status_code == 200, resp.text
+    return resp
+
+
 async def make_runner(email: str):
     """Insert (or find) the Runner with this email and return their id."""
     from app.db.connection import get_pool

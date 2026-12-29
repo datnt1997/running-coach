@@ -15,7 +15,7 @@ from app.ai.factory import get_ai_client_dep
 from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import GoalRepository, PlanRepository, ProfileRepository
-from app.api.ingest import analyse_waiting
+from app.api.ingest import match_waiting
 from app.api.plans import build_plan_response
 from app.api.rebase import VDOT_EPSILON, rebase_if_diverged
 from app.api.long_run import proven_long_run_km
@@ -99,7 +99,7 @@ async def _generate_plan_background(
                     await plan_repo.mark_detailed(plan_id, week.week_number)
             await GoalRepository(conn, runner_id).update_status(goal_id, "ready")
             await conn.commit()
-            await analyse_waiting(conn, runner_id, ai_client)
+            await match_waiting(conn, runner_id)
         except PlanGenerationError as exc:
             logger.error("Plan generation failed for goal %s: %s", goal_id, exc)
             try:

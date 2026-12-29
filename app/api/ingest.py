@@ -30,23 +30,21 @@ class IngestResult:
     added: bool = False  # the run was already stored and this call gave it data it lacked
 
 
-async def ingest_run(
-    conn: AsyncConnection, runner_id: UUID, parsed: ParsedRun, ai_client: AIClient
-) -> IngestResult:
-    """Store a run, match and analyse it, and write its week's summary. Commits.
+async def ingest_run(conn: AsyncConnection, runner_id: UUID, parsed: ParsedRun) -> IngestResult:
+    """Store a run and its Match. Commits. No AI call: the Runner asks for the analysis.
 
-    A run is stored once and analysed once. It is committed before the analysis, so when the
-    analysis fails (this raises) receiving the run again analyses it. Without a Plan the run is
-    only stored: `analyse_waiting` analyses it once there is one.
+    A run is stored once and matched once. It is committed before the Match, so when matching
+    fails (this raises) receiving the run again matches it. Without a Plan the run is only
+    stored: `match_waiting` matches it once there is one.
     """
     run_id, new, added = await RunRepository(conn, runner_id).save(parsed)
     await conn.commit()
-    matched = await _analyse(conn, runner_id, run_id, ai_client)
+    matched = await _match(conn, runner_id, run_id)
     return IngestResult(run_id, duplicate=not new, matched=matched, added=added)
 
 
-async def analyse_waiting(conn: AsyncConnection, runner_id: UUID, ai_client: AIClient) -> int:
-    """Analyse the runs that were stored before the latest Plan existed and have no analysis.
+async def match_waiting(conn: AsyncConnection, runner_id: UUID) -> int:
+    """Match the runs that were stored before the latest Plan existed and have no Match stored.
 
     Commits run by run. A run that fails is logged and left for the next call. Returns how many
     were matched to a Planned workout.
@@ -56,32 +54,29 @@ async def analyse_waiting(conn: AsyncConnection, runner_id: UUID, ai_client: AIC
     matched = 0
     for run_id in waiting:
         try:
-            matched += await _analyse(conn, runner_id, run_id, ai_client)
+            matched += await _match(conn, runner_id, run_id)
         except Exception:
             await conn.rollback()
-            logger.exception("Could not analyse stored run %s", run_id)
+            logger.exception("Could not match stored run %s", run_id)
     return matched
 
 
-async def _analyse(conn: AsyncConnection, runner_id: UUID, run_id: int, ai_client: AIClient) -> bool:
-    """Match and analyse a stored run against the latest Plan, unless it already is. Commits.
+async def _match(conn: AsyncConnection, runner_id: UUID, run_id: int) -> bool:
+    """Match a stored run against the latest Plan, unless that is done already. Commits.
     True when this call matched it to a Planned workout."""
     runs = RunRepository(conn, runner_id)
-    await runs.lock(run_id)  # a second reader of the same run waits, then finds the analysis
+    await runs.lock(run_id)  # a second reader of the same run waits, then finds the Match
     plan_id = await PlanRepository(conn, runner_id).get_latest_plan_id()
     if plan_id is None or await ActivityAnalysisRepository(conn, runner_id).by_run_ids([run_id]):
         await conn.commit()
         return False
-    match = await store_analysis(conn, runner_id, plan_id, await runs.get(run_id), ai_client)
+    match = await store_analysis(conn, runner_id, plan_id, await runs.get(run_id))
     await conn.commit()
-
-    if match.matched and match.workout is not None:
-        await _write_summary(conn, runner_id, plan_id, match.workout.week_number, ai_client)
     return match.matched
 
 
 async def _write_summary(conn: AsyncConnection, runner_id: UUID, plan_id: UUID, week: int, ai_client: AIClient) -> None:
-    """The week's summary after a matched run. A failure is logged and never fails the run."""
+    """The week's summary after an analysed run. A failure is logged and never fails the analysis."""
     if not WEEKLY_SUMMARY_ENABLED:
         return
     try:
@@ -108,9 +103,10 @@ class AnalysisFailed(Exception):
 async def analyse_stored_run(conn: AsyncConnection, runner_id: UUID, run_id: int, ai_client: AIClient) -> None:
     """Analyse one stored run on request (#110). Commits.
 
-    A run is analysed when it has no analysis, when it was stored unmatched, or when its analysis came out empty;
-    the old row is replaced. Raises LookupError for a run that is not the Runner's, AnalyseRefused (`no_plan`,
-    `no_matching_workout`, `already_analysed`) and AnalysisFailed; in each case the run is left as it was.
+    A run is analysed when it has no analysis, when it was stored unmatched, or when its Adherence is empty (as every
+    run is when it arrives); the old row is replaced. Raises LookupError for a run that is not the Runner's,
+    AnalyseRefused (`no_plan`, `no_matching_workout`, `already_analysed`) and AnalysisFailed; in each case the run
+    is left as it was.
     A run on a day with no Planned workout is refused: the analysis compares the run with its workout.
     """
     runs = RunRepository(conn, runner_id)

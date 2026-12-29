@@ -4,8 +4,9 @@ from datetime import datetime, time, timedelta, timezone
 import pytest
 
 from app.ai.factory import get_ai_client_dep
+from app.db.repositories import RunRepository
 from app.main import app
-from tests.conftest import FakeAnalysisAIClient, sign_in
+from tests.conftest import sign_in
 from tests.fake_garmin import FakeGarminClient, use_garmin
 from tests.fit_files import CYCLING, fit_file, zipped
 
@@ -23,13 +24,33 @@ def _run_zip(day, km=8.2, hour=0) -> bytes:
     return zipped(("1_ACTIVITY.fit", fit_file(start, [(km * 1000, round(km * 300), 145)], heart_rate=145)))
 
 
+class _NoAI:
+    """Fails the test's run if anything asks the model."""
+
+    async def generate(self, *args, **kwargs):
+        raise AssertionError("no AI call when a run arrives")
+
+
+def _fail_to_store(monkeypatch, fails):
+    """Make storing a run raise while `fails(parsed)` says so."""
+    save = RunRepository.save
+
+    async def failing(self, parsed):
+        if fails(parsed):
+            raise RuntimeError("cannot store this run")
+        return await save(self, parsed)
+
+    monkeypatch.setattr(RunRepository, "save", failing)
+
+
 async def sync(client) -> dict:
     resp = await client.post("/garmin/sync")
     assert resp.status_code == 200, resp.text
     return resp.json()
 
 
-async def test_a_new_run_is_downloaded_matched_and_analysed_once(analysing_client, seeded_plan):
+async def test_a_new_run_is_downloaded_and_matched_once_without_an_ai_call(analysing_client, seeded_plan):
+    app.dependency_overrides[get_ai_client_dep] = _NoAI
     garmin = use_garmin(FakeGarminClient({101: _run_zip(seeded_plan["date"])}))
 
     first = await sync(analysing_client)
@@ -39,7 +60,7 @@ async def test_a_new_run_is_downloaded_matched_and_analysed_once(analysing_clien
     assert (second["synced"], second["matched"]) == (0, 0)
     assert garmin.downloads == [101]
     (run,) = (await analysing_client.get("/runs")).json()["runs"]
-    assert run["match"]["loadAdherence"] == "on_target"
+    assert run["match"]["workoutType"] == "easy" and run["match"]["loadAdherence"] is None
 
 
 async def test_another_runner_never_reaches_the_key(analysing_client, seeded_plan):
@@ -117,19 +138,9 @@ async def test_one_broken_download_does_not_hold_back_the_others(analysing_clien
     assert (answer["synced"], answer["error"]) == (1, "unavailable")
 
 
-class _FailingOnce(FakeAnalysisAIClient):
-    failed = False
-
-    async def generate(self, messages, tools=None, response_format=None):
-        if not self.failed:
-            self.failed = True
-            raise RuntimeError("model unavailable")
-        return await super().generate(messages, tools, response_format)
-
-
-async def test_a_run_whose_analysis_failed_is_analysed_by_the_next_pull(analysing_client, seeded_plan):
-    ai = _FailingOnce()
-    app.dependency_overrides[get_ai_client_dep] = lambda: ai
+async def test_a_run_that_could_not_be_stored_is_taken_in_by_the_next_pull(analysing_client, seeded_plan, monkeypatch):
+    attempts = []
+    _fail_to_store(monkeypatch, lambda parsed: not attempts and not attempts.append(1))
     use_garmin(FakeGarminClient({101: _run_zip(seeded_plan["date"])}))
 
     first = await sync(analysing_client)
@@ -137,8 +148,6 @@ async def test_a_run_whose_analysis_failed_is_analysed_by_the_next_pull(analysin
 
     assert (first["synced"], first["matched"]) == (0, 0)
     assert (second["synced"], second["matched"]) == (1, 1)
-    (run,) = (await analysing_client.get("/runs")).json()["runs"]
-    assert run["match"]["loadAdherence"] == "on_target"
 
 
 async def test_a_file_that_is_no_run_is_not_downloaded_again(analysing_client, seeded_plan):
@@ -169,7 +178,7 @@ async def test_a_pull_looks_back_28_days_and_takes_a_few_runs_at_a_time(analysin
     assert garmin.downloads[:3] == [111, 110, 109]  # oldest first
 
 
-@pytest.mark.parametrize("failure", ["download", "analysis"])
+@pytest.mark.parametrize("failure", ["download", "storing"])
 async def test_activities_that_keep_failing_do_not_hold_back_newer_runs(
     analysing_client, seeded_plan, monkeypatch, failure
 ):
@@ -181,13 +190,7 @@ async def test_activities_that_keep_failing_do_not_hold_back_newer_runs(
     if failure == "download":
         garmin = use_garmin(FakeGarminClient(files, fail_download={i: "unavailable" for i in broken}))
     else:
-        class Refusing(FakeAnalysisAIClient):
-            async def generate(self, messages, tools=None, response_format=None):
-                if "8.20 km" in messages[-1]["content"]:
-                    raise RuntimeError("model refuses this run")
-                return await super().generate(messages, tools, response_format)
-
-        app.dependency_overrides[get_ai_client_dep] = Refusing
+        _fail_to_store(monkeypatch, lambda parsed: parsed.distance_m == 8200)
         garmin = use_garmin(FakeGarminClient(files))
 
     first = await sync(analysing_client)

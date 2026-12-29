@@ -8,7 +8,7 @@ from psycopg import AsyncConnection
 
 from app.ai.client import AIClient
 from app.ai.factory import get_ai_client_dep
-from app.api.ingest import AnalyseRefused, AnalysisFailed, analyse_stored_run, ingest_run
+from app.api.ingest import AnalyseRefused, analyse_stored_run, ingest_run
 from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import ActivityAnalysisRepository, PlanRepository, RunRepository
@@ -36,7 +36,6 @@ async def upload_run(
     request: Request,
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
-    ai_client: AIClient = Depends(get_ai_client_dep),
 ) -> dict:
     """The request body is the file itself."""
     try:
@@ -44,11 +43,7 @@ async def upload_run(
         parsed = await asyncio.to_thread(parse_run_file, data, runner_timezone(request))
     except RunFileError as exc:
         raise HTTPException(status_code=422, detail=exc.code)
-    try:
-        result = await ingest_run(db, runner_id, parsed, ai_client)
-    except Exception:
-        logger.exception("Could not analyse an uploaded run")
-        raise HTTPException(status_code=502, detail="analysis_failed")
+    result = await ingest_run(db, runner_id, parsed)
     return {"duplicate": result.duplicate, "matched": result.matched, "added": result.added}
 
 

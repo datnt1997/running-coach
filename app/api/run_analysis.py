@@ -1,4 +1,4 @@
-"""What happens to a new run: Match, analysis when matched, and the stored result."""
+"""The stored result of a run: its Match, and the Adherence when the Runner asked for it."""
 import logging
 from datetime import timedelta
 from uuid import UUID
@@ -16,9 +16,10 @@ logger = logging.getLogger(__name__)
 
 
 async def store_analysis(
-    conn: AsyncConnection, runner_id: UUID, plan_id: UUID, run: Run, ai_client: AIClient
+    conn: AsyncConnection, runner_id: UUID, plan_id: UUID, run: Run, ai_client: AIClient | None = None
 ) -> MatchResult:
-    """Match a run to a planned workout, analyse it when matched, and store the result.
+    """Match a run to a planned workout and store the result. A matched run is analysed only when
+    an AI client is given (the Runner asked); without one its Adherence stays empty.
 
     Does not commit. Returns the Match."""
     candidates = await PlanRepository(conn, runner_id).get_workouts_for_date(plan_id, run.day)
@@ -33,7 +34,7 @@ async def store_analysis(
     avg_hr_zone = zone_for_bpm(run.average_heartrate, zones)
     pace_adh = hr_adh = load_adh = None
 
-    if match.matched and match.workout is not None:
+    if ai_client is not None and match.matched and match.workout is not None:
         try:
             result = await analyze_activity(match.workout, run, ai_client, profile)
             pace_adh = result.get("pace_adherence")

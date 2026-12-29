@@ -33,19 +33,17 @@ globalThis.fetch = async () => {
 }
 assert.equal((await uploadRunFile('file')).ok, false)
 
-// Whoever shows stored runs is told when an upload may have stored one, even if its analysis failed.
+// Whoever shows stored runs is told when an upload may have stored one, and only then.
 let stored = 0
 const stop = onRunStored(() => stored++)
 answer(true, { duplicate: false, matched: false })
 await uploadRunFile('file')
-answer(false, { detail: 'analysis_failed' })
-await uploadRunFile('file')
 answer(false, { detail: 'not_a_run' })
 await uploadRunFile('file')
-assert.equal(stored, 2)
+assert.equal(stored, 1)
 stop()
 answer(true, { duplicate: false, matched: false })
 await uploadRunFile('file')
-assert.equal(stored, 2)
+assert.equal(stored, 1)
 console.log('upload results ok')
 await vite.close()
