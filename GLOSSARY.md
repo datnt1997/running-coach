@@ -120,15 +120,19 @@ One of Daniels' four training stages, each a block of consecutive Plan weeks: I 
 _Avoid_: Stage, block, cycle, base/build/peak/taper
 
 **Adherence**:
-How closely a matched Activity followed its Planned workout, judged on pace, heart rate and load. Applies only to matched Activities.
+How closely a matched Activity followed its Planned workout, judged on pace, heart rate and load. Applies only to matched Activities, and is judged only when the Runner asks. Pace is judged on the Work bouts when the Planned workout has faster running, and is left unjudged when they cannot be told apart.
 _Avoid_: Compliance, score
+
+**Run comment**:
+What the coach says about one Activity, judged from its Laps, made only when the Runner asks for it, then kept until the Runner asks for a new one ("Nhận xét buổi này"). Any Activity can have one; Adherence comes with it only when the Activity is matched.
+_Avoid_: Feedback, review
 
 **Week progress**:
 What of the current Plan week's targets the stored runs have done: distance against the Weekly volume (met from 90%), Quality workouts and the Long run. The Long run line is the Planned workout of type long (the longest of them); one with faster running is also a Quality workout, but is shown and counted on the Long run line only, never on the Quality line. Week progress ignores which day a run happened on, one run counts for one Quality workout or the Long run, and heart rate plays no part. Computed on every read, never stored; independent of Match and Adherence.
 _Avoid_: Weekly score, completion rate
 
 **Weekly summary**:
-A plain-text recap of one Plan week, one per Plan and week.
+A plain-text recap of one Plan week, one per Plan and week. Paused: no new ones are made.
 _Avoid_: Weekly report, digest
 
 ### Coach conversations
