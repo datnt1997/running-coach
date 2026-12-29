@@ -67,7 +67,18 @@ def _record_ai() -> _RecordingAI:
     return ai
 
 
-async def test_the_weekly_summary_is_written_from_the_uploaded_run(analysing_client, seeded_plan):
+async def test_no_weekly_summary_is_written_while_it_is_paused(analysing_client, seeded_plan):
+    ai = _record_ai()
+
+    await upload(analysing_client, fit_file(_today_at_seven(seeded_plan), [(7300, 2190, 151)]))
+
+    assert ai.summary_prompts == []
+    assert (await analysing_client.get("/weekly-summary", params={"week_number": 1})).status_code == 404
+
+
+async def test_the_weekly_summary_is_written_from_the_uploaded_run(
+    analysing_client, seeded_plan, weekly_summary_on
+):
     ai = _record_ai()
 
     await upload(analysing_client, fit_file(_today_at_seven(seeded_plan), [(7300, 2190, 151)]))
@@ -99,7 +110,7 @@ async def test_a_run_received_twice_at_once_is_analysed_once(analysing_client, s
 
     assert sorted(r.json()["matched"] for r in (first, second)) == [False, True]
     assert len((await analysing_client.get("/runs")).json()["runs"]) == 1
-    assert ai.calls == 2  # one analysis, one Weekly summary
+    assert ai.calls == 1  # one analysis; the Weekly summary is paused
 
 
 async def test_a_zip_holding_the_fit_file_is_read(analysing_client, seeded_plan):

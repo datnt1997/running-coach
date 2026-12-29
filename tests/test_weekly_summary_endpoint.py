@@ -13,7 +13,7 @@ async def test_weekly_summary_no_summary_yet_returns_404(analysing_client, seede
     assert resp.status_code == 404
 
 
-async def test_weekly_summary_after_a_run(analysing_client, seeded_plan):
+async def test_weekly_summary_after_a_run(analysing_client, seeded_plan, weekly_summary_on):
     await upload_todays_run(analysing_client)
 
     resp = await analysing_client.get("/weekly-summary?week_number=1")
