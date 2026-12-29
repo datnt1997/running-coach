@@ -13,3 +13,14 @@
 
 ## Output from users
 - User's running data (from FIT files)
+
+## Running tests
+
+From the repo root, with Docker running and the dev dependencies installed (`pip install -e ".[dev]"`, in `.venv` or an active virtual environment):
+
+```bash
+scripts/test.sh                              # all tests
+scripts/test.sh tests/test_goal_endpoint.py  # one file (arguments are passed to pytest)
+```
+
+The script starts the disposable test database (in memory, port 5434) and points `TEST_DATABASE_URL` at it, unless you have already exported that variable in your shell. It never uses `DATABASE_URL`.
