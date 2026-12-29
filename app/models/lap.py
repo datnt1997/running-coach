@@ -8,3 +8,5 @@ class Lap(BaseModel):
     moving_s: int
     elapsed_s: int
     average_heartrate: float | None = None
+    max_heartrate: float | None = None
+    average_cadence_spm: float | None = None  # steps per minute, both feet

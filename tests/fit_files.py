@@ -39,7 +39,8 @@ def fit_file(start: datetime, laps: list[tuple] | None = None, sport: int = RUNN
              utc_offset_hours: float | None = 7, distance_m: float | None = None,
              moving_s: int | None = None, heart_rate: int | None = 150,
              records: list[tuple[int, float]] = (), pauses: list[tuple[int, int]] = ()) -> bytes:
-    """One activity. `start` is aware; `laps` are (metres, seconds, heart rate or None).
+    """One activity. `start` is aware; `laps` are (metres, seconds, heart rate or None), optionally followed by
+    the lap's maximum heart rate and its cadence of one foot, as a watch records them.
 
     Without `laps` there is one lap holding the whole run. `utc_offset_hours` None leaves out
     the local time the watch records. `records` are (seconds after `start` on the clock, metres so
@@ -50,11 +51,14 @@ def fit_file(start: datetime, laps: list[tuple] | None = None, sport: int = RUNN
     total_s = moving_s if moving_s is not None else sum(lap[1] for lap in laps)
     body = b""
     moment = start
-    for metres, seconds, hr in laps:
+    for metres, seconds, hr, *extra in laps:
+        max_hr, cadence = (extra + [None, None])[:2]
         body += _message(19, [
             (253, _UINT32, _ts(moment + timedelta(seconds=seconds))), (2, _UINT32, _ts(moment)),
             (7, _UINT32, seconds * 1000), (8, _UINT32, seconds * 1000),
             (9, _UINT32, round(metres * 100)), (15, _UINT8, _NO_HR if hr is None else hr),
+            *([(16, _UINT8, max_hr)] if max_hr is not None else []),
+            *([(17, _UINT8, cadence)] if cadence is not None else []),
         ])
         moment += timedelta(seconds=seconds)
     end = _ts(moment)

@@ -50,3 +50,11 @@ def test_only_the_records_of_the_running_session_count():
     records = parse_run_file(data, timezone.utc).records
 
     assert [(r.time_s, r.distance_m) for r in records] == [(0, 0), (300, 1000)]
+
+
+def test_a_lap_keeps_its_maximum_heart_rate_and_the_cadence_in_steps_of_both_feet():
+    # A running FIT file counts one foot: 86 there is 172 steps per minute on the watch.
+    run = parse_run_file(fit_file(START, [(1000, 325, 124, 134, 86), (1000, 320, 136)]), timezone.utc)
+
+    assert [(l.average_heartrate, l.max_heartrate, l.average_cadence_spm) for l in run.laps] == [
+        (124, 134, 172), (136, None, None)]

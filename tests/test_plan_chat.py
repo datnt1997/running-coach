@@ -293,6 +293,19 @@ async def test_prompt_lists_recent_activities_with_match_adherence_and_hr_vs_tar
     assert "average heart rate 151 bpm" in system and "target Z2" in system and "bpm)" in system
 
 
+async def test_the_prompt_gives_adherence_in_the_runners_words_and_forbids_english_codes(
+    client, chat_ai, seeded_plan, runner_id
+):
+    await _log_activity(runner_id, seeded_plan["date"], 8.2, seeded_plan["workout_id"], avg_hr=151,
+                        hr_adherence="below_prescribed", pace_adherence="too_slow", load_adherence="underloaded")
+    await _say(client, "Tuần này sao?")
+    system = _prompt_text(chat_ai.calls[-1], "system")
+    activities = system[system.index("RECENT ACTIVITIES"):]
+    assert "Mức tuân thủ: pace quá chậm, nhịp tim thấp hơn mức chỉ định, khối lượng thiếu tải" in activities
+    assert not any(code in activities for code in ("too_slow", "below_prescribed", "underloaded"))
+    assert "Never copy an English label or code from this prompt into a reply" in system
+
+
 async def test_missing_heart_rate_and_unmatched_activity_are_stated(client, chat_ai, seeded_plan, runner_id):
     await client.put("/profile", json={"maxHr": 190, "restingHr": 50})
     await _log_activity(runner_id, seeded_plan["date"], 5.0, seeded_plan["workout_id"], avg_hr=None)

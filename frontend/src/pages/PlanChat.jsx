@@ -4,6 +4,11 @@ import remarkGfm from 'remark-gfm'
 import { label, t } from '../i18n/index.js'
 import { segmentsText, stridesText } from '../lib/segments.js'
 
+// A table scrolls in its own box and fills the reply's width: the table itself cannot do both.
+const markdownComponents = {
+  table: ({ node, ...props }) => <div className="md-table"><table {...props} /></div>,
+}
+
 function runsText(runs) {
   if (!runs.length) return t('planEdit.nothing')
   return runs.map(r => {
@@ -195,7 +200,7 @@ export default function PlanChat() {
           {messages.map(m => (
             <div key={m.id} className={`fc-bubble fc-bubble--${m.role}${m.role === 'assistant' ? ' fc-bubble--md' : ''}`}>
               {m.role === 'assistant'
-                ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
+                ? <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{m.content}</ReactMarkdown>
                 : m.content}
               {m.proposal?.status === 'pending' && (
                 <div className="proposal-actions">

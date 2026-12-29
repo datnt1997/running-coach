@@ -11,6 +11,7 @@ import { targetZoneText } from '../lib/zones.js'
 import { t } from '../i18n/index.js'
 import ZoneHint from '../components/ZoneHint.jsx'
 import WorkoutDetail from '../components/WorkoutDetail.jsx'
+import TargetPaces from '../components/TargetPaces.jsx'
 
 const PHASE_CLASS = {
   base: 'phase-base',
@@ -137,6 +138,7 @@ function ThisWeek() {
             <th>Quãng đường</th>
             <th>Vùng</th>
             <th>{t('table.hrZone')}</th>
+            <th>{t('table.pace')}</th>
             <th>Ghi chú</th>
           </tr>
         </thead>
@@ -148,6 +150,7 @@ function ThisWeek() {
               <td>{w.distanceKm} km</td>
               <td>{w.paceZone}</td>
               <td>{targetZoneText(w.targetZone) ?? '—'}</td>
+              <td><TargetPaces workout={w} /></td>
               <td style={{ color: '#6c757d', fontSize: '.85rem' }}>{w.notes}</td>
             </tr>
           ))}
