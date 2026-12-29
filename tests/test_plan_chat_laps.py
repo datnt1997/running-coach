@@ -95,7 +95,7 @@ async def test_the_system_prompt_says_how_to_comment_on_reps(client, chat_ai):
     system = await _turn(client, chat_ai)
     assert "comment on each rep against its target and on the session as a whole" in system
     assert "judge an interval's pace from the reps" in system
-    assert "no laps listed" in system
+    assert "without mentioning laps at all" in system
 
 
 @pytest.mark.parametrize("workout_type, segments, fetched", [
