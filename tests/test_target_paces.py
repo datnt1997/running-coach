@@ -25,6 +25,13 @@ def test_a_session_of_two_intensities_lists_them_in_running_order():
         {"intensity": "T", "pace": "5:05/km"}, {"intensity": "R", "pace": "4:23/km"}]
 
 
+def test_a_timed_rest_between_reps_has_no_pace_and_breaks_nothing():
+    rest = {"rest_s": 60, "mode": "jog"}
+
+    assert target_paces([seg("E", 2), seg("T", 1.6), rest, seg("T", 1.6), seg("E", 1)], VDOT) == [
+        {"intensity": "T", "pace": "5:05/km"}]
+
+
 def test_an_easy_run_shows_the_easy_range():
     assert target_paces([seg("E", 3)], VDOT) == [{"intensity": "E", "pace": "5:54–6:38/km"}]
 
