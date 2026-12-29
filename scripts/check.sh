@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Everything CI runs, locally: the Python tests and the frontend checks.
-# Used by .githooks/pre-push.
+# --quick leaves out the Python tests; .githooks/pre-push uses it, and CI runs them on the pull request.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-scripts/test.sh -q
+[ "${1:-}" = "--quick" ] || scripts/test.sh -q
 python_bin=python3
 [ -x .venv/bin/python ] && python_bin=.venv/bin/python
 "$python_bin" scripts/check_glossary.py

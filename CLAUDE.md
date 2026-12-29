@@ -25,8 +25,9 @@ scripts/test.sh
 scripts/test.sh tests/test_goal_endpoint.py
 scripts/test.sh tests/test_goal_endpoint.py::test_create_goal_and_plan
 
-# Everything CI runs (tests + frontend checks); run once per clone to make it
-# the pre-push hook
+# Everything CI runs (tests + frontend checks). The pre-push hook (install once
+# per clone) runs it with --quick, without the Python tests: CI runs those on
+# the pull request, and main requires them to pass
 scripts/check.sh
 scripts/install-hooks.sh
 
