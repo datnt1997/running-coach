@@ -19,6 +19,8 @@ for (const n of [STRIDES.reps, STRIDES.seconds, STRIDES.recoverySeconds]) {
   if (!text.includes(String(n))) fail(`strides text "${text}" lacks ${n}`)
 }
 if (segmentsText([{ intensity: 'E', km: 2 }, { intensity: 'T', km: 6 }]) !== 'E 2 km + T 6 km') fail('segments text')
+if (segmentsText([{ intensity: 'T', km: 1.6 }, { rest_s: 60 }, { intensity: 'T', km: 1.6 }]) !== 'T 1.6 km + nghỉ 60 giây + T 1.6 km') fail('rest text')
+if (segmentsText([{ rest_s: 60, mode: 'walk' }, { rest_s: 90, mode: 'jog' }, { rest_s: 30, mode: 'stand' }]) !== 'nghỉ đi bộ 60 giây + nghỉ chạy nhẹ 90 giây + nghỉ đứng nghỉ 30 giây') fail('rest mode text')
 if (segmentsText(null) !== '') fail('no segments gives an empty text')
 
 if (failed) process.exit(1)

@@ -1,46 +1,75 @@
 """Verification-only ASGI entry point: the real app with the AI boundary faked.
 
-Run via launch.sh (cwd = repo root). The only thing replaced is the AIClient,
-the production boundary to Anthropic/Gemini, so verification costs nothing and
-is deterministic. Routes, DB, migrations, SPA serving are all the real ones.
+Run via launch.sh (cwd = repo root). The AIClient, the production boundary to
+Anthropic/Gemini, is faked, so verification costs nothing and is deterministic,
+and GET /verify/sign-in stands in for Google sign-in. The other routes, DB,
+migrations and SPA serving are all the real ones. Every AI dependency is
+overridden; launch.sh also blanks the real keys.
 """
 import json
+import re
+
+from fastapi.responses import RedirectResponse
 
 from app.ai.client import AIResponse, ToolCall, TokenUsage
-from app.ai.factory import get_ai_client_dep, get_chat_ai_client_dep
+from app.ai.factory import get_ai_client_dep, get_chat_ai_client_dep, get_plan_edit_ai_client_dep
+from app.api.fitness_chat import _SYSTEM_PROMPT as FITNESS_PROMPT
+from app.auth import SESSION_COOKIE, allowed_emails, make_session_token
 from app.main import app
 
-PHASES = [("base", 4), ("build", 4), ("peak", 2), ("taper", 2)]
 SIGNALS = {"race_distance": "10k", "race_time": "52:00",
            "weekly_km": 40, "longest_run_km": 18}
+# (day, type, note): the days the Goal form selects by default. A quarter of the week's Weekly volume each,
+# so the week adds up and no run is over the Long run limit (a detailed week with one is refused).
+RUNS = [("Mon", "easy", "VERIFY easy"), ("Wed", "easy", "VERIFY steady"),
+        ("Fri", "easy", "VERIFY short"), ("Sat", "long", "VERIFY long")]
 
 
-def _plan_arguments() -> dict:
-    weeks, n = [], 0
-    for phase, count in PHASES:
-        for _ in range(count):
-            n += 1
-            weeks.append({"week_number": n, "phase": phase, "workouts": [
-                {"day": "Mon", "type": "easy", "distance_km": 6.0, "pace_zone": "Z2", "notes": "VERIFY easy"},
-                {"day": "Wed", "type": "tempo" if phase != "base" else "easy", "distance_km": 8.0, "pace_zone": "Z3", "notes": "VERIFY quality"},
-                {"day": "Sat", "type": "long", "distance_km": 10.0 + n, "pace_zone": "Z2", "notes": "VERIFY long"},
-            ]})
-    return {"summary": "VERIFY-FAKE-PLAN 12 weeks", "total_weeks": n,
-            "phase_breakdown": dict(PHASES), "weeks": weeks}
+def _detail_arguments(prompt: str) -> dict:
+    """The weeks the prompt lists under 'Weeks to detail now', each filled from its Weekly volume."""
+    section = prompt.split("Weeks to detail now:", 1)[1].split("\n\n", 1)[0]
+    weeks = []
+    for number, volume in re.findall(r"- Week (\d+) .*?weekly volume ([\d.]+) km", section):
+        workouts = []
+        for day, kind, note in RUNS:
+            km = int(float(volume) / len(RUNS) * 10) / 10  # rounded down, to stay under the limit
+            workouts.append({"day": day, "type": kind, "distance_km": km, "pace_zone": "Z2",
+                             "notes": note, "segments": [{"intensity": "E", "km": km}]})
+        weeks.append({"week_number": int(number), "workouts": workouts})
+    return {"summary": "VERIFY-FAKE-PLAN", "weeks": weeks}
 
 
 class VerifyFakeAI:
     async def generate(self, messages, tools=None, response_format=None) -> AIResponse:
         usage = TokenUsage(input_tokens=1, output_tokens=1)
-        if tools:  # plan generation
-            return AIResponse(content="", usage=usage,
-                              tool_calls=[ToolCall(name="generate_training_plan", arguments=_plan_arguments())])
+        names = {t["name"] for t in tools or []}
+        call = None
+        if "detail_plan_weeks" in names:  # Goal call, lazy week detailing and redo
+            call = ToolCall(name="detail_plan_weeks", arguments=_detail_arguments(messages[1]["content"]))
+        elif "analyze_activity" in names:
+            call = ToolCall(name="analyze_activity", arguments={
+                "pace_adherence": "on_target", "hr_adherence": "on_target",
+                "load_adherence": "on_target", "rationale": "VERIFY analysis"})
+        if call:
+            return AIResponse(content="", usage=usage, tool_calls=[call])
+        if tools:  # plan edit, or a tool this fake does not know: no tool call
+            return AIResponse(content="", usage=usage)
+        if not messages[0]["content"].startswith(FITNESS_PROMPT):  # Plan chat and summaries
+            return AIResponse(content="VERIFY chat reply", usage=usage)
         # Fitness chat: first user turn is the distance answer, the second ends the chat.
-        user_turns = sum(1 for m in messages if m["role"] == "user")
-        if user_turns < 2:
+        if sum(1 for m in messages if m["role"] == "user") < 2:
             return AIResponse(content="Thời gian thi đấu gần nhất của bạn là bao nhiêu?", usage=usage)
         return AIResponse(content="Tuyệt vời!\n\n```json\n" + json.dumps(SIGNALS) + "\n```", usage=usage)
 
 
-app.dependency_overrides[get_ai_client_dep] = VerifyFakeAI
-app.dependency_overrides[get_chat_ai_client_dep] = VerifyFakeAI
+for dependency in (get_ai_client_dep, get_chat_ai_client_dep, get_plan_edit_ai_client_dep):
+    app.dependency_overrides[dependency] = VerifyFakeAI
+
+
+# Exists only in this entry point, never in app.main: it signs anyone in without a credential.
+@app.get("/verify/sign-in", include_in_schema=False)
+def verify_sign_in() -> RedirectResponse:
+    response = RedirectResponse("/app")
+    response.set_cookie(SESSION_COOKIE, make_session_token(min(allowed_emails())),
+                        httponly=True, samesite="lax", path="/")
+    return response

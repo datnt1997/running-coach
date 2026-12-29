@@ -1,4 +1,5 @@
 """plan_weeks (#78): skeleton-only weeks next to detailed ones, through every reader."""
+from datetime import date
 from pathlib import Path
 
 from app.agent.plan_edits import plan_days
@@ -55,11 +56,10 @@ async def test_plan_days_and_edit_snapshot_cover_skeleton_weeks(runner_id, seede
     async with get_pool().connection() as conn:
         plan = await PlanRepository(conn, runner_id).get_plan(plan_id)
         goal = await GoalRepository(conn, runner_id).get(plan["goal_id"])
-        inputs = await _rule_inputs(conn, runner_id, plan, goal)
+        inputs = await _rule_inputs(conn, runner_id, plan, goal, date.today())
     days = plan_days(plan["workouts"], plan["weeks"])
     assert set(days) == {1, 2, 3, 4} and days[2] == {} and days[1]
     assert inputs["skeleton_weeks"] == [2, 3, 4]
-    from datetime import date
     snap = edit_snapshot(inputs, date.today(), "req", "msg")
     assert snap["skeleton_weeks"] == [2, 3, 4]
     assert snap["current"]["3"] == {}

@@ -166,3 +166,11 @@ async def test_garmin_pull_state_is_private_to_its_runner(runner_id):
         assert await theirs.state() == (None, None)
         assert await theirs.attempted([101]) == {}
         assert await theirs.claim(600)  # my wait does not hold them back
+
+
+async def test_another_runners_run_cannot_be_analysed(analysing_client, friend_client, runner_id):
+    from tests.fit_files import fit_file
+
+    await analysing_client.post("/runs/upload", content=fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc), records=[(0, 0), (60, 200)]))
+    (mine,) = (await analysing_client.get("/runs")).json()["runs"]
+    assert (await friend_client.post(f"/runs/{mine['id']}/analyse")).status_code == 404

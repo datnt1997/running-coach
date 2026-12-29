@@ -341,3 +341,16 @@ def test_no_table_when_there_are_no_rep_figures():
 
     assert a.status == "no_lap_per_rep"
     assert "| Lap |" not in laps_text(a)
+
+
+def test_laps_lasting_the_planned_rest_are_recovery_whatever_their_distance():
+    segments = [seg("E", 2), seg("T", 1.6), {"rest_s": 60}, seg("T", 1.6), {"rest_s": 60}, seg("T", 1.6), seg("E", 1)]
+    run = [
+        lap(2000, 700), lap(1600, 440, hr=165), lap(250, 60), lap(1600, 438, hr=168),
+        lap(250, 62), lap(1600, 436, hr=170), lap(1000, 390),
+    ]
+    a = analyze_laps(run, segments, PACES)
+
+    assert a.status == "ok"
+    assert labels(a) == ["warm-up", "work", "recovery", "work", "recovery", "work", "cool-down"]
+    assert a.planned_reps == 3

@@ -47,7 +47,7 @@ export default function App() {
           <NavLink to="/facts">{t('nav.facts')}</NavLink>
           <NavLink to="/profile">{t('nav.profile')}</NavLink>
           <NavLink to="/runs">{t('nav.runs')}</NavLink>
-          <NavLink to="/garmin">{t('nav.garmin')}</NavLink>
+          <NavLink to="/connection">{t('nav.garmin')}</NavLink>
           <NavLink to="/" end>{t('nav.thisWeek')}</NavLink>
           <button
             type="button"
@@ -69,7 +69,7 @@ export default function App() {
           <Route path="/facts" element={<ProfileFacts />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/runs" element={<Runs />} />
-          <Route path="/garmin" element={<Garmin />} />
+          <Route path="/connection" element={<Garmin />} />
         </Routes>
       </main>
     </BrowserRouter>

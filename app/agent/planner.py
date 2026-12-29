@@ -108,7 +108,7 @@ def log_intensity_breaches(plan: PlanResponse, vdot: float | None) -> None:
         runs = [w for w in week.workouts if w.type.strip().lower() != "rest" and w.distance_km > 0]
         volume = round(sum(w.distance_km for w in runs), 2)
         for w in runs:
-            segments = [s.model_dump() if hasattr(s, "model_dump") else dict(s) for s in w.segments or ()]
+            segments = [s.model_dump(exclude_none=True) if hasattr(s, "model_dump") else dict(s) for s in w.segments or ()]
             run = {"type": w.type, "segments": segments or None}
             breaches += intensity_reasons(run, volume, vdot, week=week.week_number, day=w.day)
     for b in breaches:
@@ -120,6 +120,7 @@ async def generate_plan(
     client: AIClient | None = None,
     profile: dict | None = None,
     today: date | None = None,
+    proven_long_run_km: float | None = None,
 ) -> PlanResponse:
     """Build the Plan for a validated goal: the skeleton in Python (every week), then one small AI call that
     details the first DETAIL_WEEKS weeks. Raises PlanGenerationError on malformed output. An explicit
@@ -139,6 +140,7 @@ async def generate_plan(
         longest_run_km=goal.longest_run_km,
         today=start,
         recent_peak_km=goal.recent_peak_weekly_km,
+        proven_long_run_km=proven_long_run_km,
     )
     if skeleton and skeleton[0].weekly_volume_km + 0.05 < goal.weekly_km:
         logger.warning(

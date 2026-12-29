@@ -38,7 +38,10 @@ fi
 
 # Process env wins over .env (load_dotenv does not override), so the dev DB and real keys are never used.
 cd "$REPO"
-DATABASE_URL="$VERIFY_DATABASE_URL" ANTHROPIC_API_KEY=verify-unused AI_PROVIDER=anthropic APP_LANGUAGE=vi GARMIN_PERSONAL_API_KEY= \
+DATABASE_URL="$VERIFY_DATABASE_URL" APP_LANGUAGE=vi GARMIN_PERSONAL_API_KEY= \
+AI_PROVIDER=anthropic CHAT_AI_PROVIDER= PLAN_EDIT_AI_PROVIDER= ANTHROPIC_API_KEY=verify-unused GEMINI_API_KEY= \
+GOOGLE_CLIENT_ID=verify-client ALLOWED_EMAILS=verify@example.com GARMIN_OWNER_EMAIL= \
+SESSION_SECRET=verify-only-session-secret-000000000000 COOKIE_SECURE=false \
 nohup "$REPO/.venv/bin/python" -m uvicorn verify_app:app --app-dir "$SKILL/scripts" \
   --host 127.0.0.1 --port $APP_PORT >"$RUN/server.log" 2>&1 &
 echo $! >"$RUN/server.pid"

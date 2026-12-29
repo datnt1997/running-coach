@@ -84,6 +84,9 @@ QUALITY_TYPES = {
 }
 LONG_RUN_SHARE_SMALL_WEEK = 0.30  # weeks under 64 km
 LONG_RUN_SHARE = 0.25
+# A runner whose longest recent run is already this long may run it again, up to this share of the week (and
+# still within the minutes cap). Our choice, not Daniels': his shares assume far larger weeks than a busy runner has.
+LONG_RUN_SHARE_EXPERIENCED = 0.35
 SMALL_WEEK_KM = 64
 LONG_RUN_MAX_MINUTES = 150
 # Daniels' half marathon plan (chapter 13): under 25% of any week, or under 120 minutes.
@@ -103,7 +106,7 @@ FAST_INTENSITIES = ("M", "T", "I", "R")
 
 
 def has_fast_segment(w: dict) -> bool:
-    return any(s["intensity"] in FAST_INTENSITIES for s in w.get("segments") or ())
+    return any(s.get("intensity") in FAST_INTENSITIES for s in w.get("segments") or ())
 
 
 def is_quality_type(workout_type: str) -> bool:
@@ -146,12 +149,12 @@ def _i_bouts(segments: list[dict]) -> list[float]:
     """Km of each continuous I bout: adjacent I segments count as one."""
     bouts, previous_i = [], False
     for s in segments:
-        if s["intensity"] == "I":
+        if s.get("intensity") == "I":
             if previous_i:
                 bouts[-1] += s["km"]
             else:
                 bouts.append(s["km"])
-        previous_i = s["intensity"] == "I"
+        previous_i = s.get("intensity") == "I"
     return bouts
 
 
@@ -165,7 +168,7 @@ def intensity_reasons(w: dict, week_km: float, vdot, *, week: int, day: str) -> 
         return []
     reasons = []
     for intensity in INTENSITY_LIMITS:
-        km = round(sum(s["km"] for s in segments if s["intensity"] == intensity), 2)
+        km = round(sum(s["km"] for s in segments if s.get("intensity") == intensity), 2)
         limit = intensity_limit_km(intensity, week_km)
         if km > limit + KM_TOLERANCE:
             reasons.append(_r(f"limit_{intensity.lower()}", week=week, day=day, km=km, limit=round(limit, 1)))
@@ -184,7 +187,10 @@ def day_signature(workouts: list[dict]) -> list[tuple]:
     return sorted(
         (
             w["type"].strip().lower(), round(w["distanceKm"], 2), (w.get("paceZone") or "").strip(),
-            tuple((s["intensity"], round(s["km"], 2)) for s in w.get("segments") or ()),
+            tuple(
+                ("rest", s["rest_s"], s.get("mode")) if "rest_s" in s else (s["intensity"], round(s["km"], 2))
+                for s in w.get("segments") or ()
+            ),
             bool(w.get("strides")),
         )
         for w in workouts if is_run(w)
@@ -232,13 +238,20 @@ def long_run_pace_sec_per_km(vdot) -> int | None:
     return training_paces(float(vdot))["easy_fast"] + LONG_RUN_PACE_OFFSET_SEC if vdot else None
 
 
-def long_run_limit_km(week_km: float, long_run_pace_sec_per_km: int | None, distance: str | None = None) -> float:
+def long_run_limit_km(
+    week_km: float, long_run_pace_sec_per_km: int | None, distance: str | None = None,
+    proven_longest_km: float | None = None,
+) -> float:
     """The Long run limit. Half marathon: 25% of the week or 120 minutes at the long run pace. Otherwise 30% of
-    the week under 64 km, else 25%, or 150 minutes."""
+    the week under 64 km, else 25%, or 150 minutes. A runner whose longest recent run (`proven_longest_km`, read
+    from their stored runs, see app/agent/long_run.py) is longer than that share may run it again, up to LONG_RUN_SHARE_EXPERIENCED of the week; the minutes cap
+    always holds."""
     half = distance == "half_marathon"
     share = LONG_RUN_SHARE_SMALL_WEEK if week_km < SMALL_WEEK_KM and not half else LONG_RUN_SHARE
     minutes = HALF_LONG_RUN_MAX_MINUTES if half else LONG_RUN_MAX_MINUTES
     limit = share * week_km
+    if proven_longest_km:
+        limit = max(limit, min(float(proven_longest_km), LONG_RUN_SHARE_EXPERIENCED * week_km))
     if long_run_pace_sec_per_km:
         limit = min(limit, minutes * 60 / long_run_pace_sec_per_km)
     return round(limit, 1)

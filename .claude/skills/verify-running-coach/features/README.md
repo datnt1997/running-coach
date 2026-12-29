@@ -5,6 +5,7 @@ Maintained source for verifying user-facing behavior. Read this, then the matchi
 ## Baseline preconditions
 
 - `scripts/launch.sh` reported ready and `scripts/doctor.sh` exits 0. App at `http://127.0.0.1:8010/app`.
+- Signed in through `http://127.0.0.1:8010/verify/sign-in`.
 - Database starts empty (no goals). Features that need a goal create one through `new-goal.md` first.
 - UI is Vietnamese. Dates: race date must be at least 70 days from today (use a date ~4 months out).
 - Never drive an instance this run did not start.

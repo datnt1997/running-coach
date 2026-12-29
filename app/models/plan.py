@@ -1,13 +1,20 @@
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_serializer
 from pydantic.alias_generators import to_camel
 
 
 class Segment(BaseModel):
-    intensity: str
-    km: float
+    # Either a bout (intensity and km) or a timed rest between reps (rest_s only, #111).
+    intensity: str | None = None
+    km: float | None = None
+    rest_s: int | None = None
+    mode: str | None = None  # how a timed rest is spent: jog, walk or stand
+
+    @model_serializer(mode="wrap")
+    def _without_unset_fields(self, handler):
+        return {k: v for k, v in handler(self).items() if v is not None}
 
 
 class WorkoutSession(BaseModel):

@@ -20,6 +20,7 @@ from app.api.profile_facts import fact_out
 from app.api.recent_activities import recent_activities
 from app.auth import require_runner
 from app.i18n import pace_warning
+from app.api.long_run import with_current_limits
 from app.runs.stored import get_run_source
 from app.runs.source import RunSource
 from app.timezone import runner_today
@@ -191,6 +192,8 @@ async def _reply(
     plans = PlanRepository(db, runner_id)
     plan_id = await plans.get_latest_plan_id()
     plan = await plans.get_plan(plan_id) if plan_id else None
+    if plan:
+        plan = await with_current_limits(db, runner_id, plan, run_source, today)
     goal = await GoalRepository(db, runner_id).get(plan["goal_id"]) if plan else None
     profile = await ProfileRepository(db, runner_id).get()
     summary, history = await _roll_summary(db, runner_id, ai_client)

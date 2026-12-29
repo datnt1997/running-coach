@@ -115,3 +115,19 @@ def test_week_detailing_accepts_the_race_over_the_long_run_limit():
     assert parse_week_details(args("race"), [week], 40.2)[7][0].distance_km == 21.1
     with pytest.raises(ValueError):
         parse_week_details(args("long"), [week], 40.2)
+
+
+@pytest.mark.parametrize("week_km,longest,limit", [
+    (44.2, None, 11.1),    # no history: 25% of a half marathon week
+    (44.2, 8, 11.1),       # a longest run under the share changes nothing
+    (44.2, 14, 14.0),      # already run 14 km: may run it again (32% of the week, within 35%)
+    (44.2, 21, 15.5),      # run 21 km: up to 35% of the week
+    (30, 21, 10.5),        # a small week keeps the share cap
+])
+def test_a_long_recent_run_raises_the_half_marathon_limit_up_to_35_percent_of_the_week(week_km, longest, limit):
+    assert long_run_limit_km(week_km, None, "half_marathon", longest) == limit
+
+
+def test_the_minutes_cap_still_holds_for_an_experienced_runner():
+    # 120 minutes at 6:13/km is 19.3 km, below 35% of a 70 km week (24.5 km)
+    assert long_run_limit_km(70, 373, "half_marathon", 30) == 19.3
