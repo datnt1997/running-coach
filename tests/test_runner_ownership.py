@@ -61,7 +61,9 @@ async def test_a_new_goal_belongs_to_its_creator_only(client, friend_client):
     assert (await friend_client.get(f"/goal/{goal_id}/plan")).json()["status"] == "ready"
 
 
-async def test_activities_and_summaries_are_invisible_to_another_runner(analysing_client, friend_client, seeded_plan):
+async def test_activities_and_summaries_are_invisible_to_another_runner(
+    analysing_client, friend_client, seeded_plan, weekly_summary_on
+):
     await upload_todays_run(analysing_client)
 
     assert len((await analysing_client.get("/activities")).json()["activities"]) == 1
@@ -72,7 +74,7 @@ async def test_activities_and_summaries_are_invisible_to_another_runner(analysin
 
 
 async def test_a_run_is_matched_and_summarised_for_its_own_runner_only(
-    analysing_client, friend_client, seeded_plan, runner_id
+    analysing_client, friend_client, seeded_plan, runner_id, weekly_summary_on
 ):
     friend_id = await make_runner(FRIEND)
     await _seed_plan(friend_id)

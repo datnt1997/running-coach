@@ -209,7 +209,7 @@ async def test_hr_adherence_is_stored_when_zones_are_available(
 
 
 async def test_avg_hr_zone_follows_the_profile_filled_in_after_the_run(
-    analysing_client, seeded_plan
+    analysing_client, seeded_plan, weekly_summary_on
 ):
     await upload_todays_run(analysing_client)
     before = (await analysing_client.get("/weekly-summary?week_number=1")).json()

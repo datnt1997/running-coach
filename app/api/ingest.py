@@ -18,6 +18,9 @@ from app.runs.fit import ParsedRun
 
 logger = logging.getLogger(__name__)
 
+# Paused: no screen shows the Weekly summary. #127 brings it back behind a button.
+WEEKLY_SUMMARY_ENABLED = False
+
 
 @dataclass
 class IngestResult:
@@ -79,6 +82,8 @@ async def _analyse(conn: AsyncConnection, runner_id: UUID, run_id: int, ai_clien
 
 async def _write_summary(conn: AsyncConnection, runner_id: UUID, plan_id: UUID, week: int, ai_client: AIClient) -> None:
     """The week's summary after a matched run. A failure is logged and never fails the run."""
+    if not WEEKLY_SUMMARY_ENABLED:
+        return
     try:
         summary = await build_weekly_summary(plan_id, week, conn, runner_id, ai_client)
         await WeeklySummaryRepository(conn, runner_id).upsert(plan_id, week, summary)

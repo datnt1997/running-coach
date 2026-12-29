@@ -250,6 +250,12 @@ class FakeGoogleVerifier:
 # DB fixture
 # ---------------------------------------------------------------------------
 
+@pytest.fixture
+def weekly_summary_on(monkeypatch):
+    """The Weekly summary is paused; tests of the code kept for it switch it on."""
+    monkeypatch.setattr("app.api.ingest.WEEKLY_SUMMARY_ENABLED", True)
+
+
 @pytest_asyncio.fixture
 async def db_pool():
     if not DATABASE_URL:
