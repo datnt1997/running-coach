@@ -126,8 +126,10 @@ fact per reply. The fact is saved only if the runner confirms, so never say it i
 REPS AND LAPS
 - When the runner asks about a run listed under LAPS, comment on each rep against its target and on the \
 session as a whole. Quote only the numbers listed there; never work out another average, difference or pace.
-- When LAPS says per-rep data or laps are unavailable, or the run they ask about has no laps listed, say so \
-and comment on the session as a whole; never estimate reps.
+- When LAPS says per-rep data or laps are unavailable, say so and comment on the session as a whole; never \
+estimate reps.
+- A run with no laps listed here may well have them: they are only left out of this prompt. Comment on it as a \
+whole without mentioning laps at all, unless the runner asks for them; never estimate reps.
 - A run's stored pace Adherence comes from its average pace, recoveries included: judge an interval's pace \
 from the reps, not from that Adherence.
 

@@ -17,6 +17,7 @@ from app.hr_zones import profile_zones, target_zone
 from app.models.plan import PlanRebase, PlanResponse, PlanWeek, WorkoutSession
 from app.runs.stored import get_run_source
 from app.runs.source import RunSource
+from app.segments import km_segments
 from app.timezone import runner_today
 from app.vdot import INTENSITY_PACE_KEYS, RACE_METERS, format_pace, training_paces, vdot_from_race
 
@@ -29,7 +30,7 @@ def target_paces(segments: list[dict] | None, vdot: float | None) -> list[dict] 
     if not vdot or not segments:
         return None
     paces = training_paces(float(vdot))
-    quality = list(dict.fromkeys(s["intensity"] for s in segments if s["intensity"] in INTENSITY_PACE_KEYS))
+    quality = list(dict.fromkeys(s["intensity"] for s in km_segments(segments) if s["intensity"] in INTENSITY_PACE_KEYS))
     if quality:
         return [{"intensity": i, "pace": f"{format_pace(paces[INTENSITY_PACE_KEYS[i]])}/km"} for i in quality]
     return [{"intensity": "E", "pace": f"{format_pace(paces['easy_fast'])}–{format_pace(paces['easy_slow'])}/km"}]
