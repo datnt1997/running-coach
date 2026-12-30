@@ -2,7 +2,8 @@
 from datetime import datetime
 
 from app.main import app
-from app.weather.client import RunWeather, WeatherClient, get_weather_client
+from app.models.weather import RunWeather
+from app.weather.client import WeatherClient, get_weather_client
 
 HOT = RunWeather(
     temperature_start_c=28.4, temperature_end_c=31.2, humidity_start_pct=80, humidity_end_pct=68,

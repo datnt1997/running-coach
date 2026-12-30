@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta, timezone
 from app.agent.plan_chat import _activities_block
 from app.agent.planner import log_intensity_breaches, log_volume_breaches, parse_detailed_weeks
 from app.agent.skeleton import week_start
+from app.agent.weather import WEATHER_GUIDANCE
 from app.agent.prompt import SYSTEM_PROMPT, _availability_lines, training_paces_line, zones_line
 from app.agent.validation import KM_TOLERANCE
 from app.hr_zones import profile_zones
@@ -100,6 +101,7 @@ def build_detail_messages(
         + "\n".join(_line(w, plan_start) for w in weeks)
         + "\n\n"
         + _activities_block(activities, zones)
+        + "\n\n" + WEATHER_GUIDANCE
         + "\n\nWHAT THE RUNNER REPORTED IN CHAT (latest messages, oldest first; look for pain, injury, "
         "illness or fatigue and cut volume and intensity within the week's limits if present)\n"
         + reported

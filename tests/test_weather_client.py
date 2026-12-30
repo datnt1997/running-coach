@@ -6,7 +6,8 @@ from datetime import datetime, timezone
 import httpx
 import pytest
 
-from app.weather.client import OpenMeteoClient, RunWeather
+from app.models.weather import RunWeather
+from app.weather.client import OpenMeteoClient
 
 NOW = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
 STARTED = datetime(2026, 12, 29, 22, 10, tzinfo=timezone.utc)

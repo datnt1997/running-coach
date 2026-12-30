@@ -11,8 +11,6 @@ import httpx
 from app import config
 from app.models.weather import RunWeather
 
-__all__ = ["OpenMeteoClient", "RunWeather", "WeatherClient", "get_weather_client"]
-
 logger = logging.getLogger(__name__)
 
 _FORECAST_URL = "https://api.open-meteo.com/v1/forecast"

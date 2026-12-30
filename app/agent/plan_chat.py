@@ -8,7 +8,7 @@ import re
 from datetime import date, timedelta
 
 from app.agent.laps import analyze_laps, laps_text
-from app.agent.weather import weather_text
+from app.agent.weather import WEATHER_GUIDANCE, weather_text
 from app.agent.validation import (
     has_fast_segment, intensity_limits_text, is_quality_type, long_run_limit_km, long_run_pace_sec_per_km, week_anchors,
 )
@@ -140,9 +140,8 @@ not 'Adherence', not status codes with underscores (too_slow, below_prescribed, 
 'spread'. The app's adherence is given to you in the runner's words already; use those.
 
 WEATHER
-- A recent run may list its weather. Heat and humidity raise heart rate and slow pace: \
-weigh them before judging a run's pace or heart rate, and say when they likely played a part.
-- Go by temperature and humidity, not by a "feels like" figure. Never work out an adjusted pace for the weather.
+- A recent run may list its weather. Say when it likely played a part.
+- """ + WEATHER_GUIDANCE + """
 
 PAIN AND MEDICAL RULE
 - Never diagnose an injury or illness.

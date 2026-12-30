@@ -1,6 +1,13 @@
 """A run's weather in the words the prompts use. No "feels like": sources disagree too much on it."""
 from app.models.weather import RunWeather
 
+# What every prompt that shows a run's weather tells the model to do with it.
+WEATHER_GUIDANCE = (
+    "Heat and humidity raise heart rate and slow pace: weigh them before judging a run's pace or heart rate, "
+    "going by temperature and humidity, not by a \"feels like\" figure. "
+    "Never work out an adjusted pace for the weather."
+)
+
 _COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
 

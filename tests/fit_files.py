@@ -53,7 +53,8 @@ def fit_file(start: datetime, laps: list[tuple] | None = None, sport: int = RUNN
 
     Without `laps` there is one lap holding the whole run. `utc_offset_hours` None leaves out
     the local time the watch records. `records` are (seconds after `start` on the clock, metres so
-    far); `pauses` are (stopped at, restarted at) on the same clock."""
+    far); `pauses` are (stopped at, restarted at) on the same clock, and make the session's elapsed time that
+    much longer than its timer time."""
     laps = laps or [(distance_m if distance_m is not None else 8000,
                      moving_s if moving_s is not None else 2400, heart_rate)]
     total_m = distance_m if distance_m is not None else sum(lap[0] for lap in laps)
@@ -83,7 +84,8 @@ def fit_file(start: datetime, laps: list[tuple] | None = None, sport: int = RUNN
         body += _message(20, [(253, _UINT32, _ts(start) + seconds), (5, _UINT32, round(metres * 100))])
     body += _message(18, [
         (253, _UINT32, end), (2, _UINT32, _ts(start)), (5, _ENUM, sport),
-        (7, _UINT32, total_s * 1000), (8, _UINT32, total_s * 1000), (9, _UINT32, round(total_m * 100)),
+        (7, _UINT32, (total_s + sum(restarted - stopped for stopped, restarted in pauses)) * 1000),
+        (8, _UINT32, total_s * 1000), (9, _UINT32, round(total_m * 100)),
         (16, _UINT8, _NO_HR if heart_rate is None else heart_rate),
         (25, _UINT16, 0), (26, _UINT16, len(laps)),
         *([(3, _SINT32, _semicircles(position[0])), (4, _SINT32, _semicircles(position[1]))] if position else []),

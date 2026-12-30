@@ -86,6 +86,8 @@ def test_a_run_without_a_position_has_none():
 
 
 def test_the_run_ends_after_its_elapsed_time():
-    run = parse_run_file(fit_file(START, [(8000, 2400, 150)]), timezone.utc)
+    # Stopped for 300 s: the run ends on the clock, not after its 2400 s of moving time.
+    run = parse_run_file(fit_file(START, [(8000, 2400, 150)], pauses=[(600, 900)]), timezone.utc)
 
-    assert run.ended_at == START + timedelta(seconds=2400)
+    assert run.moving_s == 2400
+    assert run.ended_at == START + timedelta(seconds=2700)
