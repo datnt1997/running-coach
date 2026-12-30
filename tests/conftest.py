@@ -12,6 +12,8 @@ os.environ["ALLOWED_EMAILS"] = "runner@example.com, Friend@Example.com"
 # Never the real key from .env: a test must not reach Garmin.
 os.environ["GARMIN_PERSONAL_API_KEY"] = ""
 os.environ["GARMIN_OWNER_EMAIL"] = ""
+# A test must not reach Open-Meteo either; one that wants weather uses tests/fake_weather.py.
+os.environ["WEATHER_ENABLED"] = "false"
 
 # Tests DROP all tables, so they must never see the dev DATABASE_URL from .env.
 # Point the app at TEST_DATABASE_URL (which must name a *_test database), or at

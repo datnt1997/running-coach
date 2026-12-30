@@ -1,6 +1,7 @@
 from datetime import date
 
 from app.agent.skeleton import PHASE_NAMES
+from app.agent.weather import weather_text
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_range_text
 from app.i18n import language_instruction
 from app.models.goal import GoalRequest
@@ -308,6 +309,12 @@ def build_activity_analysis_messages(
         f"- Avg pace: {pace_str}\n"
         f"- Avg heart rate: {actual.average_heartrate if actual.average_heartrate else 'not recorded'} bpm\n"
     )
+    if actual.weather:
+        user_content += (
+            f"- Weather: {weather_text(actual.weather)}\n"
+            "Heat and humidity raise heart rate and slow pace: weigh them in your assessment, going by "
+            "temperature and humidity.\n"
+        )
 
     return [
         {"role": "system", "content": f"{_ANALYSIS_SYSTEM_PROMPT}\n{language_instruction()}"},

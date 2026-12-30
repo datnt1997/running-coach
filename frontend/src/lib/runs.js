@@ -2,6 +2,30 @@ import { t } from '../i18n/index.js'
 
 export const pace = sec => (sec == null ? '–' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}/km`)
 
+const COMPASS = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']
+
+// One figure when the start and the end round to the same, else "start–end".
+const range = (start, end) => {
+  const [from, to] = [Math.round(start), Math.round(end)]
+  return from === to ? `${from}` : `${from}–${to}`
+}
+
+// A run's weather from `GET /runs` in one line: temperature, humidity and, when known, the wind.
+export function weatherText(weather) {
+  if (!weather) return '–'
+  const parts = [
+    `${range(weather.temperatureStartC, weather.temperatureEndC)}°C`,
+    t('runs.weather.humidity', { value: range(weather.humidityStartPct, weather.humidityEndPct) }),
+  ]
+  if (weather.windKmh != null) {
+    const speed = Math.round(weather.windKmh)
+    parts.push(weather.windFromDeg == null
+      ? t('runs.weather.windNoDirection', { speed })
+      : t('runs.weather.wind', { speed, from: t(`runs.weather.from.${COMPASS[Math.round(weather.windFromDeg / 45) % 8]}`) }))
+  }
+  return parts.join(' · ')
+}
+
 // Why the server refused a file; each maps to the i18n key `runs.error.<code>`.
 const ERRORS = {
   too_large: t('runs.error.too_large'),

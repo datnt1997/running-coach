@@ -15,6 +15,7 @@ from app.db.repositories import (
     WeeklySummaryRepository,
 )
 from app.runs.fit import ParsedRun
+from app.weather.client import WeatherClient
 
 logger = logging.getLogger(__name__)
 
@@ -30,8 +31,10 @@ class IngestResult:
     added: bool = False  # the run was already stored and this call gave it data it lacked
 
 
-async def ingest_run(conn: AsyncConnection, runner_id: UUID, parsed: ParsedRun) -> IngestResult:
-    """Store a run and its Match. Commits. No AI call: the Runner asks for the analysis.
+async def ingest_run(
+    conn: AsyncConnection, runner_id: UUID, parsed: ParsedRun, weather: WeatherClient | None = None
+) -> IngestResult:
+    """Store a run, its Match and its weather. Commits. No AI call: the Runner asks for the analysis.
 
     A run is stored once and matched once. It is committed before the Match, so when matching
     fails (this raises) receiving the run again matches it. Without a Plan the run is only
@@ -40,7 +43,34 @@ async def ingest_run(conn: AsyncConnection, runner_id: UUID, parsed: ParsedRun) 
     run_id, new, added = await RunRepository(conn, runner_id).save(parsed)
     await conn.commit()
     matched = await _match(conn, runner_id, run_id)
+    if weather is not None and await _add_weather(conn, runner_id, run_id, parsed, weather):
+        added = added or not new
     return IngestResult(run_id, duplicate=not new, matched=matched, added=added)
+
+
+async def _add_weather(
+    conn: AsyncConnection, runner_id: UUID, run_id: int, parsed: ParsedRun, client: WeatherClient
+) -> bool:
+    """Give a stored run the weather it lacks. Commits. Whether this call did. It comes last and a
+    failure is only logged, so a slow or failed call costs the run nothing."""
+    if parsed.start_position is None:
+        return False
+    try:
+        runs = RunRepository(conn, runner_id)
+        run = await runs.get(run_id)
+        await conn.commit()  # no transaction stays open during the call
+        if run.weather is not None:
+            return False
+        weather = await client.fetch(parsed.start_position, parsed.started_at, parsed.ended_at)
+        if weather is None:
+            return False
+        stored = await runs.set_weather(run_id, weather)
+        await conn.commit()
+        return stored
+    except Exception as exc:  # no traceback: an HTTP error quotes the position
+        await conn.rollback()
+        logger.warning("Could not add the weather to run %s: %s", run_id, type(exc).__name__)
+        return False
 
 
 async def match_waiting(conn: AsyncConnection, runner_id: UUID) -> int:

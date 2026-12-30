@@ -33,6 +33,7 @@ async def recent_activities(db: AsyncConnection, runner_id: UUID, source: RunSou
             "distance_km": km,
             "pace_sec_per_km": None if r.pace_sec_per_km is None else round(r.pace_sec_per_km),
             "avg_hr_bpm": r.average_heartrate,
+            "weather": r.weather,
             "workout_type": analysis.get("workout_type"),
             "planned_distance_km": analysis.get("planned_distance_km"),
             "mismatch": analysis.get("mismatch", False),

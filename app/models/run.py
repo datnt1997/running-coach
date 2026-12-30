@@ -2,6 +2,8 @@ from datetime import date
 
 from pydantic import BaseModel
 
+from app.models.weather import RunWeather
+
 
 class Run(BaseModel):
     """One run as recorded, whatever the source."""
@@ -11,6 +13,7 @@ class Run(BaseModel):
     distance_m: float
     moving_s: int
     average_heartrate: float | None = None
+    weather: RunWeather | None = None
 
     @property
     def pace_sec_per_km(self) -> float | None:

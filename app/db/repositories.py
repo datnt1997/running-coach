@@ -9,6 +9,7 @@ from app.models.goal import GoalRequest
 from app.models.lap import Lap
 from app.models.record import RunRecord
 from app.models.run import Run
+from app.models.weather import RunWeather
 from app.models.plan import PlannedWorkout
 
 
@@ -801,7 +802,7 @@ class ActivityAnalysisRepository:
 class RunRepository:
     """The Runner's stored runs, their laps and records."""
 
-    _COLUMNS = "id, day, distance_m, moving_s, average_heartrate"
+    _COLUMNS = "id, day, distance_m, moving_s, average_heartrate, weather"
 
     def __init__(self, conn: AsyncConnection, runner_id: UUID):
         self.conn = conn
@@ -846,6 +847,15 @@ class RunRepository:
                 ],
             )
         return run_id, True, False
+
+    async def set_weather(self, run_id: int, weather: RunWeather) -> bool:
+        """Whether it was stored: not when the run has its weather already."""
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE runs SET weather = %s WHERE id = %s AND runner_id = %s AND weather IS NULL",
+                (Jsonb(weather.model_dump()), run_id, self.runner_id),
+            )
+            return cur.rowcount > 0
 
     async def _fill_lap_extras(self, run_id: int, laps: list[Lap]) -> bool:
         """Give a lap stored without its maximum heart rate and cadence, or without its workout step, the ones

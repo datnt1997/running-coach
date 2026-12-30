@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { t } from '../i18n/index.js'
 import { adherenceLabel, typeLabel } from '../lib/labels.js'
 import { syncGarmin } from '../lib/garmin.js'
-import { analyseRun, pace, uploadRunFile } from '../lib/runs.js'
+import { analyseRun, pace, uploadRunFile, weatherText } from '../lib/runs.js'
 
 // "Pace: đúng mục tiêu · Nhịp tim: …" for a run with an analysis; empty without one.
 function feedback(run) {
@@ -93,6 +93,7 @@ export default function Runs() {
                     <th>{t('runs.col.distance')}</th>
                     <th>{t('runs.col.pace')}</th>
                     <th>{t('runs.col.hr')}</th>
+                    <th>{t('runs.col.weather')}</th>
                     <th>{t('runs.col.match')}</th>
                     <th>{t('runs.col.feedback')}</th>
                   </tr>
@@ -104,6 +105,7 @@ export default function Runs() {
                       <td>{run.distanceKm} km</td>
                       <td>{pace(run.paceSecPerKm)}</td>
                       <td>{run.avgHrBpm == null ? t('runs.hrUnavailable') : Math.round(run.avgHrBpm)}</td>
+                      <td>{weatherText(run.weather)}</td>
                       <td>
                         {run.match
                           ? [typeLabel(run.match.workoutType), run.match.mismatch && t('runs.mismatch')].filter(Boolean).join(' · ')
@@ -131,6 +133,12 @@ export default function Runs() {
                 </tbody>
               </table>
             </div>
+          )}
+          {runs.some(run => run.weather) && (
+            <p className="run-list__attribution">
+              <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t('runs.weather.attribution')}</a>
+              {' '}(<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>)
+            </p>
           )}
         </section>
       )}

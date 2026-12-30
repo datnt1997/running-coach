@@ -14,6 +14,8 @@ from app.models.record import RunRecord
 
 MAX_FILE_BYTES = 10 * 1024 * 1024  # of the upload, and of the FIT file inside a ZIP
 _MAX_DISTANCE_M = 999_000  # what an Activity analysis can hold
+_MAX_ELAPSED_S = 7 * 24 * 3600  # a longer elapsed time is damage: the moving time ends the run instead
+_POSITION_DECIMALS = 2  # about 1 km: the exact start never leaves this module
 MAX_LAPS = 1000  # a file with more keeps none: some of them would misrepresent the run
 MAX_RECORDS = 100_000  # likewise; more than a day at one record a second
 
@@ -37,9 +39,26 @@ class ParsedRun:
     day: date  # in the runner's local time
     distance_m: float
     moving_s: int
+    ended_at: datetime  # on the clock, pauses included
     average_heartrate: float | None = None
     laps: list[Lap] = field(default_factory=list)
     records: list[RunRecord] = field(default_factory=list)
+    # (latitude, longitude) rounded to about 1 km, for the weather only: it is never stored
+    start_position: tuple[float, float] | None = None
+
+
+def _start_position(session) -> tuple[float, float] | None:
+    """FIT counts degrees in semicircles; an indoor run has no position."""
+    position = [_value(session, "start_position_lat"), _value(session, "start_position_long")]
+    if None in position:
+        return None
+    latitude, longitude = (round(semicircles * 180 / 2**31, _POSITION_DECIMALS) for semicircles in position)
+    return (latitude, longitude) if abs(latitude) <= 90 and abs(longitude) <= 180 else None
+
+
+def _ended_at(session, started_at: datetime, moving_s: float) -> datetime:
+    elapsed = _value(session, "total_elapsed_time")
+    return started_at + timedelta(seconds=elapsed if elapsed and 0 < elapsed <= _MAX_ELAPSED_S else moving_s)
 
 
 def _unzip(data: bytes) -> bytes:
@@ -159,6 +178,8 @@ def parse_run_file(data: bytes, default_tz: tzinfo) -> ParsedRun:
         average_heartrate=_value(session, "avg_heart_rate"),
         laps=[lap for lap in (_lap(message, steps) for message in laps) if lap is not None],
         records=_records(session, started_at, messages["record"], messages["event"]),
+        ended_at=_ended_at(session, started_at, moving),
+        start_position=_start_position(session),
     )
 
 
