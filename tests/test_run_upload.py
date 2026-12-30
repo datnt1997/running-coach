@@ -237,3 +237,17 @@ async def test_a_run_received_again_gets_the_records_it_lacked(analysing_client,
     assert await _stored_records(runner_id) == [[(0, 0), (2400, 8000)]]
     assert len((await analysing_client.get("/activities")).json()["activities"]) == 1
     assert ai.calls == 0
+
+
+async def test_a_run_received_again_gets_the_workout_of_its_laps(client, runner_id):
+    start = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    await upload(client, fit_file(start, [(1000, 300, 130)]))
+
+    again = await upload(client, fit_file(start, [(1000, 300, 130, None, None, 0, 1)], steps=[(1, 3.279, 3.39)]))
+
+    assert again.json()["added"] is True
+    async with get_pool().connection() as conn:
+        source = StoredRunSource(conn, runner_id)
+        (run,) = await source.recent(10)
+        (lap,) = await source.laps(run.id)
+    assert (lap.intensity, lap.workout_step, lap.target_fast, lap.target_slow) == ("active", 1, 295, 305)

@@ -62,7 +62,7 @@ def _unzip(data: bytes) -> bytes:
 
 
 def _messages(data: bytes) -> dict[str, list]:
-    found: dict[str, list] = {"session": [], "lap": [], "activity": [], "record": [], "event": []}
+    found: dict[str, list] = {"session": [], "lap": [], "activity": [], "record": [], "event": [], "workout_step": []}
     try:
         with fitdecode.FitReader(io.BytesIO(data), check_crc=fitdecode.CrcCheck.RAISE) as fit:
             for frame in fit:
@@ -97,14 +97,33 @@ def _spm(one_foot_rpm) -> float | None:
     return None if one_foot_rpm is None else one_foot_rpm * 2
 
 
-def _lap(message) -> Lap | None:
+def _pace(speed) -> int | None:
+    """Seconds per km of a speed in m/s."""
+    return round(1000 / speed) if speed else None
+
+
+def _workout(lap, steps: dict) -> dict:
+    """What the watch's workout says about a lap. Without one a watch still marks every lap "active"."""
+    index = _value(lap, "wkt_step_index")
+    if index is None:
+        return {}
+    intensity, step = _value(lap, "intensity"), steps.get(index)
+    return {
+        "intensity": intensity if isinstance(intensity, str) else None,
+        "workout_step": index,
+        "target_fast": _pace(_value(step, "custom_target_speed_high")) if step else None,
+        "target_slow": _pace(_value(step, "custom_target_speed_low")) if step else None,
+    }
+
+
+def _lap(message, steps: dict) -> Lap | None:
     distance, moving = _value(message, "total_distance"), _value(message, "total_timer_time")
     if distance is None or moving is None:
         return None
     elapsed = _value(message, "total_elapsed_time")
     return Lap(distance_m=distance, moving_s=round(moving), elapsed_s=round(moving if elapsed is None else elapsed),
                average_heartrate=_value(message, "avg_heart_rate"), max_heartrate=_value(message, "max_heart_rate"),
-               average_cadence_spm=_spm(_value(message, "avg_cadence")))
+               average_cadence_spm=_spm(_value(message, "avg_cadence")), **_workout(message, steps))
 
 
 def parse_run_file(data: bytes, default_tz: tzinfo) -> ParsedRun:
@@ -131,13 +150,14 @@ def parse_run_file(data: bytes, default_tz: tzinfo) -> ParsedRun:
     if first is not None and count is not None:  # a multisport file holds other sports' laps too
         laps = laps[first:first + count]
 
+    steps = {_value(step, "message_index"): step for step in messages["workout_step"]}
     return ParsedRun(
         started_at=started_at,
         day=_local_day(started_at, messages["activity"], default_tz),
         distance_m=distance,
         moving_s=round(moving),
         average_heartrate=_value(session, "avg_heart_rate"),
-        laps=[lap for lap in map(_lap, laps) if lap is not None],
+        laps=[lap for lap in (_lap(message, steps) for message in laps) if lap is not None],
         records=_records(session, started_at, messages["record"], messages["event"]),
     )
 

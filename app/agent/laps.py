@@ -1,7 +1,7 @@
 """Label a run's laps and compute what the coach may say about each rep (pure Python).
 
-Nothing says which lap is a rep, so the labels are an estimate from the laps' paces and the planned
-segments. Every figure the coach may quote is computed here, so the model never works one out itself.
+A run recorded with a workout on the watch says itself which laps are the reps. Otherwise nothing does,
+and the labels are an estimate from the laps' paces and the planned segments. Every figure the coach may quote is computed here, so the model never works one out itself.
 """
 
 import statistics
@@ -20,6 +20,9 @@ MERGE_SLACK = 1.15  # adjacent work laps join while they stay within the planned
 FAR_TOO_LONG = 1.5  # a bout this many times the longest planned segment is not a rep
 WARM_UP_SLOWER = 1.05  # a first or last fast bout this much slower than the median bout is warm-up or cool-down
 REST_STOP_S = 15  # a lap with this much stopped time ends a bout
+WATCH_ROLES = {"warmup": "warm-up", "active": "work", "interval": "work", "rest": "recovery",
+               "recovery": "recovery", "cooldown": "cool-down"}
+TARGET_SLACK = 5  # s/km a planned pace may sit outside the watch's target and still be that step's
 GROUP_GAP = 1.15  # without planned paces, reps must be this much faster than the next running lap
 SPRINT_M = 500  # without a Plan, one lap shorter than this and far faster than the rest is a sprint, not the set
 WALK_PACE = 540  # s/km; walking laps say nothing about which running laps are the fast ones
@@ -48,6 +51,7 @@ class Part:
     laps: int = 1
     intensity: str | None = None  # the planned segment this bout answers to
     target: int | None = None  # seconds per km
+    watch_target: tuple[int, int] | None = None  # the watch workout's pace range for this bout, fast then slow
 
     @property
     def km(self) -> float:
@@ -72,6 +76,8 @@ class LapAnalysis:
     planned_reps: int = 0
     found_reps: int = 0
     reason: str = ""  # why there is no per-rep data, for status no_lap_per_rep
+    from_watch: bool = False  # the reps are the watch workout's own steps
+    differs: bool = False  # the watch's reps are not the Plan's in number or length
 
     @property
     def reps(self) -> list[Part]:
@@ -116,6 +122,8 @@ def analyze_laps(
     rests = planned_rests(segments)
     segments = km_segments(segments)  # timed rests cover no distance; they only recognise rest laps below
     planned = [s for s in segments if s["intensity"] != "E"]
+    if any(WATCH_ROLES.get(lap.intensity) == "work" for lap in laps):
+        return _from_watch(laps, planned, paces, total)
     fastest, slowest = _work_paces(parts, planned, paces)
     fast = [
         p.distance_m >= MIN_WORK_M and fastest <= p.pace <= slowest and not _is_planned_rest(p, rests, planned)
@@ -136,6 +144,42 @@ def analyze_laps(
     if not bouts:
         return result("no_structure", parts)
     return result("ok", _label(groups, planned, paces))
+
+
+def _from_watch(laps: list[Lap], planned: list[dict], paces: dict[str, int] | None, total: Part) -> LapAnalysis:
+    """Label laps by the watch workout's steps; adjacent laps of one step are one bout."""
+    groups: list[tuple[str, int | None, list[Lap]]] = []
+    work_at = [i for i, lap in enumerate(laps) if WATCH_ROLES.get(lap.intensity) == "work"]
+    for i, lap in enumerate(laps):
+        # A lap run outside the workout has no role: before the reps it is warm-up, after them cool-down.
+        outside = "warm-up" if i < work_at[0] else "cool-down" if i > work_at[-1] else "lap"
+        label = WATCH_ROLES.get(lap.intensity, outside)
+        step = lap.workout_step if label == "work" else None
+        if groups and groups[-1][:2] == (label, step):
+            groups[-1][2].append(lap)
+        else:
+            groups.append((label, step, [lap]))
+    parts = [_join([_part(lap) for lap in group], label) for label, _, group in groups]
+    bouts = [p for p in parts if p.label == "work"]
+    targets = [
+        (first.target_fast, first.target_slow) if first.target_fast and first.target_slow else None
+        for label, _, (first, *_) in groups if label == "work"
+    ]
+    kinds = {s["intensity"] for s in planned}
+    intensities = list(kinds) * len(bouts) if len(kinds) == 1 else _intensities(bouts, planned)
+    reps = iter(zip(intensities, targets))
+    for i, p in enumerate(parts):
+        if p.label != "work":
+            continue
+        intensity, watch = next(reps)
+        target = paces[INTENSITY_PACE_KEYS[intensity]] if intensity and paces else None
+        if target and watch and not watch[0] - TARGET_SLACK <= target <= watch[1] + TARGET_SLACK:
+            intensity, target = None, None  # the watch asked for another effort than the Plan's
+        parts[i] = replace(p, intensity=intensity, target=target, watch_target=watch)
+    differs = bool(planned) and (
+        len(bouts) != len(planned) or not all(_fits(b.distance_m, s) for b, s in zip(bouts, planned))
+    )
+    return LapAnalysis("ok", parts, total, len(planned), len(bouts), from_watch=True, differs=differs)
 
 
 def _is_planned_rest(part: Part, rests: list[int], planned: list[dict]) -> bool:
@@ -466,7 +510,8 @@ def laps_text(analysis: LapAnalysis, max_lines: int = MAX_LAP_LINES) -> str:
         out.append("No work and recovery structure detected in these laps; they are listed as recorded.")
     else:
         out.append(
-            "Labels are the app's estimate from the laps. "
+            ("The reps are the steps of the workout on the runner's watch. " if analysis.from_watch
+             else "Labels are the app's estimate from the laps. ")
             + ("Targets are the current training paces. " if any(r.target for r in analysis.reps)
                else "There are no target paces for these reps; give none. ")
             + "A stored pace Adherence for this run came from its average pace: judge pace from the reps."
@@ -474,6 +519,10 @@ def laps_text(analysis: LapAnalysis, max_lines: int = MAX_LAP_LINES) -> str:
     if analysis.planned_reps:
         found = "" if analysis.status == "no_lap_per_rep" else f", found {analysis.found_reps}"
         out.append(f"Work bouts: planned {analysis.planned_reps} reps{found}.")
+    if analysis.differs:
+        out.append("The workout the runner ran differs from the Plan's: say so, and judge the reps as they were run.")
+    for fast, slow in dict.fromkeys(p.watch_target for p in analysis.reps if p.watch_target):
+        out.append(f"Pace range set on the watch for these reps: {format_pace(fast)}-{format_pace(slow)}/km.")
     out += _part_lines(analysis, max_lines)
     out += _rep_stats(analysis.reps)
     out.append(f"Whole session: {_figures(analysis.total)}" + (
