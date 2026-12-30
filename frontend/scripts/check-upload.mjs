@@ -46,4 +46,19 @@ answer(true, { duplicate: false, matched: false })
 await uploadRunFile('file')
 assert.equal(stored, 1)
 console.log('upload results ok')
+
+// A run's weather, one line per figure: rounded, an arrow only when it changed, the wind by where it comes from.
+const { weatherLines } = await vite.ssrLoadModule('/src/lib/runs.js')
+const hot = {
+  temperatureStartC: 28.4, temperatureEndC: 31.2, humidityStartPct: 80, humidityEndPct: 68,
+  windKmh: 8.3, windFromDeg: 45, apparentStartC: 33.6, apparentEndC: 36.4,
+}
+assert.deepEqual(weatherLines(hot), ['28 → 31°C', 'Cảm nhận 34 → 36°C', 'Ẩm 80 → 68%', 'Gió Đông Bắc 8 km/h'])
+// Weather stored before "feels like" was read has none.
+const steady = { ...hot, temperatureEndC: 28, humidityEndPct: 80, windKmh: null, windFromDeg: null,
+  apparentStartC: null, apparentEndC: null }
+assert.deepEqual(weatherLines(steady), ['28°C', 'Ẩm 80%'])
+assert.deepEqual(weatherLines({ ...steady, windKmh: 3, windFromDeg: 350 }), ['28°C', 'Ẩm 80%', 'Gió Bắc 3 km/h'])
+assert.deepEqual(weatherLines(null), [])
+console.log('weather lines ok')
 await vite.close()

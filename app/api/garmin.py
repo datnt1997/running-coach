@@ -15,6 +15,7 @@ from app.db.repositories import GarminSyncRepository
 from app.garmin.client import GarminClient, GarminError, get_garmin_client
 from app.runs.fit import RunFileError, parse_run_file
 from app.timezone import runner_timezone, runner_today
+from app.weather.client import WeatherClient, get_weather_client
 
 logger = logging.getLogger(__name__)
 
@@ -56,10 +57,11 @@ async def status(
 
 
 async def _take_in(
-    db: AsyncConnection, runner_id: UUID, garmin: GarminClient, activity_id: int, tz: tzinfo
+    db: AsyncConnection, runner_id: UUID, garmin: GarminClient, activity_id: int, tz: tzinfo,
+    weather: WeatherClient | None,
 ) -> IngestResult:
     data = await garmin.download(activity_id)
-    return await ingest_run(db, runner_id, await asyncio.to_thread(parse_run_file, data, tz))
+    return await ingest_run(db, runner_id, await asyncio.to_thread(parse_run_file, data, tz), weather)
 
 
 @router.post("/garmin/sync")
@@ -69,6 +71,7 @@ async def sync(
     runner_id: UUID = Depends(require_runner),
     garmin: GarminClient | None = Depends(owner_garmin),
     today: date = Depends(runner_today),
+    weather: WeatherClient | None = Depends(get_weather_client),
 ) -> dict:
     repo = GarminSyncRepository(db, runner_id)
     synced = matched = remaining = 0  # remaining: never tried, and a call now would take them
@@ -85,7 +88,9 @@ async def sync(
             remaining = max(len(untried) - SYNC_MAX_NEW, 0)
             for activity_id in (untried + failed)[:SYNC_MAX_NEW]:
                 try:
-                    result = await _take_in(db, runner_id, garmin, activity_id, runner_timezone(request))
+                    result = await _take_in(
+                        db, runner_id, garmin, activity_id, runner_timezone(request), weather
+                    )
                 except GarminError as exc:
                     if exc.code != "unavailable":
                         raise

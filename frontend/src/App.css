@@ -833,6 +833,9 @@ main:has(.plan-chat) { max-width: 1120px; }
 /* ── Garmin and Runs pages ── */
 .run-page { max-width: 580px; margin: 0 auto; }
 .run-page__intro { color: #6b7280; margin-bottom: 1.25rem; }
+/* The Runs table has eight columns: its page is as wide as the chat's. */
+main:has(.run-list) { max-width: 1120px; }
+.run-page:has(.run-list) { max-width: none; }
 .source-card {
   display: flex;
   flex-direction: column;
@@ -1001,6 +1004,8 @@ main:has(.plan-chat) { max-width: 1120px; }
 .run-list__table th { color: #6b7280; font-weight: 600; font-size: .875rem; }
 .run-list__msg { margin: .5rem 0; color: #15803d; }
 .run-list__muted { color: #9ca3af; }
+.run-list__weather { white-space: nowrap; }
+.run-list__attribution { margin: .5rem 0 0; color: #6b7280; font-size: .75rem; }
 /* A secondary action in a table cell: `button.` outranks the global filled button style. */
 button.run-list__analyse {
   background: #fff; color: #0d6efd; border: 1px solid #b6d4fe;

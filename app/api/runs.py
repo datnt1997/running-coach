@@ -12,8 +12,10 @@ from app.api.ingest import AnalyseRefused, analyse_stored_run, ingest_run
 from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import ActivityAnalysisRepository, PlanRepository, RunRepository
+from app.models.weather import RunWeather
 from app.runs.fit import MAX_FILE_BYTES, RunFileError, parse_run_file
 from app.timezone import runner_timezone
+from app.weather.client import WeatherClient, get_weather_client
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +38,7 @@ async def upload_run(
     request: Request,
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
+    weather: WeatherClient | None = Depends(get_weather_client),
 ) -> dict:
     """The request body is the file itself."""
     try:
@@ -43,8 +46,21 @@ async def upload_run(
         parsed = await asyncio.to_thread(parse_run_file, data, runner_timezone(request))
     except RunFileError as exc:
         raise HTTPException(status_code=422, detail=exc.code)
-    result = await ingest_run(db, runner_id, parsed)
+    result = await ingest_run(db, runner_id, parsed, weather)
     return {"duplicate": result.duplicate, "matched": result.matched, "added": result.added}
+
+
+def _weather(weather: RunWeather) -> dict:
+    return {
+        "temperatureStartC": weather.temperature_start_c,
+        "temperatureEndC": weather.temperature_end_c,
+        "humidityStartPct": weather.humidity_start_pct,
+        "humidityEndPct": weather.humidity_end_pct,
+        "windKmh": weather.wind_kmh,
+        "windFromDeg": weather.wind_from_deg,
+        "apparentStartC": weather.apparent_start_c,
+        "apparentEndC": weather.apparent_end_c,
+    }
 
 
 @router.get("/runs")
@@ -75,6 +91,7 @@ async def list_runs(
             "distanceKm": round(km, 2),
             "paceSecPerKm": None if run.pace_sec_per_km is None else round(run.pace_sec_per_km),
             "avgHrBpm": run.average_heartrate,
+            "weather": None if run.weather is None else _weather(run.weather),
             "match": None if analysis is None or analysis["matched_workout_id"] is None else {
                 "workoutType": analysis["workout_type"],
                 "paceAdherence": analysis["pace_adherence"],

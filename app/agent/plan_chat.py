@@ -8,6 +8,7 @@ import re
 from datetime import date, timedelta
 
 from app.agent.laps import analyze_laps, laps_text
+from app.agent.weather import WEATHER_GUIDANCE, weather_text
 from app.agent.validation import (
     has_fast_segment, intensity_limits_text, is_quality_type, long_run_limit_km, long_run_pace_sec_per_km, week_anchors,
 )
@@ -137,6 +138,10 @@ WORDS
 - Write every word in the runner's language. Never copy an English label or code from this prompt into a reply: \
 not 'Adherence', not status codes with underscores (too_slow, below_prescribed, underloaded, on_target), not \
 'spread'. The app's adherence is given to you in the runner's words already; use those.
+
+WEATHER
+- A recent run may list its weather. Say when it likely played a part.
+- """ + WEATHER_GUIDANCE + """
 
 PAIN AND MEDICAL RULE
 - Never diagnose an injury or illness.
@@ -368,6 +373,8 @@ def _activities_block(activities: list[dict], zones: list[dict] | None, plan: di
         if a.get("pace_sec_per_km"):
             parts.append(f"pace {a['pace_sec_per_km'] // 60}:{a['pace_sec_per_km'] % 60:02d}/km")
         parts.append(hr)
+        if a.get("weather"):
+            parts.append(f"weather: {weather_text(a['weather'])}")
         if goal:
             parts.append(goal)
         if adherence:

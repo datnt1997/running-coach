@@ -1,6 +1,6 @@
 """Limits on what reading an uploaded or downloaded file may cost."""
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -73,3 +73,21 @@ def test_a_lap_outside_a_workout_has_no_role():
     (lap,) = parse_run_file(fit_file(START, [(1000, 300, 130, None, None, 0, None)]), timezone.utc).laps
 
     assert (lap.intensity, lap.workout_step) == (None, None)
+
+
+def test_the_start_position_is_rounded_to_about_a_kilometre():
+    run = parse_run_file(fit_file(START, position=(10.776889, -106.700806)), timezone.utc)
+
+    assert run.start_position == (10.78, -106.7)
+
+
+def test_a_run_without_a_position_has_none():
+    assert parse_run_file(fit_file(START), timezone.utc).start_position is None
+
+
+def test_the_run_ends_after_its_elapsed_time():
+    # Stopped for 300 s: the run ends on the clock, not after its 2400 s of moving time.
+    run = parse_run_file(fit_file(START, [(8000, 2400, 150)], pauses=[(600, 900)]), timezone.utc)
+
+    assert run.moving_s == 2400
+    assert run.ended_at == START + timedelta(seconds=2700)

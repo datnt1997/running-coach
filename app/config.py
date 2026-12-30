@@ -27,6 +27,9 @@ COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").strip().lower() not in ("fals
 GARMIN_PERSONAL_API_KEY = (os.getenv("GARMIN_PERSONAL_API_KEY") or "").strip() or None
 GARMIN_OWNER_EMAIL = os.getenv("GARMIN_OWNER_EMAIL") or None
 
+# Weather for stored runs from Open-Meteo, whose free API is for non-commercial use only.
+WEATHER_ENABLED = os.getenv("WEATHER_ENABLED", "true").strip().lower() not in ("false", "0", "no")
+
 def validate_config():
     from app.i18n import LANGUAGES
 

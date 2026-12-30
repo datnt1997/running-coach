@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 _FIT_EPOCH = datetime(1989, 12, 31, tzinfo=timezone.utc)
 _ENUM, _UINT8, _UINT16, _UINT32 = (0x00, 1, "B"), (0x02, 1, "B"), (0x84, 2, "H"), (0x86, 4, "I")
+_SINT32 = (0x85, 4, "i")
 _NO_HR = 0xFF
 RUNNING, CYCLING = 1, 2
 _TIMER, _START, _STOP_ALL = 0, 0, 4
@@ -35,19 +36,25 @@ def _ts(moment: datetime) -> int:
     return int((moment - _FIT_EPOCH).total_seconds())
 
 
+def _semicircles(degrees: float) -> int:
+    return round(degrees * 2**31 / 180)
+
+
 def fit_file(start: datetime, laps: list[tuple] | None = None, sport: int = RUNNING,
              utc_offset_hours: float | None = 7, distance_m: float | None = None,
              moving_s: int | None = None, heart_rate: int | None = 150,
              records: list[tuple[int, float]] = (), pauses: list[tuple[int, int]] = (),
-             steps: list[tuple] = ()) -> bytes:
+             steps: list[tuple] = (), position: tuple[float, float] | None = None) -> bytes:
     """One activity. `start` is aware; `laps` are (metres, seconds, heart rate or None), optionally followed by
     the lap's maximum heart rate and its cadence of one foot, as a watch records them, then its FIT intensity
     (0 active, 1 rest, 2 warmup, 3 cooldown, 4 recovery) and workout step index. `steps` are the workout's
-    (step index, slowest m/s, fastest m/s) speed targets.
+    (step index, slowest m/s, fastest m/s) speed targets. `position` is the (latitude, longitude)
+    in degrees where the run started; without one the file holds none, like an indoor run's.
 
     Without `laps` there is one lap holding the whole run. `utc_offset_hours` None leaves out
     the local time the watch records. `records` are (seconds after `start` on the clock, metres so
-    far); `pauses` are (stopped at, restarted at) on the same clock."""
+    far); `pauses` are (stopped at, restarted at) on the same clock, and make the session's elapsed time that
+    much longer than its timer time."""
     laps = laps or [(distance_m if distance_m is not None else 8000,
                      moving_s if moving_s is not None else 2400, heart_rate)]
     total_m = distance_m if distance_m is not None else sum(lap[0] for lap in laps)
@@ -77,9 +84,11 @@ def fit_file(start: datetime, laps: list[tuple] | None = None, sport: int = RUNN
         body += _message(20, [(253, _UINT32, _ts(start) + seconds), (5, _UINT32, round(metres * 100))])
     body += _message(18, [
         (253, _UINT32, end), (2, _UINT32, _ts(start)), (5, _ENUM, sport),
-        (7, _UINT32, total_s * 1000), (8, _UINT32, total_s * 1000), (9, _UINT32, round(total_m * 100)),
+        (7, _UINT32, (total_s + sum(restarted - stopped for stopped, restarted in pauses)) * 1000),
+        (8, _UINT32, total_s * 1000), (9, _UINT32, round(total_m * 100)),
         (16, _UINT8, _NO_HR if heart_rate is None else heart_rate),
         (25, _UINT16, 0), (26, _UINT16, len(laps)),
+        *([(3, _SINT32, _semicircles(position[0])), (4, _SINT32, _semicircles(position[1]))] if position else []),
     ])
     if utc_offset_hours is not None:
         body += _message(34, [(253, _UINT32, end), (5, _UINT32, end + int(utc_offset_hours * 3600))])
