@@ -17,7 +17,7 @@ _FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 _ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 # The forecast API reaches 92 days back (its `past_days` limit); older days come from the archive.
 _FORECAST_DAYS = 90
-_HOURLY = ("temperature_2m", "relative_humidity_2m", "wind_speed_10m", "wind_direction_10m")
+_HOURLY = ("temperature_2m", "relative_humidity_2m", "wind_speed_10m", "wind_direction_10m", "apparent_temperature")
 _TIMEOUT_SECONDS = 8.0
 
 
@@ -79,7 +79,7 @@ class OpenMeteoClient(WeatherClient):
         response.raise_for_status()
         hourly = response.json()["hourly"]
         first, last = (hourly["time"].index(f"{moment:%Y-%m-%dT%H:%M}") for moment in (start, end))
-        temperature, humidity, speed, direction = (hourly[name] for name in _HOURLY)
+        temperature, humidity, speed, direction, apparent = (hourly[name] for name in _HOURLY)
         return RunWeather(  # an hour the data does not have yet is null, which this refuses
             temperature_start_c=temperature[first],
             temperature_end_c=temperature[last],
@@ -87,6 +87,8 @@ class OpenMeteoClient(WeatherClient):
             humidity_end_pct=humidity[last],
             wind_kmh=speed[first],
             wind_from_deg=direction[first],
+            apparent_start_c=apparent[first],
+            apparent_end_c=apparent[last],
         )
 
 

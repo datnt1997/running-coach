@@ -47,16 +47,18 @@ await uploadRunFile('file')
 assert.equal(stored, 1)
 console.log('upload results ok')
 
-// A run's weather in one line: rounded, a range only when it changed, the wind by where it comes from.
-const { weatherText } = await vite.ssrLoadModule('/src/lib/runs.js')
+// A run's weather, one line per figure: rounded, an arrow only when it changed, the wind by where it comes from.
+const { weatherLines } = await vite.ssrLoadModule('/src/lib/runs.js')
 const hot = {
   temperatureStartC: 28.4, temperatureEndC: 31.2, humidityStartPct: 80, humidityEndPct: 68,
-  windKmh: 8.3, windFromDeg: 45,
+  windKmh: 8.3, windFromDeg: 45, apparentStartC: 33.6, apparentEndC: 36.4,
 }
-assert.equal(weatherText(hot), '28–31°C · ẩm 80–68% · gió Đông Bắc 8 km/h')
-const steady = { ...hot, temperatureEndC: 28, humidityEndPct: 80, windKmh: null, windFromDeg: null }
-assert.equal(weatherText(steady), '28°C · ẩm 80%')
-assert.equal(weatherText({ ...steady, windKmh: 3, windFromDeg: 350 }), '28°C · ẩm 80% · gió Bắc 3 km/h')
-assert.equal(weatherText(null), '–')
-console.log('weather line ok')
+assert.deepEqual(weatherLines(hot), ['28 → 31°C', 'Cảm nhận 34 → 36°C', 'Ẩm 80 → 68%', 'Gió Đông Bắc 8 km/h'])
+// Weather stored before "feels like" was read has none.
+const steady = { ...hot, temperatureEndC: 28, humidityEndPct: 80, windKmh: null, windFromDeg: null,
+  apparentStartC: null, apparentEndC: null }
+assert.deepEqual(weatherLines(steady), ['28°C', 'Ẩm 80%'])
+assert.deepEqual(weatherLines({ ...steady, windKmh: 3, windFromDeg: 350 }), ['28°C', 'Ẩm 80%', 'Gió Bắc 3 km/h'])
+assert.deepEqual(weatherLines(null), [])
+console.log('weather lines ok')
 await vite.close()

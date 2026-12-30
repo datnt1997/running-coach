@@ -10,3 +10,5 @@ class RunWeather(BaseModel):
     humidity_end_pct: float
     wind_kmh: float | None = None
     wind_from_deg: float | None = None  # where the wind comes from, clockwise from north
+    apparent_start_c: float | None = None  # "feels like"; None for weather stored without it
+    apparent_end_c: float | None = None

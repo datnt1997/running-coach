@@ -58,6 +58,8 @@ def _weather(weather: RunWeather) -> dict:
         "humidityEndPct": weather.humidity_end_pct,
         "windKmh": weather.wind_kmh,
         "windFromDeg": weather.wind_from_deg,
+        "apparentStartC": weather.apparent_start_c,
+        "apparentEndC": weather.apparent_end_c,
     }
 
 

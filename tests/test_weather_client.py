@@ -15,6 +15,7 @@ ENDED = datetime(2026, 12, 29, 23, 40, tzinfo=timezone.utc)  # nearest hour is t
 HOURLY = {
     "time": ["2026-12-29T22:00", "2026-12-29T23:00", "2026-12-30T00:00"],
     "temperature_2m": [27.4, 27.0, 26.2],
+    "apparent_temperature": [31.5, 31.0, 30.2],
     "relative_humidity_2m": [78, 81, 85],
     "wind_speed_10m": [8.3, 7.0, 6.1],
     "wind_direction_10m": [45, 50, 60],
@@ -41,7 +42,7 @@ async def test_the_hours_nearest_the_start_and_the_end_are_read():
 
     assert weather == RunWeather(
         temperature_start_c=27.4, temperature_end_c=26.2, humidity_start_pct=78, humidity_end_pct=85,
-        wind_kmh=8.3, wind_from_deg=45,
+        wind_kmh=8.3, wind_from_deg=45, apparent_start_c=31.5, apparent_end_c=30.2,
     )
 
 
@@ -54,7 +55,7 @@ async def test_only_the_rounded_position_and_the_days_are_sent():
     assert request.url.host == "api.open-meteo.com" and request.url.path == "/v1/forecast"
     assert dict(request.url.params) == {
         "latitude": "10.78", "longitude": "-106.7", "start_date": "2026-12-29", "end_date": "2026-12-30",
-        "hourly": "temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m", "timezone": "UTC",
+        "hourly": "temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,apparent_temperature", "timezone": "UTC",
     }
 
 
@@ -102,3 +103,11 @@ async def test_no_log_line_holds_the_position(caplog):
 
     assert "10.78" not in caplog.text and "106.7" not in caplog.text
     assert "500" in caplog.text or "HTTPStatusError" in caplog.text
+
+
+async def test_missing_feels_like_still_gives_temperature_and_humidity():
+    server = Server(hourly={**HOURLY, "apparent_temperature": [None] * 3})
+
+    weather = await client(server).fetch((10.78, -106.7), STARTED, ENDED)
+
+    assert (weather.temperature_start_c, weather.apparent_start_c, weather.apparent_end_c) == (27.4, None, None)

@@ -11,9 +11,9 @@ from tests.fit_files import fit_file, zipped
 HOME = (10.776889, 106.700806)
 SHOWN = {
     "temperatureStartC": 28.4, "temperatureEndC": 31.2, "humidityStartPct": 80, "humidityEndPct": 68,
-    "windKmh": 8.3, "windFromDeg": 45,
+    "windKmh": 8.3, "windFromDeg": 45, "apparentStartC": 33.6, "apparentEndC": 36.4,
 }
-IN_A_PROMPT = "temperature 28 to 31 °C, relative humidity 80% to 68%, wind 8 km/h from NE"
+IN_A_PROMPT = "temperature 28 to 31 °C, feels like 34 to 36 °C, relative humidity 80% to 68%, wind 8 km/h from NE"
 
 
 def _start(seeded_plan) -> datetime:

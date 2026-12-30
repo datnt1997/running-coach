@@ -7,7 +7,7 @@ from app.weather.client import WeatherClient, get_weather_client
 
 HOT = RunWeather(
     temperature_start_c=28.4, temperature_end_c=31.2, humidity_start_pct=80, humidity_end_pct=68,
-    wind_kmh=8.3, wind_from_deg=45,
+    wind_kmh=8.3, wind_from_deg=45, apparent_start_c=33.6, apparent_end_c=36.4,
 )
 
 

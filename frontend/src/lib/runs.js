@@ -4,26 +4,28 @@ export const pace = sec => (sec == null ? '–' : `${Math.floor(sec / 60)}:${Str
 
 const COMPASS = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw']
 
-// One figure when the start and the end round to the same, else "start–end".
+// One figure when the start and the end round to the same, else "start → end".
 const range = (start, end) => {
   const [from, to] = [Math.round(start), Math.round(end)]
-  return from === to ? `${from}` : `${from}–${to}`
+  return from === to ? `${from}` : `${from} → ${to}`
 }
 
-// A run's weather from `GET /runs` in one line: temperature, humidity and, when known, the wind.
-export function weatherText(weather) {
-  if (!weather) return '–'
-  const parts = [
-    `${range(weather.temperatureStartC, weather.temperatureEndC)}°C`,
-    t('runs.weather.humidity', { value: range(weather.humidityStartPct, weather.humidityEndPct) }),
-  ]
+// A run's weather from `GET /runs`, one line each: temperature, "feels like", humidity and the wind,
+// leaving out what is not known. Empty without weather.
+export function weatherLines(weather) {
+  if (!weather) return []
+  const lines = [`${range(weather.temperatureStartC, weather.temperatureEndC)}°C`]
+  if (weather.apparentStartC != null && weather.apparentEndC != null) {
+    lines.push(t('runs.weather.feelsLike', { value: range(weather.apparentStartC, weather.apparentEndC) }))
+  }
+  lines.push(t('runs.weather.humidity', { value: range(weather.humidityStartPct, weather.humidityEndPct) }))
   if (weather.windKmh != null) {
     const speed = Math.round(weather.windKmh)
-    parts.push(weather.windFromDeg == null
+    lines.push(weather.windFromDeg == null
       ? t('runs.weather.windNoDirection', { speed })
       : t('runs.weather.wind', { speed, from: t(`runs.weather.from.${COMPASS[Math.round(weather.windFromDeg / 45) % 8]}`) }))
   }
-  return parts.join(' · ')
+  return lines
 }
 
 // Why the server refused a file; each maps to the i18n key `runs.error.<code>`.

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { t } from '../i18n/index.js'
 import { adherenceLabel, typeLabel } from '../lib/labels.js'
 import { syncGarmin } from '../lib/garmin.js'
-import { analyseRun, pace, uploadRunFile, weatherText } from '../lib/runs.js'
+import { analyseRun, pace, uploadRunFile, weatherLines } from '../lib/runs.js'
 
 // "Pace: đúng mục tiêu · Nhịp tim: …" for a run with an analysis; empty without one.
 function feedback(run) {
@@ -105,7 +105,9 @@ export default function Runs() {
                       <td>{run.distanceKm} km</td>
                       <td>{pace(run.paceSecPerKm)}</td>
                       <td>{run.avgHrBpm == null ? t('runs.hrUnavailable') : Math.round(run.avgHrBpm)}</td>
-                      <td>{weatherText(run.weather)}</td>
+                      <td className="run-list__weather">
+                        {run.weather ? weatherLines(run.weather).map(line => <div key={line}>{line}</div>) : '–'}
+                      </td>
                       <td>
                         {run.match
                           ? [typeLabel(run.match.workoutType), run.match.mismatch && t('runs.mismatch')].filter(Boolean).join(' · ')
