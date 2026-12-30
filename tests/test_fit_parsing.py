@@ -58,3 +58,18 @@ def test_a_lap_keeps_its_maximum_heart_rate_and_the_cadence_in_steps_of_both_fee
 
     assert [(l.average_heartrate, l.max_heartrate, l.average_cadence_spm) for l in run.laps] == [
         (124, 134, 172), (136, None, None)]
+
+
+def test_a_lap_of_a_watch_workout_keeps_its_role_step_and_target_pace():
+    laps = [(2000, 640, 130, None, None, 2, 0), (1600, 470, 150, None, None, 0, 1), (80, 60, 140, None, None, 4, 2)]
+    run = parse_run_file(fit_file(START, laps, steps=[(1, 3.279, 3.39)]), timezone.utc)
+
+    assert [(l.intensity, l.workout_step, l.target_fast, l.target_slow) for l in run.laps] == [
+        ("warmup", 0, None, None), ("active", 1, 295, 305), ("recovery", 2, None, None)]
+
+
+def test_a_lap_outside_a_workout_has_no_role():
+    # Without a workout a watch still marks every lap "active".
+    (lap,) = parse_run_file(fit_file(START, [(1000, 300, 130, None, None, 0, None)]), timezone.utc).laps
+
+    assert (lap.intensity, lap.workout_step) == (None, None)

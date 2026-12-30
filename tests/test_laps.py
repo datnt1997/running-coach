@@ -354,3 +354,44 @@ def test_laps_lasting_the_planned_rest_are_recovery_whatever_their_distance():
     assert a.status == "ok"
     assert labels(a) == ["warm-up", "work", "recovery", "work", "recovery", "work", "cool-down"]
     assert a.planned_reps == 3
+
+
+def step(intensity, index, metres, seconds, fast=None, slow=None):
+    return Lap(distance_m=metres, moving_s=seconds, elapsed_s=seconds, intensity=intensity, workout_step=index,
+               target_fast=fast, target_slow=slow)
+
+
+def watch_workout(target=(270, 280)):
+    """4 x 1.6 km with 60 s rests; the watch also laps each rep at 1 km."""
+    rep = [step("active", 1, 1000, 273, *target), step("active", 1, 600, 164, *target)]
+    rest = [step("recovery", 2, 80, 60)]
+    return ([step("warmup", 0, 1000, 330), step("warmup", 0, 1000, 320)]
+            + rep + rest + rep + rest + rep + rest + rep
+            + [step("cooldown", 4, 600, 600), Lap(distance_m=10, moving_s=6, elapsed_s=6)])  # the last lap: after the workout ended)
+
+
+TWO_LONG_REPS = [seg("E", 2.5), seg("T", 2), seg("E", 1), seg("T", 2), seg("E", 2.5)]
+
+
+def test_a_watch_workout_gives_the_reps_even_when_it_differs_from_the_plan():
+    a = analyze_laps(watch_workout(), TWO_LONG_REPS, PACES)
+
+    assert a.status == "ok"
+    assert labels(a) == ["warm-up", "work", "recovery", "work", "recovery", "work", "recovery", "work", "cool-down"]
+    assert [(r.km, r.laps, r.intensity, r.diff) for r in a.reps] == [(1.6, 2, "T", -2)] * 4
+    text = laps_text(a)
+    assert "planned 2 reps, found 4" in text
+    assert "differs from the Plan" in text
+    assert "4:30-4:40/km" in text
+
+
+def test_a_watch_target_far_from_the_planned_pace_gets_no_plan_target():
+    a = analyze_laps(watch_workout(target=(230, 240)), TWO_LONG_REPS, PACES)
+
+    assert [(r.intensity, r.target) for r in a.reps] == [(None, None)] * 4
+
+
+def test_a_watch_workout_is_read_without_a_plan():
+    a = analyze_laps(watch_workout())
+
+    assert (a.status, len(a.reps)) == ("ok", 4)

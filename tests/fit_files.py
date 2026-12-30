@@ -38,9 +38,12 @@ def _ts(moment: datetime) -> int:
 def fit_file(start: datetime, laps: list[tuple] | None = None, sport: int = RUNNING,
              utc_offset_hours: float | None = 7, distance_m: float | None = None,
              moving_s: int | None = None, heart_rate: int | None = 150,
-             records: list[tuple[int, float]] = (), pauses: list[tuple[int, int]] = ()) -> bytes:
+             records: list[tuple[int, float]] = (), pauses: list[tuple[int, int]] = (),
+             steps: list[tuple] = ()) -> bytes:
     """One activity. `start` is aware; `laps` are (metres, seconds, heart rate or None), optionally followed by
-    the lap's maximum heart rate and its cadence of one foot, as a watch records them.
+    the lap's maximum heart rate and its cadence of one foot, as a watch records them, then its FIT intensity
+    (0 active, 1 rest, 2 warmup, 3 cooldown, 4 recovery) and workout step index. `steps` are the workout's
+    (step index, slowest m/s, fastest m/s) speed targets.
 
     Without `laps` there is one lap holding the whole run. `utc_offset_hours` None leaves out
     the local time the watch records. `records` are (seconds after `start` on the clock, metres so
@@ -51,14 +54,19 @@ def fit_file(start: datetime, laps: list[tuple] | None = None, sport: int = RUNN
     total_s = moving_s if moving_s is not None else sum(lap[1] for lap in laps)
     body = b""
     moment = start
+    for index, slow, fast in steps:
+        body += _message(27, [(254, _UINT16, index), (3, _ENUM, 0), (5, _UINT32, round(slow * 1000)),
+                              (6, _UINT32, round(fast * 1000))])
     for metres, seconds, hr, *extra in laps:
-        max_hr, cadence = (extra + [None, None])[:2]
+        max_hr, cadence, intensity, step = (extra + [None] * 4)[:4]
         body += _message(19, [
             (253, _UINT32, _ts(moment + timedelta(seconds=seconds))), (2, _UINT32, _ts(moment)),
             (7, _UINT32, seconds * 1000), (8, _UINT32, seconds * 1000),
             (9, _UINT32, round(metres * 100)), (15, _UINT8, _NO_HR if hr is None else hr),
             *([(16, _UINT8, max_hr)] if max_hr is not None else []),
             *([(17, _UINT8, cadence)] if cadence is not None else []),
+            *([(23, _ENUM, intensity)] if intensity is not None else []),
+            *([(71, _UINT16, step)] if step is not None else []),
         ])
         moment += timedelta(seconds=seconds)
     end = _ts(moment)

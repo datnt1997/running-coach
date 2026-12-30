@@ -810,7 +810,7 @@ class RunRepository:
     async def save(self, parsed) -> tuple[int, bool, bool]:
         """Store a `ParsedRun` with its laps and records. Returns its id, whether it is new, and whether a run
         already stored got data it lacked. A run already stored stays as it is, but gets the records it has none
-        of and the maximum heart rate and cadence of the laps that have none."""
+        of, and the maximum heart rate, cadence and workout step of the laps that have none."""
         async with self.conn.cursor() as cur:
             await cur.execute(
                 """
@@ -836,20 +836,31 @@ class RunRepository:
             await self._save_records(run_id, parsed.records)
             await cur.executemany(
                 "INSERT INTO run_laps (run_id, runner_id, position, distance_m, moving_s, elapsed_s,"
-                " average_heartrate, max_heartrate, average_cadence_spm) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                " average_heartrate, max_heartrate, average_cadence_spm, intensity, workout_step, target_fast, target_slow)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 [
                     (run_id, self.runner_id, position, lap.distance_m, lap.moving_s, lap.elapsed_s,
-                     lap.average_heartrate, lap.max_heartrate, lap.average_cadence_spm)
+                     lap.average_heartrate, lap.max_heartrate, lap.average_cadence_spm,
+                     lap.intensity, lap.workout_step, lap.target_fast, lap.target_slow)
                     for position, lap in enumerate(parsed.laps, 1)
                 ],
             )
         return run_id, True, False
 
     async def _fill_lap_extras(self, run_id: int, laps: list[Lap]) -> bool:
-        """Give a lap stored without its maximum heart rate and cadence the ones in the file received again."""
+        """Give a lap stored without its maximum heart rate and cadence, or without its workout step, the ones
+        in the file received again."""
         filled = 0
         async with self.conn.cursor() as cur:
             for position, lap in enumerate(laps, 1):
+                if lap.workout_step is not None:
+                    await cur.execute(
+                        "UPDATE run_laps SET intensity = %s, workout_step = %s, target_fast = %s, target_slow = %s"
+                        " WHERE run_id = %s AND runner_id = %s AND position = %s AND workout_step IS NULL",
+                        (lap.intensity, lap.workout_step, lap.target_fast, lap.target_slow,
+                         run_id, self.runner_id, position),
+                    )
+                    filled += cur.rowcount
                 if lap.max_heartrate is None and lap.average_cadence_spm is None:
                     continue
                 await cur.execute(
@@ -935,7 +946,8 @@ class RunRepository:
     async def laps(self, run_id: int) -> list[Lap]:
         async with self.conn.cursor(row_factory=class_row(Lap)) as cur:
             await cur.execute(
-                "SELECT distance_m, moving_s, elapsed_s, average_heartrate, max_heartrate, average_cadence_spm FROM run_laps"
+                "SELECT distance_m, moving_s, elapsed_s, average_heartrate, max_heartrate, average_cadence_spm,"
+                " intensity, workout_step, target_fast, target_slow FROM run_laps"
                 " WHERE run_id = %s AND runner_id = %s ORDER BY position",
                 (run_id, self.runner_id),
             )
