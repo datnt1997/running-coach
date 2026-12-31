@@ -8,10 +8,14 @@ from psycopg import AsyncConnection
 
 from app.ai.client import AIClient
 from app.ai.factory import get_ai_client_dep
-from app.api.ingest import AnalyseRefused, analyse_stored_run, ingest_run
+from app.agent.run_comment import lap_table, read_laps
+from app.api.ingest import ingest_run
+from app.api.plans import target_paces
+from app.api.run_comment import comment_on_run, load_run
 from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import ActivityAnalysisRepository, PlanRepository, RunRepository
+from app.models.run import Run
 from app.models.weather import RunWeather
 from app.runs.fit import MAX_FILE_BYTES, RunFileError, parse_run_file
 from app.timezone import runner_timezone
@@ -63,6 +67,30 @@ def _weather(weather: RunWeather) -> dict:
     }
 
 
+def _match(analysis: dict | None) -> dict | None:
+    if analysis is None or analysis["matched_workout_id"] is None:
+        return None
+    return {
+        "workoutType": analysis["workout_type"],
+        "paceAdherence": analysis["pace_adherence"],
+        "hrAdherence": analysis["hr_adherence"],
+        "loadAdherence": analysis["load_adherence"],
+        "mismatch": analysis["mismatch"],
+    }
+
+
+def _summary(run: Run, analysis: dict | None) -> dict:
+    return {
+        "id": run.id,
+        "date": run.day.isoformat(),
+        "distanceKm": round(run.distance_m / 1000, 2),
+        "paceSecPerKm": None if run.pace_sec_per_km is None else round(run.pace_sec_per_km),
+        "avgHrBpm": run.average_heartrate,
+        "weather": None if run.weather is None else _weather(run.weather),
+        "match": _match(analysis),
+    }
+
+
 @router.get("/runs")
 async def list_runs(
     db: AsyncConnection = Depends(get_db), runner_id: UUID = Depends(require_runner)
@@ -72,53 +100,59 @@ async def list_runs(
     plans = PlanRepository(db, runner_id)
     plan_id = await plans.get_latest_plan_id()
     plan_start = await plans.get_start_date(plan_id) if plan_id else None
-    out = []
-    for run in runs:
-        analysis = analyses.get(run.id)
-        km = run.distance_m / 1000
-        # The button is offered when an analysis can be made: none yet (or an empty one) and a Planned workout that day.
-        analysed = analysis is not None and analysis["matched_workout_id"] is not None and analysis["pace_adherence"] is not None
-        can_analyse = not analysed and plan_id is not None and bool(await plans.get_workouts_for_date(plan_id, run.day))
-        # Why not, for a run with no analysis: no Plan, before the Plan began, or no workout on that day.
-        block = None if analysed or can_analyse else (
-            "no_plan" if plan_id is None else "before_plan" if plan_start and run.day < plan_start else "no_workout"
-        )
-        out.append({
-            "canAnalyse": can_analyse,
-            "analyseBlock": block,
-            "id": run.id,
-            "date": run.day.isoformat(),
-            "distanceKm": round(km, 2),
-            "paceSecPerKm": None if run.pace_sec_per_km is None else round(run.pace_sec_per_km),
-            "avgHrBpm": run.average_heartrate,
-            "weather": None if run.weather is None else _weather(run.weather),
-            "match": None if analysis is None or analysis["matched_workout_id"] is None else {
-                "workoutType": analysis["workout_type"],
-                "paceAdherence": analysis["pace_adherence"],
-                "hrAdherence": analysis["hr_adherence"],
-                "loadAdherence": analysis["load_adherence"],
-                "mismatch": analysis["mismatch"],
-            },
-        })
-    return {"runs": out}
+    return {"runs": [
+        {
+            **_summary(run, analyses.get(run.id)),
+            "commented": run.comment is not None,
+            "beforePlan": plan_start is not None and run.day < plan_start,
+        }
+        for run in runs
+    ]}
 
 
-@router.post("/runs/{run_id}/analyse")
-async def analyse_run(
+async def _detail(db: AsyncConnection, runner_id: UUID, run_id: int) -> dict:
+    context = await load_run(db, runner_id, run_id)
+    planned = context.match.workout
+    return {
+        **_summary(context.run, context.analysis),
+        "movingSeconds": context.run.moving_s,
+        "comment": context.run.comment,
+        "planned": None if planned is None else {
+            "type": planned.workout_type,
+            "distanceKm": planned.distance_km,
+            "paceZone": planned.pace_zone,
+            "targetPaces": target_paces(planned.segments, context.vdot),
+        },
+        "laps": lap_table(context.laps, read_laps(context.laps, planned, context.vdot)),
+    }
+
+
+@router.get("/runs/{run_id}")
+async def get_run(
+    run_id: int, db: AsyncConnection = Depends(get_db), runner_id: UUID = Depends(require_runner)
+) -> dict:
+    """One run with the day's Planned workout, its Lap table and its stored comment. No AI call."""
+    try:
+        return await _detail(db, runner_id, run_id)
+    except LookupError:
+        raise HTTPException(status_code=404, detail="run_not_found")
+
+
+@router.post("/runs/{run_id}/comment")
+async def comment_run(
     run_id: int,
     db: AsyncConnection = Depends(get_db),
     runner_id: UUID = Depends(require_runner),
     ai_client: AIClient = Depends(get_ai_client_dep),
 ) -> dict:
-    """Analyse a stored run that has no analysis. 404 for a run that is not the Runner's, 409 with `no_plan`,
-    `no_matching_workout` or `already_analysed`, 502 `analysis_failed`; the run is unchanged in each case."""
+    """Comment on a run from its Laps ("Nhận xét buổi này"), judging its Adherence when the day has a Planned
+    workout; asking again replaces both. 404 for a run that is not the Runner's, 502 `comment_failed`, with
+    the run unchanged."""
     try:
-        await analyse_stored_run(db, runner_id, run_id, ai_client)
+        await comment_on_run(db, runner_id, run_id, ai_client)
     except LookupError:
         raise HTTPException(status_code=404, detail="run_not_found")
-    except AnalyseRefused as refused:
-        raise HTTPException(status_code=409, detail=refused.code)
     except Exception:
-        logger.exception("Could not analyse stored run %s", run_id)
-        raise HTTPException(status_code=502, detail="analysis_failed")
-    return next(r for r in (await list_runs(db, runner_id))["runs"] if r["id"] == run_id)
+        logger.exception("Could not comment on stored run %s", run_id)
+        raise HTTPException(status_code=502, detail="comment_failed")
+    return await _detail(db, runner_id, run_id)

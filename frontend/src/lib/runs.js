@@ -1,4 +1,5 @@
 import { t } from '../i18n/index.js'
+import { adherenceLabel, typeLabel } from './labels.js'
 
 export const pace = sec => (sec == null ? '–' : `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}/km`)
 
@@ -37,20 +38,34 @@ const ERRORS = {
   no_distance: t('runs.error.no_distance'),
 }
 
-// Why the server refused to analyse a stored run; each maps to the i18n key `runs.analyseError.<code>`.
-const ANALYSE_ERRORS = ['no_plan', 'no_matching_workout', 'already_analysed', 'analysis_failed']
-
-// Asks for the analysis of a stored run: { ok, code }, `code` being what to tell the runner when it was not made.
-export async function analyseRun(id) {
+// Asks the coach to comment on a stored run (one AI call; again replaces the comment): { ok, message }, `message`
+// being what to tell the runner when it was not made.
+export async function commentRun(id) {
   try {
-    const res = await fetch(`/runs/${id}/analyse`, { method: 'POST' })
-    if (res.ok) return { ok: true }
-    const body = await res.json().catch(() => ({}))
-    return { ok: false, code: ANALYSE_ERRORS.includes(body.detail) ? body.detail : 'failed' }
+    const res = await fetch(`/runs/${id}/comment`, { method: 'POST' })
+    if (res.ok) return { ok: true, run: await res.json() }
   } catch {
-    return { ok: false, code: 'failed' }
+    // answered below
   }
+  return { ok: false, message: t('runs.commentError') }
 }
+
+// "Pace: đúng mục tiêu · Nhịp tim: …" for a run with an Adherence; empty without one.
+export function adherenceText(match) {
+  return [
+    ['runs.paceAdherence', match?.paceAdherence],
+    ['runs.hrAdherence', match?.hrAdherence],
+    ['runs.loadAdherence', match?.loadAdherence],
+  ]
+    .filter(([, value]) => value)
+    .map(([key, value]) => t(key, {
+      value: key === 'runs.paceAdherence' && value === 'unavailable' ? t('runs.paceNotJudged') : adherenceLabel(value),
+    }))
+    .join(' · ')
+}
+
+export const matchText = match =>
+  [typeLabel(match.workoutType), match.mismatch && t('runs.mismatch')].filter(Boolean).join(' · ')
 
 const taken = message => ({ ok: true, message })
 const refused = message => ({ ok: false, message })

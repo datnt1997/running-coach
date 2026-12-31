@@ -6,6 +6,7 @@ from uuid import UUID
 from psycopg import AsyncConnection
 
 from app.agent.analyzer import build_weekly_summary
+from app.agent.matching import match_activity_to_workout
 from app.ai.client import AIClient
 from app.api.run_analysis import store_analysis
 from app.db.repositories import (
@@ -34,7 +35,7 @@ class IngestResult:
 async def ingest_run(
     conn: AsyncConnection, runner_id: UUID, parsed: ParsedRun, weather: WeatherClient | None = None
 ) -> IngestResult:
-    """Store a run, its Match and its weather. Commits. No AI call: the Runner asks for the analysis.
+    """Store a run, its Match and its weather. Commits. No AI call: the Runner asks for the comment.
 
     A run is stored once and matched once. It is committed before the Match, so when matching
     fails (this raises) receiving the run again matches it. Without a Plan the run is only
@@ -100,12 +101,14 @@ async def _match(conn: AsyncConnection, runner_id: UUID, run_id: int) -> bool:
     if plan_id is None or await ActivityAnalysisRepository(conn, runner_id).by_run_ids([run_id]):
         await conn.commit()
         return False
-    match = await store_analysis(conn, runner_id, plan_id, await runs.get(run_id))
+    run = await runs.get(run_id)
+    match = match_activity_to_workout(run, await PlanRepository(conn, runner_id).get_workouts_for_date(plan_id, run.day))
+    await store_analysis(conn, runner_id, run, match)
     await conn.commit()
     return match.matched
 
 
-async def _write_summary(conn: AsyncConnection, runner_id: UUID, plan_id: UUID, week: int, ai_client: AIClient) -> None:
+async def write_summary(conn: AsyncConnection, runner_id: UUID, plan_id: UUID, week: int, ai_client: AIClient) -> None:
     """The week's summary after an analysed run. A failure is logged and never fails the analysis."""
     if not WEEKLY_SUMMARY_ENABLED:
         return
@@ -116,53 +119,3 @@ async def _write_summary(conn: AsyncConnection, runner_id: UUID, plan_id: UUID, 
     except Exception:
         await conn.rollback()
         logger.exception("Weekly summary failed")
-
-
-class AnalyseRefused(Exception):
-    """A stored run cannot be analysed now; `code` says why (the API answers 409 with it)."""
-
-    def __init__(self, code: str):
-        super().__init__(code)
-        self.code = code
-
-
-class AnalysisFailed(Exception):
-    """The model gave no analysis; nothing was stored."""
-
-
-async def analyse_stored_run(conn: AsyncConnection, runner_id: UUID, run_id: int, ai_client: AIClient) -> None:
-    """Analyse one stored run on request (#110). Commits.
-
-    A run is analysed when it has no analysis, when it was stored unmatched, or when its Adherence is empty (as every
-    run is when it arrives); the old row is replaced. Raises LookupError for a run that is not the Runner's,
-    AnalyseRefused (`no_plan`, `no_matching_workout`, `already_analysed`) and AnalysisFailed; in each case the run
-    is left as it was.
-    A run on a day with no Planned workout is refused: the analysis compares the run with its workout.
-    """
-    runs = RunRepository(conn, runner_id)
-    run = await runs.get(run_id)
-    if run is None:
-        raise LookupError
-    await runs.lock(run_id)  # a second request for the same run waits, then finds the analysis
-    plans, analyses = PlanRepository(conn, runner_id), ActivityAnalysisRepository(conn, runner_id)
-    plan_id = await plans.get_latest_plan_id()
-    if plan_id is None:
-        raise AnalyseRefused("no_plan")
-    existing = (await analyses.by_run_ids([run_id])).get(run_id)
-    if existing and existing["matched_workout_id"] is not None and existing["pace_adherence"] is not None:
-        raise AnalyseRefused("already_analysed")
-    if not await plans.get_workouts_for_date(plan_id, run.day):
-        raise AnalyseRefused("no_matching_workout")
-    if existing:
-        await analyses.delete_for_run(run_id)
-    try:
-        match = await store_analysis(conn, runner_id, plan_id, run, ai_client)
-        stored = (await analyses.by_run_ids([run_id])).get(run_id)
-        if stored is None or stored["pace_adherence"] is None:  # store_analysis logs a failed analysis and goes on
-            raise AnalysisFailed
-    except Exception:
-        await conn.rollback()
-        raise
-    await conn.commit()
-    if match.workout is not None:
-        await _write_summary(conn, runner_id, plan_id, match.workout.week_number, ai_client)

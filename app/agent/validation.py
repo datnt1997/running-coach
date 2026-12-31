@@ -113,6 +113,11 @@ def is_quality_type(workout_type: str) -> bool:
     return workout_type.strip().lower() in QUALITY_TYPES
 
 
+def is_structured(workout_type: str, segments: list[dict] | None) -> bool:
+    """Whether fast running was planned: a non-E segment, or a Quality type without segments."""
+    return has_fast_segment({"segments": segments}) if segments else is_quality_type(workout_type)
+
+
 def _is_quality(w: dict) -> bool:
     """A Quality type, or any run with an M, T, I or R segment whatever its `type` says (#67)."""
     return is_quality_type(w["type"]) or has_fast_segment(w)

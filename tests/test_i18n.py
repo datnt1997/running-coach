@@ -1,11 +1,13 @@
 import pytest
 
 from datetime import date
+from uuid import uuid4
 
+from app.models.plan import PlannedWorkout
 from app.models.run import Run
 from app import config, i18n
+from app.agent.run_comment import build_comment_messages
 from app.agent.prompt import (
-    build_activity_analysis_messages,
     build_messages,
     build_weekly_summary_messages,
 )
@@ -42,31 +44,32 @@ def test_weekly_summary_prompt_has_instruction():
     assert i18n.language_instruction() in messages[0]["content"]
 
 
-def test_analysis_prompt_has_instruction():
-    class P:
-        workout_type, distance_km, pace_zone = "easy", 5, "Z2"
+def _planned(workout_type, distance_km, pace_zone):
+    return PlannedWorkout(id=uuid4(), date=date(2026, 3, 1), workout_type=workout_type, distance_km=distance_km,
+                          pace_zone=pace_zone, week_number=1, phase="base")
 
-    A = Run(id=1, day=date(2026, 3, 1), distance_m=5000, moving_s=1800, average_heartrate=None)
 
-    messages = build_activity_analysis_messages(P, A)
+def test_run_comment_prompt_has_instruction():
+    run = Run(id=1, day=date(2026, 3, 1), distance_m=5000, moving_s=1800, average_heartrate=None)
+
+    messages = build_comment_messages(run, [], _planned("easy", 5, "Z2"), None, None)
     assert i18n.language_instruction() in messages[0]["content"]
 
 
 def _analysis_text(profile):
-    class P:
-        workout_type, distance_km, pace_zone = "tempo", 8, "T"
+    run = Run(id=1, day=date(2026, 3, 1), distance_m=8000, moving_s=2400, average_heartrate=168)
 
-    A = Run(id=1, day=date(2026, 3, 1), distance_m=8000, moving_s=2400, average_heartrate=168)
+    return "\n".join(
+        m["content"] for m in build_comment_messages(run, [], _planned("tempo", 8, "T"), profile, None)
+    )
 
-    return "\n".join(m["content"] for m in build_activity_analysis_messages(P, A, profile))
 
-
-def test_analysis_prompt_includes_lactate_threshold_when_set():
+def test_run_comment_prompt_includes_lactate_threshold_when_set():
     text = _analysis_text({"max_hr": 190, "resting_hr": 50, "lactate_threshold_hr": 171})
     assert "171" in text and "lactate" in text.lower()
 
 
-def test_analysis_prompt_omits_lactate_threshold_when_unset():
+def test_run_comment_prompt_omits_lactate_threshold_when_unset():
     for profile in (None, {"max_hr": 190, "resting_hr": 50}, {"lactate_threshold_hr": None}):
         assert "lactate" not in _analysis_text(profile).lower()
 

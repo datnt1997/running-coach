@@ -35,6 +35,9 @@ NO_LAP_PER_REP = "the watch did not record a lap for each rep"
 EXTRA_BOUTS = "the laps show more fast bouts than the plan has reps, so which laps are the reps is unclear"
 UNFIT_BOUT = "a fast stretch in the middle of the laps is far longer than any planned rep"
 UNALIGNED = "the watch lapped by distance and those laps do not clearly line up with the reps"
+# The same reasons as the API gives them, for the SPA to say in the Runner's language.
+REASON_CODES = {NO_LAP_PER_REP: "no_lap_per_rep", EXTRA_BOUTS: "extra_bouts", UNFIT_BOUT: "unfit_bout",
+                UNALIGNED: "unaligned"}
 
 
 @dataclass(frozen=True)
@@ -497,8 +500,17 @@ def _table(analysis: LapAnalysis) -> list[str]:
     return rows
 
 
-def laps_text(analysis: LapAnalysis, max_lines: int = MAX_LAP_LINES) -> str:
-    """The analysis of one run as a prompt shows it, with at most `max_lines` lap lines."""
+def recorded_lines(parts: list[Part], max_lines: int = MAX_LAP_LINES) -> list[str]:
+    """Laps as the watch recorded them, one prompt line each."""
+    out = [_line(f"lap {number}", p) for number, p in enumerate(parts[:max_lines], 1)]
+    if len(parts) > max_lines:
+        out.append(f"(laps {max_lines + 1}-{len(parts)} left out)")
+    return out
+
+
+def laps_text(analysis: LapAnalysis, max_lines: int = MAX_LAP_LINES, for_chat: bool = True) -> str:
+    """The analysis of one run as a prompt shows it, with at most `max_lines` lap lines. `for_chat` adds what
+    only the Plan chat needs: how to read the stored Adherence and the table to copy into the reply."""
     out = []
     if analysis.status == "no_lap_per_rep":
         out.append(
@@ -514,7 +526,8 @@ def laps_text(analysis: LapAnalysis, max_lines: int = MAX_LAP_LINES) -> str:
              else "Labels are the app's estimate from the laps. ")
             + ("Targets are the current training paces. " if any(r.target for r in analysis.reps)
                else "There are no target paces for these reps; give none. ")
-            + "A stored pace Adherence for this run came from its average pace: judge pace from the reps."
+            + ("A stored pace Adherence may have come from the run's average pace: judge pace from the reps."
+               if for_chat else "")
         )
     if analysis.planned_reps:
         found = "" if analysis.status == "no_lap_per_rep" else f", found {analysis.found_reps}"
@@ -528,7 +541,7 @@ def laps_text(analysis: LapAnalysis, max_lines: int = MAX_LAP_LINES) -> str:
     out.append(f"Whole session: {_figures(analysis.total)}" + (
         f"; HR {round(analysis.total.average_heartrate)}" if analysis.total.average_heartrate is not None else ""
     ))
-    if analysis.parts and len(analysis.parts) <= max_lines:
+    if for_chat and analysis.parts and len(analysis.parts) <= max_lines:
         out.append(
             "When you comment on this run, start with this table copied exactly as it is (Markdown, every figure "
             "already computed, the last row is the whole session; add, change or recompute none, and end the table "

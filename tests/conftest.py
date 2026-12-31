@@ -206,25 +206,18 @@ class FakePlanEditAIClient:
 
 
 class FakeAnalysisAIClient:
-    """Handles both plan generation and activity analysis tool calls."""
+    """Handles both plan generation and Run comment tool calls."""
 
     async def generate(self, messages, tools=None, response_format=None) -> AIResponse:
         if tools:
             tool_names = [t["name"] for t in tools]
-            if "analyze_activity" in tool_names:
+            if "comment_run" in tool_names:
+                asked = tools[0]["parameters"]["properties"]
+                answer = {"comment": "Buổi chạy đúng nhịp.", "pace_adherence": "on_target",
+                          "hr_adherence": "on_target", "load_adherence": "on_target"}
                 return AIResponse(
                     content="",
-                    tool_calls=[
-                        ToolCall(
-                            name="analyze_activity",
-                            arguments={
-                                "pace_adherence": "on_target",
-                                "hr_adherence": "on_target",
-                                "load_adherence": "on_target",
-                                "rationale": "Good effort within prescribed zones.",
-                            },
-                        )
-                    ],
+                    tool_calls=[ToolCall(name="comment_run", arguments={k: v for k, v in answer.items() if k in asked})],
                 )
             if "detail_plan_weeks" in tool_names:
                 return await FakeAIClient().generate(messages, tools=tools)
@@ -380,9 +373,9 @@ async def upload_todays_run(client) -> httpx.Response:
 
 
 async def analyse_only_run(client) -> httpx.Response:
-    """Ask for the analysis of the Runner's one stored run ("Phân tích")."""
+    """Ask for the Run comment, and with it the Adherence, of the Runner's one stored run."""
     (run,) = (await client.get("/runs")).json()["runs"]
-    resp = await client.post(f"/runs/{run['id']}/analyse")
+    resp = await client.post(f"/runs/{run['id']}/comment")
     assert resp.status_code == 200, resp.text
     return resp
 

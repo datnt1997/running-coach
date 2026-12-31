@@ -10,7 +10,7 @@ from datetime import date, timedelta
 from app.agent.laps import analyze_laps, laps_text
 from app.agent.weather import WEATHER_GUIDANCE, weather_text
 from app.agent.validation import (
-    has_fast_segment, intensity_limits_text, is_quality_type, long_run_limit_km, long_run_pace_sec_per_km, week_anchors,
+    intensity_limits_text, is_structured, long_run_limit_km, long_run_pace_sec_per_km, week_anchors,
 )
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_for_bpm, zone_range_text
 from app.i18n import adherence_text, language_instruction
@@ -396,14 +396,10 @@ def structured_runs(activities: list[dict], plan: dict | None, today: date) -> l
             by_date.setdefault(a["activity_date"], []).append(a)
     picked = []
     for day, runs in by_date.items():
-        workout = next((w for w in _plan_workouts_on(plan, day) if _is_structured(w)), None)
+        workout = next((w for w in _plan_workouts_on(plan, day) if is_structured(w["workout_type"], w.get("segments"))), None)
         if workout:
             picked.append((min(runs, key=lambda a: a.get("pace_sec_per_km") or float("inf")), workout))
     return picked[:MAX_LAP_RUNS]
-
-
-def _is_structured(w: dict) -> bool:
-    return has_fast_segment(w) if w.get("segments") else is_quality_type(w["workout_type"])
 
 
 def laps_block(runs: list[tuple[dict, dict, list[Lap] | None]], vdot: float | None) -> str | None:

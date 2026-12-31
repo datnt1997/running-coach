@@ -2,40 +2,9 @@ from uuid import UUID
 
 from psycopg import AsyncConnection
 
-from app.agent.prompt import build_activity_analysis_messages, build_weekly_summary_messages
+from app.agent.prompt import build_weekly_summary_messages
 from app.ai.client import AIClient
 from app.ai.factory import get_ai_client
-from app.ai.tools import ANALYZE_ACTIVITY_TOOL
-from app.models.plan import PlannedWorkout
-from app.models.run import Run
-
-
-class AnalysisGenerationError(Exception):
-    pass
-
-
-async def analyze_activity(
-    planned: PlannedWorkout,
-    actual: Run,
-    client: AIClient | None = None,
-    profile: dict | None = None,
-) -> dict:
-    """Analyze an activity against its planned workout via Claude.
-
-    Returns the analyze_activity tool arguments dict with pace_adherence,
-    hr_adherence, load_adherence, and rationale keys.
-    Raises AnalysisGenerationError on malformed output.
-    """
-    if client is None:
-        client = get_ai_client()
-
-    messages = build_activity_analysis_messages(planned, actual, profile)
-    response = await client.generate(messages, tools=[ANALYZE_ACTIVITY_TOOL])
-
-    if not response.tool_calls:
-        raise AnalysisGenerationError("AI did not return an analyze_activity tool call.")
-
-    return response.tool_calls[0].arguments
 
 
 async def build_weekly_summary(

@@ -7,7 +7,9 @@ migrations and SPA serving are all the real ones. Every AI dependency is
 overridden; launch.sh also blanks the real keys.
 """
 import json
+import os
 import re
+import tempfile
 
 from fastapi.responses import RedirectResponse
 
@@ -23,6 +25,9 @@ SIGNALS = {"race_distance": "10k", "race_time": "52:00",
 # so the week adds up and no run is over the Long run limit (a detailed week with one is refused).
 RUNS = [("Mon", "easy", "VERIFY easy"), ("Wed", "easy", "VERIFY steady"),
         ("Fri", "easy", "VERIFY short"), ("Sat", "long", "VERIFY long")]
+
+# `touch` this file to make the next Run comment calls fail; remove it to let them succeed again.
+VERIFY_FAIL_FILE = os.path.join(tempfile.gettempdir(), "running-coach-verify", "fail-comment")
 
 
 def _detail_arguments(prompt: str) -> dict:
@@ -40,16 +45,22 @@ def _detail_arguments(prompt: str) -> dict:
 
 
 class VerifyFakeAI:
+    comments = 0
+
     async def generate(self, messages, tools=None, response_format=None) -> AIResponse:
         usage = TokenUsage(input_tokens=1, output_tokens=1)
         names = {t["name"] for t in tools or []}
         call = None
         if "detail_plan_weeks" in names:  # Goal call, lazy week detailing and redo
             call = ToolCall(name="detail_plan_weeks", arguments=_detail_arguments(messages[1]["content"]))
-        elif "analyze_activity" in names:
-            call = ToolCall(name="analyze_activity", arguments={
-                "pace_adherence": "on_target", "hr_adherence": "on_target",
-                "load_adherence": "on_target", "rationale": "VERIFY analysis"})
+        elif "comment_run" in names:  # Run comment; VERIFY_FAIL_FILE makes it fail while that file exists
+            if os.path.exists(VERIFY_FAIL_FILE):
+                raise RuntimeError("VERIFY: forced AI failure")
+            VerifyFakeAI.comments += 1
+            answer = {"comment": f"**VERIFY comment** #{VerifyFakeAI.comments}", "pace_adherence": "on_target",
+                      "hr_adherence": "on_target", "load_adherence": "on_target"}
+            asked = tools[0]["parameters"]["properties"]
+            call = ToolCall(name="comment_run", arguments={k: v for k, v in answer.items() if k in asked})
         if call:
             return AIResponse(content="", usage=usage, tool_calls=[call])
         if tools:  # plan edit, or a tool this fake does not know: no tool call

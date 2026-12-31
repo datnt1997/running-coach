@@ -143,8 +143,8 @@ def _spy_on_ai():
     return seen
 
 
-def _analysis_prompt(seen):
-    return next(m for m in seen if "Planned workout" in m[1]["content"])[1]["content"]
+def _comment_prompt(seen):
+    return next(m for m in seen if "THE RUN" in m[1]["content"])[1]["content"]
 
 
 async def test_adherence_prompt_names_the_target_zone_and_the_runners_average_hr(
@@ -155,9 +155,9 @@ async def test_adherence_prompt_names_the_target_zone_and_the_runners_average_hr
     await upload_todays_run(analysing_client)
     await analyse_only_run(analysing_client)
 
-    text = _analysis_prompt(seen)
+    text = _comment_prompt(seen)
     assert "Target heart-rate zone: Z2 (138-153 bpm)" in text
-    assert "Avg heart rate: 145.0 bpm" in text
+    assert "Average heart rate: 145 bpm" in text
 
 
 async def test_adherence_prompt_without_a_profile_does_not_invent_zones(
@@ -167,7 +167,7 @@ async def test_adherence_prompt_without_a_profile_does_not_invent_zones(
     await upload_todays_run(analysing_client)
     await analyse_only_run(analysing_client)
 
-    text = _analysis_prompt(seen)
+    text = _comment_prompt(seen)
     assert "Target heart-rate zone: unavailable" in text
     assert "139" not in text
 

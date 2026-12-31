@@ -1007,12 +1007,26 @@ main:has(.run-list) { max-width: 1120px; }
 .run-list__weather { white-space: nowrap; }
 .run-list__attribution { margin: .5rem 0 0; color: #6b7280; font-size: .75rem; }
 /* A secondary action in a table cell: `button.` outranks the global filled button style. */
-button.run-list__analyse {
+button.run-list__comment {
   background: #fff; color: #0d6efd; border: 1px solid #b6d4fe;
   padding: .15rem .6rem; font-size: .8rem; font-weight: 500; border-radius: .4rem;
 }
-button.run-list__analyse:hover:not(:disabled) { background: #eff6ff; }
-button.run-list__analyse:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(13,110,253,.25); }
+button.run-list__comment:hover:not(:disabled) { background: #eff6ff; }
+button.run-list__comment:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(13,110,253,.25); }
+
+.run-list__row { cursor: pointer; }
+.run-list__row:hover { background: #f9fafb; }
+.run-detail__totals { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin: 0; }
+.run-detail__totals dt { color: #6b7280; font-size: .8rem; }
+.run-detail__totals dd { margin: 0; font-weight: 600; }
+.run-detail section { margin-top: 1.5rem; }
+.run-detail__comment { overflow-wrap: anywhere; }
+.run-detail__adherence, .run-detail__note { color: #6b7280; }
+.run-detail__laps td, .run-detail__laps th { white-space: nowrap; }
+.run-detail__laps .run-detail__rep { background: #eff6ff; }
+/* The Lap table has up to nine columns: as wide as the runs list. */
+main:has(.run-detail) { max-width: 1120px; }
+.run-page.run-detail { max-width: none; }
 
 /* ── Skeleton (not yet planned) weeks ── */
 details.week-skeleton { border-style: dashed; background: #f8f9fa; opacity: .85; }
