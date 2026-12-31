@@ -1015,6 +1015,8 @@ button.run-list__comment:hover:not(:disabled) { background: #eff6ff; }
 button.run-list__comment:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(13,110,253,.25); }
 
 .run-list__row { cursor: pointer; }
+/* Without a floor the Adherence labels wrap word by word on a phone and make very tall rows. */
+.run-list__row td:last-child { min-width: 13rem; }
 .run-list__row:hover { background: #f9fafb; }
 .run-detail__totals { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin: 0; }
 .run-detail__totals dt { color: #6b7280; font-size: .8rem; }
