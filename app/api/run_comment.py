@@ -1,24 +1,36 @@
 """One stored run with its day's Planned workout and Laps: its page and its Run comment (#123)."""
+import logging
 from dataclasses import dataclass
 from uuid import UUID
 
 from psycopg import AsyncConnection
 
+from app.agent.analyzer import build_weekly_summary
 from app.agent.matching import MatchResult, match_activity_to_workout
 from app.agent.run_comment import write_comment
 from app.ai.client import AIClient
-from app.api.ingest import write_summary
 from app.api.run_analysis import store_analysis
-from app.db.repositories import ActivityAnalysisRepository, PlanRepository, ProfileRepository, RunRepository
+from app.db.repositories import (
+    ActivityAnalysisRepository,
+    PlanRepository,
+    ProfileRepository,
+    RunRepository,
+    WeeklySummaryRepository,
+)
 from app.models.lap import Lap
 from app.models.run import Run
+
+logger = logging.getLogger(__name__)
+
+# Paused: no screen shows the Weekly summary. #127 brings it back behind a button.
+WEEKLY_SUMMARY_ENABLED = False
 
 
 @dataclass
 class RunContext:
     run: Run
     laps: list[Lap]
-    analysis: dict | None  # the stored Match and Adherence
+    shown: dict | None  # the Match and Adherence as the page shows them, see `day_match`
     match: MatchResult  # against the day's Planned workout; unmatched when the day has none
     plan: dict | None  # the latest Plan, with its Goal's VDOT, distance and target time
 
@@ -26,6 +38,32 @@ class RunContext:
     def vdot(self) -> float | None:
         """The latest Goal's, which the target paces come from."""
         return float(self.plan["vdot"]) if self.plan and self.plan["vdot"] else None
+
+
+async def day_match(
+    plans: PlanRepository, plan_id: UUID | None, run: Run, stored: dict | None
+) -> tuple[MatchResult, dict | None]:
+    """The run's Match against its day's Planned workout, and its analysis as the page and the list show it.
+
+    Labels already judged stay with the workout they were judged against. Until then the Planned workout is
+    the latest Plan's, so a Match made under an older Plan is shown as this one. Nothing is written.
+    """
+    stored_id = stored["matched_workout_id"] if stored else None
+    judged = bool(stored_id and stored["pace_adherence"])
+    candidates = []
+    if plan_id and not judged:
+        candidates = await plans.get_workouts_for_date(plan_id, run.day)
+    if not candidates and stored_id:
+        candidates = [await plans.get_workout(stored_id)]
+    match = match_activity_to_workout(run, candidates)
+    if judged or match.workout is None:
+        return match, stored
+    return match, {
+        **(stored or dict.fromkeys(("pace_adherence", "hr_adherence", "load_adherence"))),
+        "matched_workout_id": match.workout.id,
+        "workout_type": match.workout.workout_type,
+        "mismatch": match.mismatch,
+    }
 
 
 async def load_run(conn: AsyncConnection, runner_id: UUID, run_id: int) -> RunContext:
@@ -36,18 +74,10 @@ async def load_run(conn: AsyncConnection, runner_id: UUID, run_id: int) -> RunCo
         raise LookupError
     plans = PlanRepository(conn, runner_id)
     plan_id = await plans.get_latest_plan_id()
-    analysis = (await ActivityAnalysisRepository(conn, runner_id).by_run_ids([run_id])).get(run_id)
-    stored_id = analysis["matched_workout_id"] if analysis else None
-    candidates = []
-    # Labels already judged belong to the workout they were judged against, even under a newer Plan.
-    if plan_id and not (stored_id and analysis["pace_adherence"]):
-        candidates = await plans.get_workouts_for_date(plan_id, run.day)
-    if not candidates and stored_id:
-        candidates = [await plans.get_workout(stored_id)]
+    stored = (await ActivityAnalysisRepository(conn, runner_id).by_run_ids([run_id])).get(run_id)
+    match, shown = await day_match(plans, plan_id, run, stored)
     plan = await plans.get_plan(plan_id) if plan_id else None
-    return RunContext(
-        run, await runs.laps(run_id), analysis, match_activity_to_workout(run, candidates), plan,
-    )
+    return RunContext(run, await runs.laps(run_id), shown, match, plan)
 
 
 async def comment_on_run(conn: AsyncConnection, runner_id: UUID, run_id: int, ai_client: AIClient) -> None:
@@ -73,3 +103,16 @@ async def comment_on_run(conn: AsyncConnection, runner_id: UUID, run_id: int, ai
     await conn.commit()
     if planned is not None and context.plan:
         await write_summary(conn, runner_id, context.plan["id"], planned.week_number, ai_client)
+
+
+async def write_summary(conn: AsyncConnection, runner_id: UUID, plan_id: UUID, week: int, ai_client: AIClient) -> None:
+    """The week's summary after a run's Adherence is judged. A failure is logged and never fails the comment."""
+    if not WEEKLY_SUMMARY_ENABLED:
+        return
+    try:
+        summary = await build_weekly_summary(plan_id, week, conn, runner_id, ai_client)
+        await WeeklySummaryRepository(conn, runner_id).upsert(plan_id, week, summary)
+        await conn.commit()
+    except Exception:
+        await conn.rollback()
+        logger.exception("Weekly summary failed")

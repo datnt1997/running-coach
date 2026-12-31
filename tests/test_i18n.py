@@ -52,7 +52,7 @@ def _planned(workout_type, distance_km, pace_zone):
 def test_run_comment_prompt_has_instruction():
     run = Run(id=1, day=date(2026, 3, 1), distance_m=5000, moving_s=1800, average_heartrate=None)
 
-    messages = build_comment_messages(run, [], _planned("easy", 5, "Z2"), None, None)
+    messages = build_comment_messages(run, [], _planned("easy", 5, "Z2"), None, None, None, None)
     assert i18n.language_instruction() in messages[0]["content"]
 
 
@@ -60,7 +60,7 @@ def _analysis_text(profile):
     run = Run(id=1, day=date(2026, 3, 1), distance_m=8000, moving_s=2400, average_heartrate=168)
 
     return "\n".join(
-        m["content"] for m in build_comment_messages(run, [], _planned("tempo", 8, "T"), profile, None)
+        m["content"] for m in build_comment_messages(run, [], _planned("tempo", 8, "T"), profile, None, None, None)
     )
 
 

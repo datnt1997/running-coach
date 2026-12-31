@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from app.agent.laps import (
     MIN_WORK_M, REASON_CODES, LapAnalysis, Part, analyze_laps, laps_text, recorded_lines,
+    recorded_parts,
 )
 from app.agent.pace_check import goal_pace, unknown_paces
 from app.agent.prompt import lactate_threshold_text, target_hr_text, zones_line
@@ -20,7 +21,7 @@ from app.models.lap import Lap
 from app.models.plan import PlannedWorkout
 from app.models.run import Run
 from app.segments import extras_text
-from app.vdot import INTENSITY_PACE_KEYS, format_pace, training_paces
+from app.vdot import format_pace, intensity_pace_texts, training_paces
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +50,16 @@ Call the comment_run tool."""
 ON_REPS = "judge pace_adherence from the reps against their targets only; warm-up, recovery, cool-down and the whole-run average do not count."
 ON_WHOLE_RUN = "no fast running was planned: judge pace_adherence on the whole run."
 NOT_JUDGED = (
-    "fast running was planned but the reps cannot be identified or have no target: pace is not judged, so give "
-    "no rep figures, call no lap a rep and do not say whether the planned paces were met."
+    "fast running was planned but the reps cannot be identified: pace is not judged, so give no rep figures, "
+    "call no lap a rep and do not say whether the planned paces were met."
+)
+NO_TARGET = (
+    "fast running was planned and the reps are listed under LAPS, but there is no target pace for them: pace is "
+    "not judged, so do not say whether the planned paces were met."
+)
+NO_REPS = (
+    "fast running was planned but no lap stands out as a rep: pace is not judged, so give no rep figures and do "
+    "not say whether the planned paces were met."
 )
 ADHERENCE_CODES = {
     "pace_adherence": ("on_target", "too_fast", "too_slow"),
@@ -68,13 +77,14 @@ def _fast_planned(planned: PlannedWorkout | None) -> bool:
     return planned is not None and is_structured(planned.workout_type, planned.segments)
 
 
-def pace_basis(planned: PlannedWorkout, analysis: LapAnalysis | None) -> str | None:
-    """What the pace label is judged on: ON_REPS, ON_WHOLE_RUN, or None when it is not judged."""
+def pace_basis(planned: PlannedWorkout, analysis: LapAnalysis | None) -> tuple[bool, str]:
+    """Whether the pace label is judged, and what the prompt says about it."""
     if not _fast_planned(planned):
-        return ON_WHOLE_RUN
-    if analysis and analysis.status == "ok" and any(r.target or r.watch_target for r in analysis.reps):
-        return ON_REPS
-    return None
+        return True, ON_WHOLE_RUN
+    if analysis and analysis.status == "ok":
+        judged = any(r.target or r.watch_target for r in analysis.reps)
+        return (True, ON_REPS) if judged else (False, NO_TARGET)
+    return False, NOT_JUDGED if analysis and analysis.status == "no_lap_per_rep" else NO_REPS
 
 
 def read_laps(laps: list[Lap], planned: PlannedWorkout | None, vdot: float | None) -> LapAnalysis | None:
@@ -101,14 +111,6 @@ def _row(lap: str | None, part: Part, role: str | None = None, rep: int | None =
     }
 
 
-def _recorded(laps: list[Lap]) -> list[Part]:
-    return [
-        Part("lap", lap.distance_m, lap.moving_s, lap.elapsed_s, lap.average_heartrate,
-             lap.max_heartrate, lap.average_cadence_spm)
-        for lap in laps
-    ]
-
-
 def lap_table(laps: list[Lap], analysis: LapAnalysis | None) -> dict:
     """The run page's Lap table. With the reps identified each row is a part with its role; otherwise the
     rows are the laps as the watch recorded them, with no role or target, and `note` says why."""
@@ -119,7 +121,7 @@ def lap_table(laps: list[Lap], analysis: LapAnalysis | None) -> dict:
     if analysis.status == "no_lap_per_rep":
         note = "one_lap" if len(laps) == 1 else REASON_CODES[analysis.reason]
     rows, first, reps = [], 1, 0
-    for part in (analysis.parts if identified else _recorded(laps)):
+    for part in (analysis.parts if identified else recorded_parts(laps)):
         last = first + part.laps - 1
         number = str(first) if first == last else f"{first}-{last}"
         first = last + 1
@@ -153,14 +155,15 @@ def _laps_section(laps: list[Lap], analysis: LapAnalysis | None) -> str:
         return "LAPS\nNo laps were recorded for this run."
     if analysis.status == "ok":
         return "LAPS\n" + laps_text(analysis, for_chat=False)
-    return "LAPS (as the watch recorded them)\n" + "\n".join(recorded_lines(_recorded(laps)))
+    return "LAPS (as the watch recorded them)\n" + "\n".join(recorded_lines(recorded_parts(laps)))
 
 
 def build_comment_messages(
     run: Run, laps: list[Lap], planned: PlannedWorkout | None, profile: dict | None, vdot: float | None,
+    analysis: LapAnalysis | None, how_to_judge_pace: str | None,
 ) -> list[dict]:
+    """`analysis` is `read_laps` of these laps; `how_to_judge_pace` is None without a Planned workout."""
     paces = training_paces(vdot) if vdot else None
-    analysis = read_laps(laps, planned, vdot)
     blocks = []
     if planned is None:
         blocks.append(
@@ -170,7 +173,7 @@ def build_comment_messages(
         blocks.append("\n".join(filter(None, [
             "PLANNED WORKOUT THAT DAY",
             f"- {planned.workout_type} {planned.distance_km:g} km, pace zone {planned.pace_zone}"
-            f"{extras_text(planned.segments, planned.strides, _segment_paces(paces))}",
+            f"{extras_text(planned.segments, planned.strides, intensity_pace_texts(paces))}",
             f"- {target_hr_text(planned.workout_type, profile)}",
             lactate_threshold_text(profile).strip(),
         ])))
@@ -193,23 +196,14 @@ def build_comment_messages(
         mentions = _may_mention(analysis, planned, paces)
         if mentions:
             blocks.append("\n".join(["AROUND THE REPS", *mentions]))
-    if planned is not None:
-        blocks.append(f"HOW TO JUDGE PACE\n- {pace_basis(planned, analysis) or NOT_JUDGED}")
+    if how_to_judge_pace:
+        blocks.append(f"HOW TO JUDGE PACE\n- {how_to_judge_pace}")
     elif analysis and analysis.status == "no_lap_per_rep":
         blocks.append("The laps do not show reps: give no rep figures and call no lap a rep.")
     return [
         {"role": "system", "content": f"{SYSTEM_PROMPT}\n{language_instruction()}"},
         {"role": "user", "content": "\n\n".join(blocks)},
     ]
-
-
-def _segment_paces(paces: dict[str, int] | None) -> dict[str, str] | None:
-    """Intensity to pace text, for the Planned workout's segments."""
-    if not paces:
-        return None
-    out = {i: f"{format_pace(paces[key])}/km" for i, key in INTENSITY_PACE_KEYS.items()}
-    out["E"] = f"{format_pace(paces['easy_fast'])}-{format_pace(paces['easy_slow'])}/km"
-    return out
 
 
 async def _ask(client: AIClient, messages: list[dict], tool: dict) -> tuple[str, dict]:
@@ -233,10 +227,11 @@ async def write_comment(
 ) -> tuple[str, dict]:
     """The comment on a run and, with a Planned workout, its Adherence codes (pace "unavailable" when it is not
     judged). A pace the model was not given costs one correction call; if it stays, the comment says so."""
-    messages = build_comment_messages(run, laps, planned, profile, vdot)
+    analysis = read_laps(laps, planned, vdot)
+    judged, how_to_judge_pace = (False, None) if planned is None else pace_basis(planned, analysis)
+    messages = build_comment_messages(run, laps, planned, profile, vdot, analysis, how_to_judge_pace)
     asked = []
     if planned is not None:
-        judged = pace_basis(planned, read_laps(laps, planned, vdot)) is not None
         asked = [name for name in ADHERENCE_CODES if judged or name != "pace_adherence"]
     tool = comment_run_tool({name: ADHERENCE_CODES[name] for name in asked})
     comment, labels = await _ask(client, messages, tool)

@@ -5,23 +5,17 @@ from uuid import UUID
 
 from psycopg import AsyncConnection
 
-from app.agent.analyzer import build_weekly_summary
 from app.agent.matching import match_activity_to_workout
-from app.ai.client import AIClient
 from app.api.run_analysis import store_analysis
 from app.db.repositories import (
     ActivityAnalysisRepository,
     PlanRepository,
     RunRepository,
-    WeeklySummaryRepository,
 )
 from app.runs.fit import ParsedRun
 from app.weather.client import WeatherClient
 
 logger = logging.getLogger(__name__)
-
-# Paused: no screen shows the Weekly summary. #127 brings it back behind a button.
-WEEKLY_SUMMARY_ENABLED = False
 
 
 @dataclass
@@ -106,16 +100,3 @@ async def _match(conn: AsyncConnection, runner_id: UUID, run_id: int) -> bool:
     await store_analysis(conn, runner_id, run, match)
     await conn.commit()
     return match.matched
-
-
-async def write_summary(conn: AsyncConnection, runner_id: UUID, plan_id: UUID, week: int, ai_client: AIClient) -> None:
-    """The week's summary after an analysed run. A failure is logged and never fails the analysis."""
-    if not WEEKLY_SUMMARY_ENABLED:
-        return
-    try:
-        summary = await build_weekly_summary(plan_id, week, conn, runner_id, ai_client)
-        await WeeklySummaryRepository(conn, runner_id).upsert(plan_id, week, summary)
-        await conn.commit()
-    except Exception:
-        await conn.rollback()
-        logger.exception("Weekly summary failed")

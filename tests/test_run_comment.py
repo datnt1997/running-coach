@@ -1,13 +1,18 @@
 """The Run comment (#123): POST /runs/{id}/comment, one AI call on request, stored and shown without one."""
 from datetime import date, timedelta
+from uuid import uuid4
 
 import pytest
 
+from app.agent.run_comment import write_comment
 from app.ai.client import AIResponse, ToolCall
 from app.ai.factory import get_ai_client_dep
 from app.db.connection import get_pool
 from app.main import app
-from tests.test_run_detail import AUTO_LAPS, INTERVAL_LAPS, detail, plan_workout, upload
+from app.models.lap import Lap
+from app.models.plan import PlannedWorkout
+from app.models.run import Run
+from tests.test_run_detail import AUTO_LAPS, INTERVAL_LAPS, SEGMENTS, detail, plan_workout, upload
 
 PROFILE = {"max_hr": 190, "resting_hr": 50}
 NO_LABELS = (None, None, None)
@@ -191,6 +196,48 @@ async def test_pace_is_not_judged_when_the_planned_reps_cannot_be_identified(cli
     assert "lap 2: 1.00 km in 300 s, 5:00/km" in ai.data  # still given the Laps
     assert "rep 1" not in ai.data and "target 4:42" not in ai.data
     assert "give no rep figures" in ai.data
+
+
+def _assert_reps_listed_but_pace_not_judged(ai):
+    assert "pace_adherence" not in ai.asked
+    assert "rep 1: 0.80 km in 216 s, 4:30/km" in ai.data
+    judged = ai.data.split("HOW TO JUDGE PACE", 1)[1]
+    assert "no target pace" in judged
+    assert "cannot be identified" not in judged
+    assert "rep figures" not in judged and "call no lap a rep" not in judged
+
+
+async def test_reps_of_a_quality_workout_without_segments_are_still_reps(client, seeded_plan):
+    ai = use(CommentAI())
+    await plan_workout(seeded_plan, segments=None)
+    body = await comment(client, await upload(client, INTERVAL_LAPS))
+
+    assert body["match"]["paceAdherence"] == "unavailable"
+    _assert_reps_listed_but_pace_not_judged(ai)
+
+
+async def test_reps_without_a_vdot_are_still_reps():
+    # A stored Goal always has a VDOT, so this goes in through the agent rather than the API.
+    ai = CommentAI()
+    run = Run(id=1, day=date(2026, 3, 1), distance_m=6800, moving_s=2368)
+    laps = [Lap(distance_m=m, moving_s=s, elapsed_s=s, average_heartrate=hr) for m, s, hr in INTERVAL_LAPS]
+    planned = PlannedWorkout(
+        id=uuid4(), date=run.day, workout_type="interval", distance_km=6.8, pace_zone="Z4", week_number=1,
+        phase="base", segments=SEGMENTS,
+    )
+    _, labels = await write_comment(ai, run, laps, planned, None, None, None)
+
+    assert labels["pace_adherence"] == "unavailable"
+    _assert_reps_listed_but_pace_not_judged(ai)
+
+
+async def test_no_rep_figures_are_asked_for_when_no_lap_stands_out_as_a_rep(client, seeded_plan):
+    ai = use(CommentAI())
+    await plan_workout(seeded_plan)
+    await comment(client, await upload(client, [(2000, 760, 135), (3000, 1140, 138)]))
+
+    assert "pace_adherence" not in ai.asked
+    assert "give no rep figures" in ai.data.split("HOW TO JUDGE PACE", 1)[1]
 
 
 def _interval(warm_up_seconds, warm_up=True):

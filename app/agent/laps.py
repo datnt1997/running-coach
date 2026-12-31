@@ -111,6 +111,11 @@ def _part(lap: Lap) -> Part:
     )
 
 
+def recorded_parts(laps: list[Lap]) -> list[Part]:
+    """The laps as the watch recorded them, unlabelled."""
+    return [_part(lap) for lap in laps]
+
+
 def analyze_laps(
     laps: list[Lap], segments: list[dict] | None = None, paces: dict[str, int] | None = None,
 ) -> LapAnalysis:
@@ -120,7 +125,7 @@ def analyze_laps(
     and the reason.
     Status `no_structure`: no lap stands out as work; the parts are the laps as recorded.
     """
-    parts = [_part(lap) for lap in laps]
+    parts = recorded_parts(laps)
     total = _join(parts, "total")
     rests = planned_rests(segments)
     segments = km_segments(segments)  # timed rests cover no distance; they only recognise rest laps below

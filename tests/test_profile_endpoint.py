@@ -5,7 +5,7 @@ from app.ai.factory import get_ai_client_dep
 from app.db.connection import get_pool
 from app.main import app
 from tests.availability import week_with_days
-from tests.conftest import analyse_only_run, upload_todays_run
+from tests.conftest import comment_on_only_run, upload_todays_run
 
 FULL = {"maxHr": 190, "restingHr": 50}
 
@@ -148,12 +148,12 @@ def _comment_prompt(seen):
 
 
 async def test_adherence_prompt_names_the_target_zone_and_the_runners_average_hr(
-    analysing_client, seeded_plan
+    commenting_client, seeded_plan
 ):
     seen = _spy_on_ai()
-    await analysing_client.put("/profile", json=FULL)
-    await upload_todays_run(analysing_client)
-    await analyse_only_run(analysing_client)
+    await commenting_client.put("/profile", json=FULL)
+    await upload_todays_run(commenting_client)
+    await comment_on_only_run(commenting_client)
 
     text = _comment_prompt(seen)
     assert "Target heart-rate zone: Z2 (138-153 bpm)" in text
@@ -161,11 +161,11 @@ async def test_adherence_prompt_names_the_target_zone_and_the_runners_average_hr
 
 
 async def test_adherence_prompt_without_a_profile_does_not_invent_zones(
-    analysing_client, seeded_plan
+    commenting_client, seeded_plan
 ):
     seen = _spy_on_ai()
-    await upload_todays_run(analysing_client)
-    await analyse_only_run(analysing_client)
+    await upload_todays_run(commenting_client)
+    await comment_on_only_run(commenting_client)
 
     text = _comment_prompt(seen)
     assert "Target heart-rate zone: unavailable" in text
@@ -191,10 +191,10 @@ async def test_plan_says_whether_zones_are_available(client, seeded_plan):
 
 
 async def test_hr_adherence_is_not_stored_when_zones_are_unavailable(
-    analysing_client, seeded_plan
+    commenting_client, seeded_plan
 ):
-    await upload_todays_run(analysing_client)
-    await analyse_only_run(analysing_client)
+    await upload_todays_run(commenting_client)
+    await comment_on_only_run(commenting_client)
     async with get_pool().connection() as conn:
         cur = await conn.execute("SELECT hr_adherence, pace_adherence FROM activity_analyses")
         hr, pace = await cur.fetchone()
@@ -202,23 +202,23 @@ async def test_hr_adherence_is_not_stored_when_zones_are_unavailable(
 
 
 async def test_hr_adherence_is_stored_when_zones_are_available(
-    analysing_client, seeded_plan
+    commenting_client, seeded_plan
 ):
-    await analysing_client.put("/profile", json=FULL)
-    await upload_todays_run(analysing_client)
-    await analyse_only_run(analysing_client)
+    await commenting_client.put("/profile", json=FULL)
+    await upload_todays_run(commenting_client)
+    await comment_on_only_run(commenting_client)
     async with get_pool().connection() as conn:
         cur = await conn.execute("SELECT hr_adherence FROM activity_analyses")
         assert (await cur.fetchone())[0] == "on_target"
 
 
 async def test_avg_hr_zone_follows_the_profile_filled_in_after_the_run(
-    analysing_client, seeded_plan, weekly_summary_on
+    commenting_client, seeded_plan, weekly_summary_on
 ):
-    await upload_todays_run(analysing_client)
-    await analyse_only_run(analysing_client)
-    before = (await analysing_client.get("/weekly-summary?week_number=1")).json()
+    await upload_todays_run(commenting_client)
+    await comment_on_only_run(commenting_client)
+    before = (await commenting_client.get("/weekly-summary?week_number=1")).json()
     assert before["sessions"][0]["actual"]["avgHrZone"] is None
-    await analysing_client.put("/profile", json=FULL)
-    after = (await analysing_client.get("/weekly-summary?week_number=1")).json()
+    await commenting_client.put("/profile", json=FULL)
+    after = (await commenting_client.get("/weekly-summary?week_number=1")).json()
     assert after["sessions"][0]["actual"]["avgHrZone"] == "Z2"

@@ -11,7 +11,7 @@ from app.ai.factory import get_ai_client_dep
 from app.agent.run_comment import lap_table, read_laps
 from app.api.ingest import ingest_run
 from app.api.plans import target_paces
-from app.api.run_comment import comment_on_run, load_run
+from app.api.run_comment import comment_on_run, day_match, load_run
 from app.auth import require_runner
 from app.db.connection import get_db
 from app.db.repositories import ActivityAnalysisRepository, PlanRepository, RunRepository
@@ -100,9 +100,10 @@ async def list_runs(
     plans = PlanRepository(db, runner_id)
     plan_id = await plans.get_latest_plan_id()
     plan_start = await plans.get_start_date(plan_id) if plan_id else None
+    shown = {r.id: (await day_match(plans, plan_id, r, analyses.get(r.id)))[1] for r in runs}
     return {"runs": [
         {
-            **_summary(run, analyses.get(run.id)),
+            **_summary(run, shown[run.id]),
             "commented": run.comment is not None,
             "beforePlan": plan_start is not None and run.day < plan_start,
         }
@@ -114,7 +115,7 @@ async def _detail(db: AsyncConnection, runner_id: UUID, run_id: int) -> dict:
     context = await load_run(db, runner_id, run_id)
     planned = context.match.workout
     return {
-        **_summary(context.run, context.analysis),
+        **_summary(context.run, context.shown),
         "movingSeconds": context.run.moving_s,
         "comment": context.run.comment,
         "planned": None if planned is None else {

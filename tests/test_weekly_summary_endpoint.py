@@ -1,6 +1,6 @@
 import pytest
 
-from tests.conftest import analyse_only_run, upload_todays_run
+from tests.conftest import comment_on_only_run, upload_todays_run
 
 
 async def test_weekly_summary_no_plan_returns_404(client):
@@ -8,16 +8,16 @@ async def test_weekly_summary_no_plan_returns_404(client):
     assert resp.status_code == 404
 
 
-async def test_weekly_summary_no_summary_yet_returns_404(analysing_client, seeded_plan):
-    resp = await analysing_client.get("/weekly-summary?week_number=1")
+async def test_weekly_summary_no_summary_yet_returns_404(commenting_client, seeded_plan):
+    resp = await commenting_client.get("/weekly-summary?week_number=1")
     assert resp.status_code == 404
 
 
-async def test_weekly_summary_after_a_run(analysing_client, seeded_plan, weekly_summary_on):
-    await upload_todays_run(analysing_client)
-    await analyse_only_run(analysing_client)
+async def test_weekly_summary_after_a_run(commenting_client, seeded_plan, weekly_summary_on):
+    await upload_todays_run(commenting_client)
+    await comment_on_only_run(commenting_client)
 
-    resp = await analysing_client.get("/weekly-summary?week_number=1")
+    resp = await commenting_client.get("/weekly-summary?week_number=1")
     assert resp.status_code == 200
     body = resp.json()
     assert body["weekNumber"] == 1

@@ -80,5 +80,64 @@ async def test_a_run_before_the_plan_and_a_run_without_a_plan_have_a_page(client
     assert body["laps"]["total"]["paceSecPerKm"] == 360
 
 
+async def _newer_plan(plan, workout_type, distance_km):
+    """A later Plan of the same Goal whose Planned workout today is this one."""
+    async with get_pool().connection() as conn:
+        new = (await (await conn.execute(
+            "INSERT INTO training_plans (goal_id, total_weeks, summary, start_date, runner_id, skeleton_vdot, created_at)"
+            " SELECT goal_id, total_weeks, summary, start_date, runner_id, skeleton_vdot, now() + interval '1 minute'"
+            " FROM training_plans WHERE id = %s RETURNING id", (plan["plan_id"],),
+        )).fetchone())[0]
+        await conn.execute(
+            "INSERT INTO workout_sessions (plan_id, week_number, phase, day_of_week, workout_type, distance_km, pace_zone)"
+            " SELECT %s, week_number, phase, day_of_week, %s, %s, pace_zone FROM workout_sessions WHERE id = %s",
+            (new, workout_type, distance_km, plan["workout_id"]),
+        )
+
+
+async def _listed(client):
+    (run,) = (await client.get("/runs")).json()["runs"]
+    return run
+
+
+async def test_an_unjudged_run_shows_the_match_of_the_planned_workout_under_the_newest_plan(client, seeded_plan):
+    run_id = await upload(client, [(8000, 2900, 140)])  # matched to the easy 8 km
+    await _newer_plan(seeded_plan, "long", 16)
+    body = await detail(client, run_id)
+
+    assert (body["planned"]["type"], body["planned"]["distanceKm"]) == ("long", 16)
+    assert (body["match"]["workoutType"], body["match"]["mismatch"]) == ("long", True)
+    assert (await _listed(client))["match"] == body["match"]
+
+
+async def test_a_run_stored_unmatched_shows_the_match_once_the_newest_plan_has_a_workout_that_day(
+    client, seeded_plan,
+):
+    async with get_pool().connection() as conn:
+        await conn.execute("UPDATE workout_sessions SET day_of_week = %s WHERE id = %s",
+                           ((date.today() + timedelta(days=1)).strftime("%a"), seeded_plan["workout_id"]))
+    run_id = await upload(client, [(8000, 2900, 140)])
+    assert (await _listed(client))["match"] is None
+    async with get_pool().connection() as conn:
+        await conn.execute("UPDATE workout_sessions SET day_of_week = %s WHERE id = %s",
+                           (date.today().strftime("%a"), seeded_plan["workout_id"]))
+    await _newer_plan(seeded_plan, "easy", 8)
+    body = await detail(client, run_id)
+
+    assert body["planned"]["type"] == "easy" and body["match"]["workoutType"] == "easy"
+    assert (await _listed(client))["match"] == body["match"]
+
+
+async def test_a_judged_run_keeps_the_workout_it_was_judged_against(client, seeded_plan):
+    run_id = await upload(client, [(8000, 2900, 140)])
+    async with get_pool().connection() as conn:
+        await conn.execute("UPDATE activity_analyses SET pace_adherence = 'on_target' WHERE run_id = %s", (run_id,))
+    await _newer_plan(seeded_plan, "long", 16)
+    body = await detail(client, run_id)
+
+    assert body["planned"]["type"] == body["match"]["workoutType"] == "easy"
+    assert (await _listed(client))["match"] == body["match"]
+
+
 async def test_a_run_that_is_not_the_runners_is_a_404(client, runner_id):
     assert (await client.get("/runs/999999")).status_code == 404
