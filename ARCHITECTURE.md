@@ -1270,7 +1270,7 @@ running-coach/
 │   │   └── ui.py
 │   ├── agent/
 │   │   ├── planner.py              ← generate_plan(), parse tool output
-│   │   ├── analyzer.py             ← analyze_activity(), build_weekly_summary()
+│   │   ├── analyzer.py             ← build_weekly_summary()
 │   │   ├── matching.py             ← pure Python: match activity to planned workout
 │   │   ├── prompt.py               ← build_messages(), system prompts
 │   │   └── validation.py
@@ -1279,7 +1279,7 @@ running-coach/
 │   │   ├── anthropic_client.py     ← Claude Sonnet 4.6 (default)
 │   │   ├── gemini_client.py        ← Gemini fallback
 │   │   ├── factory.py              ← get_ai_client() selected by AI_PROVIDER env var
-│   │   └── tools.py                ← provider-agnostic tool schemas (TOOLS, ANALYZE_ACTIVITY_TOOL)
+│   │   └── tools.py                ← provider-agnostic tool schemas (TOOLS, comment_run_tool)
 │   ├── db/
 │   │   ├── connection.py           ← psycopg-pool, get_db() dependency
 │   │   ├── repositories.py         ← GoalRepository, PlanRepository, StravaConnectionRepository, …

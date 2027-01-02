@@ -10,13 +10,13 @@ from datetime import date, timedelta
 from app.agent.laps import analyze_laps, laps_text
 from app.agent.weather import WEATHER_GUIDANCE, weather_text
 from app.agent.validation import (
-    has_fast_segment, intensity_limits_text, is_quality_type, long_run_limit_km, long_run_pace_sec_per_km, week_anchors,
+    intensity_limits_text, is_structured, long_run_limit_km, long_run_pace_sec_per_km, week_anchors,
 )
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_for_bpm, zone_range_text
 from app.i18n import adherence_text, language_instruction
 from app.models.lap import Lap
 from app.segments import extras_text
-from app.vdot import INTENSITY_PACE_KEYS, format_pace, training_paces
+from app.vdot import format_pace, intensity_pace_texts, training_paces
 
 HISTORY_LIMIT = 20  # messages sent verbatim each turn
 SUMMARY_BATCH = 10  # older messages wait until this many can be folded into the Rolling summary at once
@@ -239,17 +239,6 @@ _TYPE_INTENSITY = {
 }
 
 
-def _intensity_paces(vdot: float | None) -> dict[str, str]:
-    """{"E": "5:55-6:38/km", "M": ...} for the Goal's VDOT, empty without one."""
-    if not vdot:
-        return {}
-    p = training_paces(float(vdot))
-    return {
-        "E": f"{format_pace(p['easy_fast'])}-{format_pace(p['easy_slow'])}/km",
-        **{intensity: f"{format_pace(p[key])}/km" for intensity, key in INTENSITY_PACE_KEYS.items()},
-    }
-
-
 def _paces_lines(vdot: float | None, paces: dict[str, str]) -> list[str]:
     if not paces:
         return ["- TRAINING PACES: unavailable (the Goal has no VDOT); give no pace numbers."]
@@ -283,8 +272,9 @@ def _plan_block(
         f"- Goal: {goal['distance']} in {goal['target_time']}, race date {goal['race_date']}",
         f"- Plan starts {plan['start_date']}, {plan['total_weeks']} weeks. {plan['summary']}",
     ]
-    paces = _intensity_paces(goal.get("vdot"))
-    lines += _paces_lines(goal.get("vdot"), paces)
+    vdot = goal.get("vdot")
+    paces = intensity_pace_texts(training_paces(float(vdot)) if vdot else None)
+    lines += _paces_lines(vdot, paces)
     limits = _week_limits(goal, plan, weekly_volumes or {})
     outline = sorted(
         (w for w in plan.get("weeks") or [] if not w["detailed"]), key=lambda w: w["week_number"], reverse=True,
@@ -396,14 +386,10 @@ def structured_runs(activities: list[dict], plan: dict | None, today: date) -> l
             by_date.setdefault(a["activity_date"], []).append(a)
     picked = []
     for day, runs in by_date.items():
-        workout = next((w for w in _plan_workouts_on(plan, day) if _is_structured(w)), None)
+        workout = next((w for w in _plan_workouts_on(plan, day) if is_structured(w["workout_type"], w.get("segments"))), None)
         if workout:
             picked.append((min(runs, key=lambda a: a.get("pace_sec_per_km") or float("inf")), workout))
     return picked[:MAX_LAP_RUNS]
-
-
-def _is_structured(w: dict) -> bool:
-    return has_fast_segment(w) if w.get("segments") else is_quality_type(w["workout_type"])
 
 
 def laps_block(runs: list[tuple[dict, dict, list[Lap] | None]], vdot: float | None) -> str | None:

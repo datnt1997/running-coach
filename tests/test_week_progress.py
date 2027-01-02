@@ -110,33 +110,33 @@ async def progress(client):
 
 # ---- distance, and when there is nothing to show ----
 
-async def test_every_run_of_the_week_adds_to_the_distance_uncapped(analysing_client, runner_id):
+async def test_every_run_of_the_week_adds_to_the_distance_uncapped(commenting_client, runner_id):
     await seed_week(runner_id)
-    await upload(analysing_client, (30, 360), day=0)
-    await upload(analysing_client, (30, 360), day=1)
-    await upload(analysing_client, (10, 360), day=-1)  # last week
+    await upload(commenting_client, (30, 360), day=0)
+    await upload(commenting_client, (30, 360), day=1)
+    await upload(commenting_client, (10, 360), day=-1)  # last week
 
-    body = await progress(analysing_client)
+    body = await progress(commenting_client)
 
     assert body["weekNumber"] == 1
     assert body["distance"] == {"targetKm": 55.0, "doneKm": 60.0, "met": True}
 
 
-async def test_the_distance_is_met_from_90_percent(analysing_client, runner_id):
+async def test_the_distance_is_met_from_90_percent(commenting_client, runner_id):
     await seed_week(runner_id)
-    await upload(analysing_client, km=49.5)
+    await upload(commenting_client, km=49.5)
 
-    body = await progress(analysing_client)
+    body = await progress(commenting_client)
 
     assert body["distance"] == {"targetKm": 55.0, "doneKm": 49.5, "met": True}
     assert body["met"] is True
 
 
-async def test_just_under_90_percent_is_not_met(analysing_client, runner_id):
+async def test_just_under_90_percent_is_not_met(commenting_client, runner_id):
     await seed_week(runner_id)
-    await upload(analysing_client, km=49.4)
+    await upload(commenting_client, km=49.4)
 
-    body = await progress(analysing_client)
+    body = await progress(commenting_client)
 
     assert (body["distance"]["met"], body["met"]) == (False, False)
 
@@ -172,180 +172,180 @@ def line(body, name):
     return body[name]["done"], body[name]["target"]
 
 
-async def test_the_long_run_counts_on_any_day(analysing_client, runner_id):
+async def test_the_long_run_counts_on_any_day(commenting_client, runner_id):
     await seed_week(runner_id, tempo(), long_run(day="Sat"))
-    await upload(analysing_client, (16, 360), day=2)
+    await upload(commenting_client, (16, 360), day=2)
 
-    body = await progress(analysing_client)
+    body = await progress(commenting_client)
 
     assert body["longRun"] == {"target": 1, "targetKm": 16.0, "done": 1, "met": True}
 
 
-async def test_tempo_pace_inside_a_longer_run_is_a_quality_workout(analysing_client, runner_id):
+async def test_tempo_pace_inside_a_longer_run_is_a_quality_workout(commenting_client, runner_id):
     await seed_week(runner_id, tempo(), long_run())
-    await upload(analysing_client, (2, 360), (5, 315), (1, 360))
+    await upload(commenting_client, (2, 360), (5, 315), (1, 360))
 
-    body = await progress(analysing_client)
+    body = await progress(commenting_client)
 
     assert body["quality"] == {"target": 1, "done": 1, "met": True, "cannotJudge": False}
     assert body["longRun"]["done"] == 0
 
 
-async def test_a_steady_easy_run_is_not_a_quality_workout(analysing_client, runner_id):
+async def test_a_steady_easy_run_is_not_a_quality_workout(commenting_client, runner_id):
     await seed_week(runner_id, tempo())
-    await upload(analysing_client, (8, 360))
+    await upload(commenting_client, (8, 360))
 
-    assert line(await progress(analysing_client), "quality") == (0, 1)
+    assert line(await progress(commenting_client), "quality") == (0, 1)
 
 
-async def test_faster_than_the_target_pace_counts(analysing_client, runner_id):
+async def test_faster_than_the_target_pace_counts(commenting_client, runner_id):
     await seed_week(runner_id, tempo())
-    await upload(analysing_client, (5, 295))
+    await upload(commenting_client, (5, 295))
 
-    assert line(await progress(analysing_client), "quality") == (1, 1)
+    assert line(await progress(commenting_client), "quality") == (1, 1)
 
 
-async def test_too_little_distance_at_pace_does_not_count(analysing_client, runner_id):
+async def test_too_little_distance_at_pace_does_not_count(commenting_client, runner_id):
     await seed_week(runner_id, tempo())
-    await upload(analysing_client, (2, 360), (4, 315), (2, 360))
+    await upload(commenting_client, (2, 360), (4, 315), (2, 360))
 
-    assert line(await progress(analysing_client), "quality") == (0, 1)
+    assert line(await progress(commenting_client), "quality") == (0, 1)
 
 
-async def test_the_slowest_accepted_pace_is_5_seconds_per_km_over_the_target(analysing_client, runner_id):
+async def test_the_slowest_accepted_pace_is_5_seconds_per_km_over_the_target(commenting_client, runner_id):
     await seed_week(runner_id, tempo(), tempo(day="Thu"))
-    await upload(analysing_client, (5, 320), day=0)
-    await upload(analysing_client, (5, 322), day=1)
+    await upload(commenting_client, (5, 320), day=0)
+    await upload(commenting_client, (5, 322), day=1)
 
-    assert line(await progress(analysing_client), "quality") == (1, 2)
+    assert line(await progress(commenting_client), "quality") == (1, 2)
 
 
-async def test_one_run_satisfies_quality_or_the_long_run_not_both(analysing_client, runner_id):
+async def test_one_run_satisfies_quality_or_the_long_run_not_both(commenting_client, runner_id):
     await seed_week(runner_id, tempo(), long_run())
-    await upload(analysing_client, (6, 360), (5, 315), (5, 360))
+    await upload(commenting_client, (6, 360), (5, 315), (5, 360))
 
-    body = await progress(analysing_client)
+    body = await progress(commenting_client)
 
     assert (line(body, "quality"), line(body, "longRun")) == ((1, 1), (0, 1))
 
 
-async def test_one_fast_run_completes_one_of_two_quality_workouts(analysing_client, runner_id):
+async def test_one_fast_run_completes_one_of_two_quality_workouts(commenting_client, runner_id):
     await seed_week(runner_id, tempo(), tempo(day="Thu"))
-    await upload(analysing_client, (12, 310))
+    await upload(commenting_client, (12, 310))
 
-    body = await progress(analysing_client)
+    body = await progress(commenting_client)
 
     assert body["quality"] == {"target": 2, "done": 1, "met": False, "cannotJudge": False}
 
 
-async def test_quality_takes_the_shortest_run_that_satisfies_it(analysing_client, runner_id):
+async def test_quality_takes_the_shortest_run_that_satisfies_it(commenting_client, runner_id):
     await seed_week(runner_id, tempo(), long_run())
-    await upload(analysing_client, (11, 360), (5, 315), day=0)
-    await upload(analysing_client, (2, 360), (5, 315), day=1)
+    await upload(commenting_client, (11, 360), (5, 315), day=0)
+    await upload(commenting_client, (2, 360), (5, 315), day=1)
 
-    body = await progress(analysing_client)
+    body = await progress(commenting_client)
 
     assert (line(body, "quality"), line(body, "longRun")) == ((1, 1), (1, 1))
 
 
-async def test_the_harder_quality_workout_is_assigned_first(analysing_client, runner_id):
+async def test_the_harder_quality_workout_is_assigned_first(commenting_client, runner_id):
     # VDOT 38.5: I pace 291 s/km. The short run can do either; the tempo must not take it.
     intervals = ("Thu", "interval", 5, segments(("E", 1), ("I", 3), ("E", 1)))
     await seed_week(runner_id, tempo(), intervals)
-    await upload(analysing_client, (5, 290), day=0)
-    await upload(analysing_client, (3, 360), (5, 315), day=1)
+    await upload(commenting_client, (5, 290), day=0)
+    await upload(commenting_client, (3, 360), (5, 315), day=1)
 
-    assert line(await progress(analysing_client), "quality") == (2, 2)
+    assert line(await progress(commenting_client), "quality") == (2, 2)
 
 
-async def test_interval_repeats_add_up_across_the_jogs(analysing_client, runner_id):
+async def test_interval_repeats_add_up_across_the_jogs(commenting_client, runner_id):
     intervals = ("Thu", "interval", 8, segments(("E", 2), ("I", 1), ("E", 0.5), ("I", 1), ("E", 0.5), ("I", 1), ("E", 2)))
     await seed_week(runner_id, intervals)
-    await upload(analysing_client, (2, 360), (1, 290), (0.4, 420), (1, 290), (0.4, 420), (1, 290), (2, 360))
+    await upload(commenting_client, (2, 360), (1, 290), (0.4, 420), (1, 290), (0.4, 420), (1, 290), (2, 360))
 
-    assert line(await progress(analysing_client), "quality") == (1, 1)
+    assert line(await progress(commenting_client), "quality") == (1, 1)
 
 
-async def test_a_stretch_of_distance_counts_for_one_intensity_only(analysing_client, runner_id):
+async def test_a_stretch_of_distance_counts_for_one_intensity_only(commenting_client, runner_id):
     mixed = ("Thu", "tempo", 11, segments(("E", 2), ("M", 4), ("T", 3), ("E", 2)))
     await seed_week(runner_id, mixed)
-    await upload(analysing_client, (4, 315), (3, 360), day=0)  # 4 km at T pace cannot be both M 4 and T 3
+    await upload(commenting_client, (4, 315), (3, 360), day=0)  # 4 km at T pace cannot be both M 4 and T 3
 
-    assert line(await progress(analysing_client), "quality") == (0, 1)
+    assert line(await progress(commenting_client), "quality") == (0, 1)
 
-    await upload(analysing_client, (3, 315), (4, 340), day=1)  # M pace 341
+    await upload(commenting_client, (3, 315), (4, 340), day=1)  # M pace 341
 
-    assert line(await progress(analysing_client), "quality") == (1, 1)
+    assert line(await progress(commenting_client), "quality") == (1, 1)
 
 
-async def test_noisy_gps_pace_does_not_hide_a_tempo(analysing_client, runner_id):
+async def test_noisy_gps_pace_does_not_hide_a_tempo(commenting_client, runner_id):
     await seed_week(runner_id, tempo())
     records = [(0, 0)]
     for second in range(1, 5 * 315 + 1):  # 5 km at 5:15, each second 8% fast or slow in turn
         step = 1000 / 315 * (1.08 if second % 2 else 0.92)
         records.append((second, records[-1][1] + step))
-    await upload(analysing_client, records=records)
+    await upload(commenting_client, records=records)
 
-    assert line(await progress(analysing_client), "quality") == (1, 1)
+    assert line(await progress(commenting_client), "quality") == (1, 1)
 
 
-async def test_a_run_without_records_counts_for_distance_only(analysing_client, runner_id):
+async def test_a_run_without_records_counts_for_distance_only(commenting_client, runner_id):
     await seed_week(runner_id, tempo())
-    await upload(analysing_client, km=8)
+    await upload(commenting_client, km=8)
 
-    body = await progress(analysing_client)
+    body = await progress(commenting_client)
 
     assert body["distance"]["doneKm"] == 8.0
     assert line(body, "quality") == (0, 1)
     assert body["runsWithoutRecords"] == 1
 
 
-async def test_a_long_run_without_fast_segments_needs_no_records(analysing_client, runner_id):
+async def test_a_long_run_without_fast_segments_needs_no_records(commenting_client, runner_id):
     await seed_week(runner_id, long_run())
-    await upload(analysing_client, km=14.4)  # 90% of 16 km
+    await upload(commenting_client, km=14.4)  # 90% of 16 km
 
-    body = await progress(analysing_client)
+    body = await progress(commenting_client)
 
     assert (line(body, "longRun"), body["quality"]) == ((1, 1), None)
 
 
-async def test_a_long_run_with_fast_segments_needs_the_pace_too(analysing_client, runner_id):
+async def test_a_long_run_with_fast_segments_needs_the_pace_too(commenting_client, runner_id):
     await seed_week(runner_id, long_run(parts=segments(("E", 12), ("M", 4))))
-    await upload(analysing_client, (16, 360), day=0)
+    await upload(commenting_client, (16, 360), day=0)
 
-    body = await progress(analysing_client)
+    body = await progress(commenting_client)
     assert (line(body, "longRun"), body["quality"]) == ((0, 1), None)  # not a Quality line
 
-    await upload(analysing_client, (12, 360), (4, 341), day=1)
+    await upload(commenting_client, (12, 360), (4, 341), day=1)
 
-    assert line(await progress(analysing_client), "longRun") == (1, 1)
+    assert line(await progress(commenting_client), "longRun") == (1, 1)
 
 
-async def test_a_quality_workout_without_segments_cannot_be_judged(analysing_client, runner_id):
+async def test_a_quality_workout_without_segments_cannot_be_judged(commenting_client, runner_id):
     await seed_week(runner_id, ("Tue", "tempo", 8, None), tempo(day="Thu"))
-    await upload(analysing_client, (8, 300))
+    await upload(commenting_client, (8, 300))
 
-    body = await progress(analysing_client)
+    body = await progress(commenting_client)
 
     assert body["quality"] == {"target": 2, "done": 1, "met": False, "cannotJudge": True}
 
 
-async def test_the_week_is_met_when_every_shown_line_is(analysing_client, runner_id):
+async def test_the_week_is_met_when_every_shown_line_is(commenting_client, runner_id):
     await seed_week(runner_id, tempo(), long_run(), volume=24)
-    await upload(analysing_client, (16, 360), day=0)
+    await upload(commenting_client, (16, 360), day=0)
 
-    assert (await progress(analysing_client))["met"] is False  # the tempo is missing
+    assert (await progress(commenting_client))["met"] is False  # the tempo is missing
 
-    await upload(analysing_client, (2, 360), (5, 315), (1, 360), day=1)
+    await upload(commenting_client, (2, 360), (5, 315), (1, 360), day=1)
 
-    assert (await progress(analysing_client))["met"] is True
+    assert (await progress(commenting_client))["met"] is True
 
 
-async def test_a_skeleton_week_has_only_the_distance_line(analysing_client, runner_id):
+async def test_a_skeleton_week_has_only_the_distance_line(commenting_client, runner_id):
     await seed_week(runner_id, detailed=False)
-    await upload(analysing_client, km=50)
+    await upload(commenting_client, km=50)
 
-    body = await progress(analysing_client)
+    body = await progress(commenting_client)
 
     assert (body["quality"], body["longRun"], body["met"]) == (None, None, True)
 
@@ -368,21 +368,21 @@ def session(kind, intensity, km):
 @pytest.mark.parametrize("noise", [0.0, 0.03])
 @pytest.mark.parametrize("warm_up", [False, True])
 @pytest.mark.parametrize("count,metres", [(8, 200), (6, 400)])
-async def test_short_repeats_at_r_pace_count(analysing_client, runner_id, count, metres, warm_up, noise):
+async def test_short_repeats_at_r_pace_count(commenting_client, runner_id, count, metres, warm_up, noise):
     await seed_week(runner_id, session("repetition", "R", count * metres / 1000), vdot=45)
     parts = repeats(count, metres, 237)
-    await upload(analysing_client, records=watch(*(with_warm_up(parts) if warm_up else parts), noise=noise))
+    await upload(commenting_client, records=watch(*(with_warm_up(parts) if warm_up else parts), noise=noise))
 
-    assert line(await progress(analysing_client), "quality") == (1, 1)
+    assert line(await progress(commenting_client), "quality") == (1, 1)
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])
 @pytest.mark.parametrize("intensity,pace", [("T", 278), ("M", 297)])
-async def test_a_run_exactly_on_target_with_gps_noise_counts(analysing_client, runner_id, intensity, pace, seed):
+async def test_a_run_exactly_on_target_with_gps_noise_counts(commenting_client, runner_id, intensity, pace, seed):
     await seed_week(runner_id, session("tempo", intensity, 5), vdot=45)
-    await upload(analysing_client, records=watch(*with_warm_up([(5, pace)]), noise=0.05, seed=seed))
+    await upload(commenting_client, records=watch(*with_warm_up([(5, pace)]), noise=0.05, seed=seed))
 
-    assert line(await progress(analysing_client), "quality") == (1, 1)
+    assert line(await progress(commenting_client), "quality") == (1, 1)
 
 
 @pytest.mark.parametrize("noise", [0.0, 0.08])
@@ -392,32 +392,32 @@ async def test_a_run_exactly_on_target_with_gps_noise_counts(analysing_client, r
     [(2, 310), (4, 278), (2, 310)],
     [(4, 278), (4, 360)],
 ], ids=["steady", "4 km of 5", "4 km of 5 among near-fast running", "4 km of 5 then easy"])
-async def test_too_little_at_t_pace_does_not_count_however_it_is_recorded(analysing_client, runner_id, parts, noise):
+async def test_too_little_at_t_pace_does_not_count_however_it_is_recorded(commenting_client, runner_id, parts, noise):
     await seed_week(runner_id, session("tempo", "T", 5), vdot=45)
-    await upload(analysing_client, records=watch(*parts, noise=noise))
+    await upload(commenting_client, records=watch(*parts, noise=noise))
 
-    assert line(await progress(analysing_client), "quality") == (0, 1)
+    assert line(await progress(commenting_client), "quality") == (0, 1)
 
 
-async def test_the_faster_intensity_uses_up_all_that_was_run_for_it(analysing_client, runner_id):
+async def test_the_faster_intensity_uses_up_all_that_was_run_for_it(commenting_client, runner_id):
     mixed = ("Thu", "interval", 10, segments(("E", 2), ("I", 3), ("T", 3), ("E", 2)))
     await seed_week(runner_id, mixed, vdot=45)
-    await upload(analysing_client, records=watch(*with_warm_up([(3, 256), (0.5, 420), (2.5, 278)])), day=0)
+    await upload(commenting_client, records=watch(*with_warm_up([(3, 256), (0.5, 420), (2.5, 278)])), day=0)
 
-    assert line(await progress(analysing_client), "quality") == (0, 1)  # 2.5 km of T 3 is short of 90%
+    assert line(await progress(commenting_client), "quality") == (0, 1)  # 2.5 km of T 3 is short of 90%
 
-    await upload(analysing_client, records=watch(*with_warm_up([(2.75, 256), (0.5, 420), (2.75, 278)])), day=1)
+    await upload(commenting_client, records=watch(*with_warm_up([(2.75, 256), (0.5, 420), (2.75, 278)])), day=1)
 
-    assert line(await progress(analysing_client), "quality") == (1, 1)  # each just over 90%
+    assert line(await progress(commenting_client), "quality") == (1, 1)  # each just over 90%
 
 
 # ---- ownership ----
 
-async def test_another_runner_sees_none_of_it(analysing_client, runner_id):
+async def test_another_runner_sees_none_of_it(commenting_client, runner_id):
     from tests.conftest import sign_in
 
     await seed_week(runner_id)
-    await upload(analysing_client, km=10)
-    await sign_in(analysing_client, "friend@example.com")
+    await upload(commenting_client, km=10)
+    await sign_in(commenting_client, "friend@example.com")
 
-    assert await progress(analysing_client) is None
+    assert await progress(commenting_client) is None

@@ -1,7 +1,6 @@
 from datetime import date
 
 from app.agent.skeleton import PHASE_NAMES
-from app.agent.weather import WEATHER_GUIDANCE, weather_text
 from app.hr_zones import missing_for_zones, profile_zones, target_zone, zone_range_text
 from app.i18n import language_instruction
 from app.models.goal import GoalRequest
@@ -238,29 +237,7 @@ def build_messages(
     ]
 
 
-# ---------------------------------------------------------------------------
-# Activity analysis prompts
-# ---------------------------------------------------------------------------
-
-_ANALYSIS_SYSTEM_PROMPT = """\
-You are an expert running coach analyzing a completed run against its planned workout.
-
-Assess adherence across three dimensions:
-- pace_adherence: was the actual pace within the prescribed zone? ('on_target', 'too_fast', 'too_slow')
-- hr_adherence: was average HR consistent with the prescribed effort zone? ('on_target', 'above_prescribed', 'below_prescribed', or 'unavailable' when no comparison is possible)
-- load_adherence: was total load (volume × intensity) appropriate? ('on_target', 'overreaching', 'underloaded')
-
-Heart-rate zones come from the athlete's own profile and are given below with the \
-target zone for this workout. Compare the average heart rate with that target zone \
-only. If the target zone or the average heart rate is unavailable, never guess a \
-maximum heart rate or zone: say in the rationale that the heart-rate comparison is \
-unavailable, and set hr_adherence to 'unavailable'.
-
-Call the analyze_activity tool with your assessment and a brief rationale.
-"""
-
-
-def _target_hr_text(workout_type: str, profile: dict | None) -> str:
+def target_hr_text(workout_type: str, profile: dict | None) -> str:
     zones = profile_zones(profile)
     if zones is None:
         return "Target heart-rate zone: unavailable (no usable heart-rate profile)"
@@ -273,7 +250,7 @@ def _target_hr_text(workout_type: str, profile: dict | None) -> str:
     return f"Target heart-rate zone: {label} ({span} bpm)"
 
 
-def _lactate_threshold_text(profile: dict | None) -> str:
+def lactate_threshold_text(profile: dict | None) -> str:
     lthr = (profile or {}).get("lactate_threshold_hr")
     if not lthr:
         return ""
@@ -281,44 +258,6 @@ def _lactate_threshold_text(profile: dict | None) -> str:
         f"- Lactate-threshold heart rate: {lthr} bpm. For threshold (tempo/T) workouts, "
         "compare the average and peak heart rate with it.\n"
     )
-
-
-def build_activity_analysis_messages(
-    planned,
-    actual,
-    profile: dict | None = None,
-) -> list[dict]:
-    from datetime import timedelta
-
-    pace_str = "unknown"
-    if actual.pace_sec_per_km is not None:
-        t = timedelta(seconds=int(actual.pace_sec_per_km))
-        mins, secs = divmod(int(t.total_seconds()), 60)
-        pace_str = f"{mins}:{secs:02d} /km"
-
-    user_content = (
-        f"Planned workout:\n"
-        f"- Type: {planned.workout_type}\n"
-        f"- Distance: {planned.distance_km} km\n"
-        f"- Target zone: {planned.pace_zone}\n"
-        f"- {_target_hr_text(planned.workout_type, profile)}\n"
-        f"{_lactate_threshold_text(profile)}\n"
-        f"Actual activity:\n"
-        f"- Distance: {actual.distance_m / 1000:.2f} km\n"
-        f"- Moving time: {timedelta(seconds=actual.moving_s)}\n"
-        f"- Avg pace: {pace_str}\n"
-        f"- Avg heart rate: {actual.average_heartrate if actual.average_heartrate else 'not recorded'} bpm\n"
-    )
-    if actual.weather:
-        user_content += (
-            f"- Weather: {weather_text(actual.weather)}\n"
-            f"{WEATHER_GUIDANCE}\n"
-        )
-
-    return [
-        {"role": "system", "content": f"{_ANALYSIS_SYSTEM_PROMPT}\n{language_instruction()}"},
-        {"role": "user", "content": user_content},
-    ]
 
 
 def build_weekly_summary_messages(week_number: int, analyses: list[dict]) -> list[dict]:

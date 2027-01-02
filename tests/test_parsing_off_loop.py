@@ -16,7 +16,7 @@ FIT = fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc))
 
 @pytest.mark.parametrize("module,path,body", [(runs_api, "/runs/upload", FIT), (garmin_api, "/garmin/sync", None)],
                          ids=["upload", "garmin pull"])
-async def test_the_app_answers_while_a_file_is_read(analysing_client, monkeypatch, module, path, body):
+async def test_the_app_answers_while_a_file_is_read(commenting_client, monkeypatch, module, path, body):
     monkeypatch.setattr("app.config.GARMIN_OWNER_EMAIL", "runner@example.com")
     use_garmin(FakeGarminClient({101: FIT}))
     reading, answered = threading.Event(), threading.Event()
@@ -32,10 +32,10 @@ async def test_the_app_answers_while_a_file_is_read(analysing_client, monkeypatc
     async def another_request():
         while not reading.is_set():
             await asyncio.sleep(0.01)
-        assert (await analysing_client.get("/health")).status_code == 200
+        assert (await commenting_client.get("/health")).status_code == 200
         answered.set()
 
-    resp, _ = await asyncio.gather(analysing_client.post(path, content=body), another_request())
+    resp, _ = await asyncio.gather(commenting_client.post(path, content=body), another_request())
 
     assert resp.status_code == 200, resp.text
     assert answered_meanwhile == [True]

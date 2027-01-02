@@ -205,26 +205,19 @@ class FakePlanEditAIClient:
         return AIResponse(content="", tool_calls=[ToolCall(name="propose_plan_edit", arguments=self.proposal)])
 
 
-class FakeAnalysisAIClient:
-    """Handles both plan generation and activity analysis tool calls."""
+class FakeCommentAIClient:
+    """Handles both plan generation and Run comment tool calls."""
 
     async def generate(self, messages, tools=None, response_format=None) -> AIResponse:
         if tools:
             tool_names = [t["name"] for t in tools]
-            if "analyze_activity" in tool_names:
+            if "comment_run" in tool_names:
+                asked = tools[0]["parameters"]["properties"]
+                answer = {"comment": "Buổi chạy đúng nhịp.", "pace_adherence": "on_target",
+                          "hr_adherence": "on_target", "load_adherence": "on_target"}
                 return AIResponse(
                     content="",
-                    tool_calls=[
-                        ToolCall(
-                            name="analyze_activity",
-                            arguments={
-                                "pace_adherence": "on_target",
-                                "hr_adherence": "on_target",
-                                "load_adherence": "on_target",
-                                "rationale": "Good effort within prescribed zones.",
-                            },
-                        )
-                    ],
+                    tool_calls=[ToolCall(name="comment_run", arguments={k: v for k, v in answer.items() if k in asked})],
                 )
             if "detail_plan_weeks" in tool_names:
                 return await FakeAIClient().generate(messages, tools=tools)
@@ -255,7 +248,7 @@ class FakeGoogleVerifier:
 @pytest.fixture
 def weekly_summary_on(monkeypatch):
     """The Weekly summary is paused; tests of the code kept for it switch it on."""
-    monkeypatch.setattr("app.api.ingest.WEEKLY_SUMMARY_ENABLED", True)
+    monkeypatch.setattr("app.api.run_comment.WEEKLY_SUMMARY_ENABLED", True)
 
 
 @pytest_asyncio.fixture
@@ -294,8 +287,8 @@ async def fake_ai_client():
 
 
 @pytest_asyncio.fixture
-async def fake_analysis_ai_client():
-    return FakeAnalysisAIClient()
+async def fake_comment_ai_client():
+    return FakeCommentAIClient()
 
 
 async def sign_in(ac: httpx.AsyncClient, email: str = ALLOWED_EMAIL) -> httpx.Response:
@@ -329,9 +322,9 @@ async def client(anon_client):
 
 
 @pytest_asyncio.fixture
-async def anon_analysing_client(db_pool, fake_analysis_ai_client, plan_edit_ai):
-    """Its model also analyses runs, for tests that upload or pull one."""
-    app.dependency_overrides[get_ai_client_dep] = lambda: fake_analysis_ai_client
+async def anon_commenting_client(db_pool, fake_comment_ai_client, plan_edit_ai):
+    """Its model also writes Run comments, for tests that upload or pull a run."""
+    app.dependency_overrides[get_ai_client_dep] = lambda: fake_comment_ai_client
     app.dependency_overrides[get_plan_edit_ai_client_dep] = lambda: plan_edit_ai
     app.dependency_overrides[get_google_verifier] = lambda: FakeGoogleVerifier()
     transport = ASGITransport(app=app)
@@ -341,10 +334,10 @@ async def anon_analysing_client(db_pool, fake_analysis_ai_client, plan_edit_ai):
 
 
 @pytest_asyncio.fixture
-async def analysing_client(anon_analysing_client):
-    """The analysing client, signed in."""
-    await sign_in(anon_analysing_client)
-    return anon_analysing_client
+async def commenting_client(anon_commenting_client):
+    """The commenting client, signed in."""
+    await sign_in(anon_commenting_client)
+    return anon_commenting_client
 
 
 async def store_run(conn, runner_id, day, km, avg_hr=None) -> int:
@@ -379,10 +372,10 @@ async def upload_todays_run(client) -> httpx.Response:
     return resp
 
 
-async def analyse_only_run(client) -> httpx.Response:
-    """Ask for the analysis of the Runner's one stored run ("Phân tích")."""
+async def comment_on_only_run(client) -> httpx.Response:
+    """Ask for the Run comment, and with it the Adherence, of the Runner's one stored run."""
     (run,) = (await client.get("/runs")).json()["runs"]
-    resp = await client.post(f"/runs/{run['id']}/analyse")
+    resp = await client.post(f"/runs/{run['id']}/comment")
     assert resp.status_code == 200, resp.text
     return resp
 

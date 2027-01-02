@@ -14,6 +14,7 @@ class Run(BaseModel):
     moving_s: int
     average_heartrate: float | None = None
     weather: RunWeather | None = None
+    comment: str | None = None  # the Run comment, made when the Runner asks
 
     @property
     def pace_sec_per_km(self) -> float | None:

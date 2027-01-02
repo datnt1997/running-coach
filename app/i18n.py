@@ -45,12 +45,15 @@ PACE_WARNING = {
 }
 
 
-# What the stored Adherence codes (the analyze_activity tool's enums) are called to the runner. The prompt gives
+# What the stored Adherence codes (the comment_run tool's enums) are called to the runner. The prompt gives
 # the runner's words, so the coach never repeats an English code.
 ADHERENCE_TERMS = {
     "vi": {
         "label": "Mức tuân thủ",
-        "pace": ("pace", {"on_target": "đúng mục tiêu", "too_fast": "quá nhanh", "too_slow": "quá chậm"}),
+        "pace": ("pace", {
+            "on_target": "đúng mục tiêu", "too_fast": "quá nhanh", "too_slow": "quá chậm",
+            "unavailable": "không đánh giá được",
+        }),
         "hr": ("nhịp tim", {
             "on_target": "đúng mức chỉ định", "above_prescribed": "cao hơn mức chỉ định",
             "below_prescribed": "thấp hơn mức chỉ định", "unavailable": "không có dữ liệu",

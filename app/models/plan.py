@@ -98,3 +98,5 @@ class PlannedWorkout(BaseModel):
     pace_zone: str
     week_number: int
     phase: str
+    segments: list[dict] | None = None
+    strides: bool = False

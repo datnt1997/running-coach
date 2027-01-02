@@ -159,6 +159,16 @@ def _float_week_rows(rows: list[dict]) -> list[dict]:
     return rows
 
 
+# The calendar date of a workout row (`ws`) in its Plan (`tp`).
+_WORKOUT_DATE = """(tp.start_date + (
+    (ws.week_number - 1) * 7 +
+    CASE ws.day_of_week
+        WHEN 'Mon' THEN 0 WHEN 'Tue' THEN 1 WHEN 'Wed' THEN 2
+        WHEN 'Thu' THEN 3 WHEN 'Fri' THEN 4 WHEN 'Sat' THEN 5
+        WHEN 'Sun' THEN 6 ELSE 0 END
+))"""
+
+
 class PlanRepository:
     def __init__(self, conn: AsyncConnection, runner_id: UUID):
         self.conn = conn
@@ -585,30 +595,24 @@ class PlanRepository:
     async def get_workouts_for_date(
         self, plan_id: UUID, activity_date: date
     ) -> list[PlannedWorkout]:
+        return await self._planned_workouts(f"tp.id = %s AND {_WORKOUT_DATE} = %s", (plan_id, activity_date))
+
+    async def get_workout(self, workout_id: UUID) -> PlannedWorkout | None:
+        found = await self._planned_workouts("ws.id = %s", (workout_id,))
+        return found[0] if found else None
+
+    async def _planned_workouts(self, where: str, params: tuple) -> list[PlannedWorkout]:
         async with self.conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
-                """
+                f"""
                 SELECT ws.id, ws.workout_type, ws.distance_km, ws.pace_zone,
-                       ws.week_number, ws.phase,
-                       tp.start_date + (
-                           (ws.week_number - 1) * 7 +
-                           CASE ws.day_of_week
-                               WHEN 'Mon' THEN 0 WHEN 'Tue' THEN 1 WHEN 'Wed' THEN 2
-                               WHEN 'Thu' THEN 3 WHEN 'Fri' THEN 4 WHEN 'Sat' THEN 5
-                               WHEN 'Sun' THEN 6 ELSE 0 END
-                       ) AS workout_date
+                       ws.week_number, ws.phase, ws.segments, ws.strides,
+                       {_WORKOUT_DATE} AS workout_date
                 FROM workout_sessions ws
                 JOIN training_plans tp ON ws.plan_id = tp.id
-                WHERE tp.id = %s AND tp.runner_id = %s
-                  AND tp.start_date + (
-                      (ws.week_number - 1) * 7 +
-                      CASE ws.day_of_week
-                          WHEN 'Mon' THEN 0 WHEN 'Tue' THEN 1 WHEN 'Wed' THEN 2
-                          WHEN 'Thu' THEN 3 WHEN 'Fri' THEN 4 WHEN 'Sat' THEN 5
-                          WHEN 'Sun' THEN 6 ELSE 0 END
-                  ) = %s
+                WHERE tp.runner_id = %s AND {where}
                 """,
-                (plan_id, self.runner_id, activity_date),
+                (self.runner_id, *params),
             )
             rows = await cur.fetchall()
         return [
@@ -620,6 +624,8 @@ class PlanRepository:
                 pace_zone=row["pace_zone"] or "",
                 week_number=row["week_number"],
                 phase=row["phase"],
+                segments=row["segments"],
+                strides=row["strides"],
             )
             for row in rows
         ]
@@ -802,7 +808,7 @@ class ActivityAnalysisRepository:
 class RunRepository:
     """The Runner's stored runs, their laps and records."""
 
-    _COLUMNS = "id, day, distance_m, moving_s, average_heartrate, weather"
+    _COLUMNS = "id, day, distance_m, moving_s, average_heartrate, weather, comment"
 
     def __init__(self, conn: AsyncConnection, runner_id: UUID):
         self.conn = conn
@@ -856,6 +862,12 @@ class RunRepository:
                 (Jsonb(weather.model_dump()), run_id, self.runner_id),
             )
             return cur.rowcount > 0
+
+    async def set_comment(self, run_id: int, comment: str) -> None:
+        async with self.conn.cursor() as cur:
+            await cur.execute(
+                "UPDATE runs SET comment = %s WHERE id = %s AND runner_id = %s", (comment, run_id, self.runner_id)
+            )
 
     async def _fill_lap_extras(self, run_id: int, laps: list[Lap]) -> bool:
         """Give a lap stored without its maximum heart rate and cadence, or without its workout step, the ones

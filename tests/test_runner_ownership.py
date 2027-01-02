@@ -8,13 +8,13 @@ from httpx import ASGITransport
 from app.db.connection import get_pool
 from app.main import app
 from tests.availability import week_with_days
-from tests.conftest import _seed_plan, analyse_only_run, make_runner, sign_in, upload_todays_run
+from tests.conftest import _seed_plan, comment_on_only_run, make_runner, sign_in, upload_todays_run
 
 FRIEND = "friend@example.com"
 
 
 @pytest_asyncio.fixture
-async def friend_client(analysing_client):
+async def friend_client(commenting_client):
     """A second signed-in Runner (own cookie jar) on the same app and database."""
     transport = ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as ac:
@@ -62,42 +62,42 @@ async def test_a_new_goal_belongs_to_its_creator_only(client, friend_client):
 
 
 async def test_activities_and_summaries_are_invisible_to_another_runner(
-    analysing_client, friend_client, seeded_plan, weekly_summary_on
+    commenting_client, friend_client, seeded_plan, weekly_summary_on
 ):
-    await upload_todays_run(analysing_client)
-    await analyse_only_run(analysing_client)
+    await upload_todays_run(commenting_client)
+    await comment_on_only_run(commenting_client)
 
-    assert len((await analysing_client.get("/activities")).json()["activities"]) == 1
-    assert (await analysing_client.get("/weekly-summary")).status_code == 200
+    assert len((await commenting_client.get("/activities")).json()["activities"]) == 1
+    assert (await commenting_client.get("/weekly-summary")).status_code == 200
 
     assert (await friend_client.get("/activities")).json() == {"activities": []}
     assert (await friend_client.get("/weekly-summary")).status_code == 404
 
 
 async def test_a_run_is_matched_and_summarised_for_its_own_runner_only(
-    analysing_client, friend_client, seeded_plan, runner_id, weekly_summary_on
+    commenting_client, friend_client, seeded_plan, runner_id, weekly_summary_on
 ):
     friend_id = await make_runner(FRIEND)
     await _seed_plan(friend_id)
 
     await upload_todays_run(friend_client)
-    await analyse_only_run(friend_client)
+    await comment_on_only_run(friend_client)
 
     assert await _count("activity_analyses", friend_id) == 1
     assert await _count("weekly_summaries", friend_id) == 1
     assert await _count("activity_analyses", runner_id) == 0
     assert await _count("weekly_summaries", runner_id) == 0
     assert len((await friend_client.get("/activities")).json()["activities"]) == 1
-    assert (await analysing_client.get("/activities")).json() == {"activities": []}
+    assert (await commenting_client.get("/activities")).json() == {"activities": []}
 
 
-async def test_a_foreign_plan_id_leaks_nothing_through_any_repository(analysing_client, friend_client, seeded_plan):
+async def test_a_foreign_plan_id_leaks_nothing_through_any_repository(commenting_client, friend_client, seeded_plan):
     from app.db.repositories import (
         ActivityAnalysisRepository, PlanRepository, WeeklySummaryRepository,
     )
     import pytest
 
-    await upload_todays_run(analysing_client)
+    await upload_todays_run(commenting_client)
     plan_id = seeded_plan["plan_id"]
     friend = await make_runner(FRIEND)
     activity_date = date.today()
@@ -136,11 +136,11 @@ async def test_plan_rebases_are_invisible_to_another_runner(friend_client, seede
     assert (await friend_client.post(f"/plan/{plan_id}/redo")).status_code == 404
 
 
-async def test_uploaded_runs_are_private_to_their_runner(analysing_client, friend_client, runner_id):
+async def test_uploaded_runs_are_private_to_their_runner(commenting_client, friend_client, runner_id):
     from tests.fit_files import fit_file
 
     data = fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc), records=[(0, 0), (60, 200)])
-    await analysing_client.post("/runs/upload", content=data)
+    await commenting_client.post("/runs/upload", content=data)
 
     assert (await friend_client.get("/runs")).json() == {"runs": []}
     # The same file from another Runner is their own run, not a duplicate of the first.
@@ -172,9 +172,10 @@ async def test_garmin_pull_state_is_private_to_its_runner(runner_id):
         assert await theirs.claim(600)  # my wait does not hold them back
 
 
-async def test_another_runners_run_cannot_be_analysed(analysing_client, friend_client, runner_id):
+async def test_another_runners_run_cannot_be_opened_or_commented(commenting_client, friend_client, runner_id):
     from tests.fit_files import fit_file
 
-    await analysing_client.post("/runs/upload", content=fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc), records=[(0, 0), (60, 200)]))
-    (mine,) = (await analysing_client.get("/runs")).json()["runs"]
-    assert (await friend_client.post(f"/runs/{mine['id']}/analyse")).status_code == 404
+    await commenting_client.post("/runs/upload", content=fit_file(datetime(2026, 3, 1, tzinfo=timezone.utc), records=[(0, 0), (60, 200)]))
+    (mine,) = (await commenting_client.get("/runs")).json()["runs"]
+    assert (await friend_client.get(f"/runs/{mine['id']}")).status_code == 404
+    assert (await friend_client.post(f"/runs/{mine['id']}/comment")).status_code == 404

@@ -1,28 +1,18 @@
 import { useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { t } from '../i18n/index.js'
-import { adherenceLabel, typeLabel } from '../lib/labels.js'
+import WeatherAttribution from '../components/WeatherAttribution.jsx'
 import { syncGarmin } from '../lib/garmin.js'
-import { analyseRun, pace, uploadRunFile, weatherLines } from '../lib/runs.js'
-
-// "Pace: đúng mục tiêu · Nhịp tim: …" for a run with an analysis; empty without one.
-function feedback(run) {
-  return [
-    ['runs.paceAdherence', run.match?.paceAdherence],
-    ['runs.hrAdherence', run.match?.hrAdherence],
-    ['runs.loadAdherence', run.match?.loadAdherence],
-  ]
-    .filter(([, value]) => value)
-    .map(([key, value]) => t(key, { value: adherenceLabel(value) }))
-    .join(' · ')
-}
+import { adherenceText, commentRun, matchText, pace, uploadRunFile, weatherLines } from '../lib/runs.js'
 
 export default function Runs() {
   const [runs, setRuns] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [results, setResults] = useState([]) // one line per uploaded file
-  const [analysing, setAnalysing] = useState(null) // id of the run being analysed
-  const [analyseErrors, setAnalyseErrors] = useState({}) // run id -> why its analysis was not made
+  const [commenting, setCommenting] = useState(null) // id of the run being commented
+  const [commentErrors, setCommentErrors] = useState({}) // run id -> why its comment was not made
+  const navigate = useNavigate()
 
   async function load() {
     try {
@@ -54,13 +44,18 @@ export default function Runs() {
     setBusy(false)
   }
 
-  async function analyse(id) {
-    setAnalysing(id)
-    setAnalyseErrors(previous => ({ ...previous, [id]: null }))
-    const { ok, code } = await analyseRun(id)
-    if (!ok) setAnalyseErrors(previous => ({ ...previous, [id]: t(`runs.analyseError.${code}`) }))
-    if (ok || code === 'already_analysed') await load()
-    setAnalysing(null)
+  async function comment(id) {
+    setCommenting(id)
+    setCommentErrors(previous => ({ ...previous, [id]: null }))
+    const { ok, message } = await commentRun(id)
+    setCommenting(null)
+    if (ok) navigate(`/runs/${id}`) // where the comment is shown
+    else setCommentErrors(previous => ({ ...previous, [id]: message }))
+  }
+
+  // A click anywhere on a row opens the run; its own link and button keep what they do.
+  function open(event, id) {
+    if (!event.target.closest('a, button')) navigate(`/runs/${id}`)
   }
 
   return (
@@ -95,13 +90,13 @@ export default function Runs() {
                     <th>{t('runs.col.hr')}</th>
                     <th>{t('runs.col.weather')}</th>
                     <th>{t('runs.col.match')}</th>
-                    <th>{t('runs.col.feedback')}</th>
+                    <th>{t('runs.col.comment')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {runs.map(run => (
-                    <tr key={run.id}>
-                      <td>{run.date}</td>
+                    <tr key={run.id} className="run-list__row" onClick={event => open(event, run.id)}>
+                      <td><Link to={`/runs/${run.id}`}>{run.date}</Link></td>
                       <td>{run.distanceKm} km</td>
                       <td>{pace(run.paceSecPerKm)}</td>
                       <td>{run.avgHrBpm == null ? t('runs.hrUnavailable') : Math.round(run.avgHrBpm)}</td>
@@ -110,25 +105,27 @@ export default function Runs() {
                       </td>
                       <td>
                         {run.match
-                          ? [typeLabel(run.match.workoutType), run.match.mismatch && t('runs.mismatch')].filter(Boolean).join(' · ')
-                          : run.analyseBlock === 'before_plan'
+                          ? matchText(run.match)
+                          : run.beforePlan
                             ? <span className="run-list__muted">{t('runs.beforePlan')}</span>
                             : t('runs.unmatched')}
                       </td>
                       <td>
-                        {feedback(run) || (run.canAnalyse ? null : '–')}
-                        {run.canAnalyse && (
-                          <button
-                            type="button"
-                            className="run-list__analyse"
-                            disabled={analysing !== null}
-                            aria-label={t('runs.analyseLabel', { date: run.date, km: run.distanceKm })}
-                            onClick={() => analyse(run.id)}
-                          >
-                            {analysing === run.id ? t('runs.analysing') : t('runs.analyse')}
-                          </button>
-                        )}
-                        {analyseErrors[run.id] && <p className="api-error" role="alert">{analyseErrors[run.id]}</p>}
+                        {adherenceText(run.match)}
+                        {run.commented
+                          ? <div><Link to={`/runs/${run.id}`}>{t('runs.seeComment')}</Link></div>
+                          : (
+                            <button
+                              type="button"
+                              className="run-list__comment"
+                              disabled={commenting !== null}
+                              aria-label={t('runs.commentLabel', { date: run.date, km: run.distanceKm })}
+                              onClick={() => comment(run.id)}
+                            >
+                              {commenting === run.id ? t('runs.commenting') : t('runs.comment')}
+                            </button>
+                          )}
+                        {commentErrors[run.id] && <p className="api-error" role="alert">{commentErrors[run.id]}</p>}
                       </td>
                     </tr>
                   ))}
@@ -136,12 +133,7 @@ export default function Runs() {
               </table>
             </div>
           )}
-          {runs.some(run => run.weather) && (
-            <p className="run-list__attribution">
-              <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">{t('runs.weather.attribution')}</a>
-              {' '}(<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>)
-            </p>
-          )}
+          {runs.some(run => run.weather) && <WeatherAttribution />}
         </section>
       )}
     </div>

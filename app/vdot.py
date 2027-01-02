@@ -91,6 +91,16 @@ def training_paces(vdot: float) -> dict[str, int]:
 INTENSITY_PACE_KEYS = {"M": "marathon", "T": "threshold", "I": "interval", "R": "repetition"}
 
 
+def intensity_pace_texts(paces: dict[str, int] | None) -> dict[str, str]:
+    """{"E": "5:55-6:38/km", "M": ...} from `training_paces`, empty without them."""
+    if not paces:
+        return {}
+    return {
+        "E": f"{format_pace(paces['easy_fast'])}-{format_pace(paces['easy_slow'])}/km",
+        **{intensity: f"{format_pace(paces[key])}/km" for intensity, key in INTENSITY_PACE_KEYS.items()},
+    }
+
+
 def format_pace(seconds_per_km: int) -> str:
     return f"{seconds_per_km // 60}:{seconds_per_km % 60:02d}"
 
