@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { t } from '../i18n/index.js'
 import WeatherAttribution from '../components/WeatherAttribution.jsx'
 import { syncGarmin } from '../lib/garmin.js'
-import { adherenceText, commentRun, matchText, pace, uploadRunFile, weatherLines } from '../lib/runs.js'
+import { adherenceLines, commentRun, matchText, pace, uploadRunFile, weatherLines } from '../lib/runs.js'
 
 export default function Runs() {
   const [runs, setRuns] = useState(null)
@@ -111,20 +111,22 @@ export default function Runs() {
                             : t('runs.unmatched')}
                       </td>
                       <td>
-                        {adherenceText(run.match)}
-                        {run.commented
-                          ? <div><Link to={`/runs/${run.id}`}>{t('runs.seeComment')}</Link></div>
-                          : (
-                            <button
-                              type="button"
-                              className="run-list__comment"
-                              disabled={commenting !== null}
-                              aria-label={t('runs.commentLabel', { date: run.date, km: run.distanceKm })}
-                              onClick={() => comment(run.id)}
-                            >
-                              {commenting === run.id ? t('runs.commenting') : t('runs.comment')}
-                            </button>
-                          )}
+                        {adherenceLines(run.match).map(line => <div key={line}>{line}</div>)}
+                        <div className="run-list__action">
+                          {run.commented
+                            ? <Link to={`/runs/${run.id}`}>{t('runs.seeComment')}</Link>
+                            : (
+                              <button
+                                type="button"
+                                className="run-list__comment"
+                                disabled={commenting !== null}
+                                aria-label={t('runs.commentLabel', { date: run.date, km: run.distanceKm })}
+                                onClick={() => comment(run.id)}
+                              >
+                                {commenting === run.id ? t('runs.commenting') : t('runs.comment')}
+                              </button>
+                            )}
+                        </div>
                         {commentErrors[run.id] && <p className="api-error" role="alert">{commentErrors[run.id]}</p>}
                       </td>
                     </tr>

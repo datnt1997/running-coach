@@ -69,7 +69,7 @@ async def test_reading_on_the_first_day_details_nothing_new(client, ai):
 
 async def test_a_read_details_at_most_the_two_earliest_due_weeks_per_call(client, ai):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)  # day 30: weeks 3 to 6 are due (week 7 starts on day 42)
+    await _shift_start(plan["planId"], 28)  # 4 whole weeks: week 5 on any weekday, so weeks 3 to 6 are due
     plan = await _read(client, goal_id)
     assert _detailed(plan) == [1, 2, 3, 4]
     assert ai.call_count == 2
@@ -83,7 +83,7 @@ async def test_a_read_details_at_most_the_two_earliest_due_weeks_per_call(client
 
 async def test_a_failed_call_marks_only_its_own_two_weeks_failed(client, ai):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     ai.fail = True
     plan = await _read(client, goal_id)
     assert [w["weekNumber"] for w in plan["weeks"] if w["detailFailed"]] == [3, 4]
@@ -92,7 +92,7 @@ async def test_a_failed_call_marks_only_its_own_two_weeks_failed(client, ai):
 
 async def test_a_second_read_does_not_detail_again(client, ai):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     await _read(client, goal_id)
     await _read(client, goal_id)
     await _read(client, goal_id)
@@ -101,7 +101,7 @@ async def test_a_second_read_does_not_detail_again(client, ai):
 
 async def test_plan_by_id_also_details(client, ai):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     resp = await client.get(f"/plan/{plan['planId']}")
     assert resp.status_code == 200
     assert _detailed(resp.json()) == [1, 2, 3, 4]
@@ -109,7 +109,7 @@ async def test_plan_by_id_also_details(client, ai):
 
 async def test_two_concurrent_reads_detail_the_week_once(client, ai):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     ai.delay = 0.3
     a, b = await asyncio.gather(_read(client, goal_id), _read(client, goal_id))
     assert ai.call_count == 2  # the goal's call plus exactly one detailing call
@@ -122,7 +122,7 @@ async def test_two_concurrent_reads_detail_the_week_once(client, ai):
 
 async def test_a_failed_detailing_leaves_the_week_skeleton_and_the_next_read_retries(client, ai):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     ai.fail = True
     plan = await _read(client, goal_id)  # the read itself still works
     assert _detailed(plan) == [1, 2]
@@ -147,7 +147,7 @@ async def test_a_failed_detailing_leaves_the_week_skeleton_and_the_next_read_ret
 ], ids=["missing_week", "malformed_run", "over_long_run_limit"])
 async def test_unusable_output_leaves_weeks_skeleton_with_no_partial_rows(client, ai, tamper):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     ai._tamper = tamper
     plan = await _read(client, goal_id)
     assert _detailed(plan) == [1, 2]
@@ -159,7 +159,7 @@ async def test_unusable_output_leaves_weeks_skeleton_with_no_partial_rows(client
 
 async def test_retry_endpoint_details_a_failed_week(client, ai):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     ai.fail = True
     await _read(client, goal_id)
     ai.fail = False
@@ -171,7 +171,7 @@ async def test_retry_endpoint_details_a_failed_week(client, ai):
 
 async def test_retry_endpoint_answers_502_and_keeps_the_week_failed_when_the_model_fails(client, ai):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     ai.fail = True
     resp = await client.post(f"/plan/{plan['planId']}/weeks/3/detail")
     assert resp.status_code == 502
@@ -205,7 +205,7 @@ async def test_another_runners_plan_cannot_be_detailed(client, ai):
 
 async def test_the_prompt_has_actuals_the_current_vdot_and_reported_pain(client, ai, runner_id):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     use_run_source(FakeRunSource([
         Run(id=777, day=date.today() - timedelta(days=1), distance_m=10000, moving_s=3000, average_heartrate=150),
     ]))
@@ -236,7 +236,7 @@ async def _fail_age(plan_id, week, minutes):
 
 async def test_a_week_that_always_fails_does_not_keep_later_weeks_from_being_detailed(client, ai):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)  # weeks 3 to 6 due
+    await _shift_start(plan["planId"], 28)  # weeks 3 to 6 due
     ai._tamper = lambda a: a["weeks"][0]["workouts"][0].update(distance_km=60.0, segments=[{"intensity": "E", "km": 60.0}])
     plan = await _read(client, goal_id)
     assert _detailed(plan) == [1, 2]  # weeks 3-4 failed
@@ -248,7 +248,7 @@ async def test_a_week_that_always_fails_does_not_keep_later_weeks_from_being_det
 
 async def test_failed_weeks_are_retried_one_at_a_time_after_five_minutes(client, ai):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     ai.fail = True
     await _read(client, goal_id)  # weeks 3-4 failed
     ai.fail = False
@@ -265,7 +265,7 @@ async def test_failed_weeks_are_retried_one_at_a_time_after_five_minutes(client,
 
 async def test_the_manual_retry_ignores_the_backoff(client, ai):
     goal_id, plan = await _create(client, ai)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     ai.fail = True
     await _read(client, goal_id)
     ai.fail = False
