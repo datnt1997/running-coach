@@ -250,7 +250,7 @@ async def test_reading_the_plan_by_id_also_redoes_the_week(client, ai):
 
 async def test_an_adherence_rebase_redoes_no_detailed_week(client, ai):
     goal_id, plan_id, _ = await _create(client)
-    await _shift_start(plan_id, 29)
+    await _shift_start(plan_id, 28)
     await _read(client, goal_id)
     before = await _read(client, goal_id)  # weeks 1-6 detailed; weeks 3 and 4 completed with no run in them
     async with get_pool().connection() as conn:

@@ -109,7 +109,7 @@ async def test_the_same_refresh_twice_rebases_once(client, ai):
 
 async def test_detailed_weeks_stay_when_more_weeks_are_detailed_before_the_refresh(client, ai):
     goal_id, plan = await _create(client)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     await _read(client, goal_id)  # weeks 3-4 detailed (two per read)
     before = await _read(client, goal_id)  # weeks 1-6 detailed
     await client.put(f"/goal/{goal_id}/vdot", json=REFRESH)
@@ -246,9 +246,9 @@ async def _run_in_week(plan_id, week_number, km):
 
 
 async def _week_four_weeks_in(client, ai, share_of_plan, **goal):
-    """Plan 30 days in with weeks 1-6 detailed; the runner ran `share_of_plan` of weeks 3 and 4 in total."""
+    """Plan in week 5 with weeks 1-6 detailed; the runner ran `share_of_plan` of weeks 3 and 4 in total."""
     goal_id, plan = await _create(client, **goal)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     await _read(client, goal_id)  # weeks 3-4 (two per read)
     detailed = await _read(client, goal_id)  # weeks 5-6
     planned = _volumes(detailed)[3] + _volumes(detailed)[4]
@@ -275,7 +275,7 @@ async def test_adherence_above_115_percent_rebases_too(client, ai):
 
 async def test_the_actual_km_are_the_run_sources(client, ai):
     goal_id, plan = await _create(client)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     await _read(client, goal_id)
     before = await _read(client, goal_id)
     async with get_pool().connection() as conn:
@@ -303,7 +303,7 @@ async def test_adherence_inside_the_band_does_not_rebase(client, ai, share):
 
 async def test_one_bad_week_does_not_trigger(client, ai):
     goal_id, plan = await _create(client)
-    await _shift_start(plan["planId"], 30)
+    await _shift_start(plan["planId"], 28)
     await _read(client, goal_id)
     detailed = await _read(client, goal_id)
     await _run_in_week(plan["planId"], 3, 0.5)  # week 3 nearly empty, week 4 on target
