@@ -1006,6 +1006,8 @@ main:has(.run-list) { max-width: 1120px; }
 .run-list__muted { color: #9ca3af; }
 .run-list__weather { white-space: nowrap; }
 .run-list__attribution { margin: .5rem 0 0; color: #6b7280; font-size: .75rem; }
+/* On its own line, under the Adherence labels. */
+.run-list__action:not(:first-child) { margin-top: .5rem; }
 /* A secondary action in a table cell: `button.` outranks the global filled button style. */
 button.run-list__comment {
   background: #fff; color: #0d6efd; border: 1px solid #b6d4fe;

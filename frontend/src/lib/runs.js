@@ -50,8 +50,8 @@ export async function commentRun(id) {
   return { ok: false, message: t('runs.commentError') }
 }
 
-// "Pace: đúng mục tiêu · Nhịp tim: …" for a run with an Adherence; empty without one.
-export function adherenceText(match) {
+// "Pace: đúng mục tiêu", "Nhịp tim: …" for a run with an Adherence; empty without one.
+export function adherenceLines(match) {
   return [
     ['runs.paceAdherence', match?.paceAdherence],
     ['runs.hrAdherence', match?.hrAdherence],
@@ -61,8 +61,9 @@ export function adherenceText(match) {
     .map(([key, value]) => t(key, {
       value: key === 'runs.paceAdherence' && value === 'unavailable' ? t('runs.paceNotJudged') : adherenceLabel(value),
     }))
-    .join(' · ')
 }
+
+export const adherenceText = match => adherenceLines(match).join(' · ')
 
 export const matchText = match =>
   [typeLabel(match.workoutType), match.mismatch && t('runs.mismatch')].filter(Boolean).join(' · ')
